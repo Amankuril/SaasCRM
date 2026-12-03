@@ -24,6 +24,113 @@ const now = () => new Date().toISOString();
 export function resetAdsSandbox(): void {
   accounts.clear();
   byId.clear();
+  leads.clear();
+  subscribed.clear();
+}
+
+// ---- Lead Ads: Pages, their Instant Forms and leads ----
+
+const PAGES = [
+  { id: '2001', name: 'Dr Patidar Clinic' },
+  { id: '2002', name: 'Clinic Offers' },
+];
+const FORMS: Record<string, { id: string; name: string; status: string }[]> = {
+  '2001': [
+    { id: '3001', name: 'Free check-up form', status: 'ACTIVE' },
+    { id: '3002', name: 'Braces enquiry', status: 'ACTIVE' },
+  ],
+  '2002': [{ id: '3003', name: 'Diwali offer', status: 'ACTIVE' }],
+};
+const subscribed = new Set<string>();
+const leads = new Map<string, Obj>();
+const SAMPLE_LEADS: { name: string; phone: string; extra: [string, string] }[] = [
+  { name: 'priya sharma', phone: '98270 43215', extra: ['what_are_you_looking_for?', 'Teeth cleaning and a check-up'] },
+  { name: 'राहुल वर्मा', phone: '09826012345', extra: ['आप_किस_बारे_में_जानना_चाहते_हैं?', 'दांत में दर्द है, जल्दी अपॉइंटमेंट चाहिए'] },
+  { name: 'test test', phone: '1111111111', extra: ['what_are_you_looking_for?', 'asdf'] },
+];
+let sampleIndex = 0;
+
+/** Sandbox "Send test lead": a made-up lead on the form, returned like Meta's /{leadgen_id}. */
+export function sandboxCreateLead(formId: string, pageId: string, override?: { name: string; phone: string; extra?: [string, string] }): string {
+  const sample = override ?? SAMPLE_LEADS[sampleIndex++ % SAMPLE_LEADS.length]!;
+  const id = `9${newId()}`;
+  leads.set(id, {
+    id,
+    created_time: now(),
+    form_id: formId,
+    page_id: pageId,
+    ad_id: null,
+    ad_name: 'Check-up WhatsApp ad',
+    campaign_name: 'Dental check-up leads',
+    is_organic: false,
+    field_data: [{ name: 'full_name', values: [sample.name] }, { name: 'phone_number', values: [sample.phone] }, ...(sample.extra ? [{ name: sample.extra[0], values: [sample.extra[1]] }] : [])],
+  });
+  return id;
+}
+
+/** Tests: is our app subscribed to the Page's leadgen events? */
+export const sandboxSubscribed = (pageId: string) => subscribed.has(pageId);
+
+/** Same numbers every time for an object and day, so the Insights page is stable. */
+function dailyStats(id: string, day: string) {
+  let h = 0;
+  for (const ch of `${id}:${day}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  // Mix the bits so neighbouring days differ (the inputs only change in their last characters).
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  const impressions = 800 + (h % 2400);
+  const reach = Math.round(impressions * (0.62 + ((h >>> 3) % 20) / 100));
+  const clicks = Math.round(impressions * (0.008 + ((h >>> 5) % 18) / 1000));
+  const spend = Math.round(clicks * (4 + ((h >>> 7) % 9)) * 100) / 100;
+  const leadsN = Math.round(clicks * (0.05 + ((h >>> 9) % 10) / 100));
+  return { impressions, reach, clicks, spend, leads: leadsN };
+}
+
+function insights(account: Account, p: Record<string, unknown>): GraphResponse {
+  const level = String(p.level ?? 'account');
+  const range = (typeof p.time_range === 'string' ? JSON.parse(p.time_range) : p.time_range) as { since: string; until: string };
+  const days: string[] = [];
+  for (let d = new Date(`${range.since}T00:00:00Z`); d <= new Date(`${range.until}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+  const edge = level === 'adset' ? 'adsets' : level === 'ad' ? 'ads' : 'campaigns';
+  const objects = account.edges[edge]!.filter((o) => o.status !== 'DELETED');
+  const row = (objs: Obj[], ds: string[]) => {
+    const t = { impressions: 0, reach: 0, clicks: 0, spend: 0, leads: 0 };
+    for (const o of objs) for (const d of ds) {
+      const s = dailyStats(o.id, d);
+      t.impressions += s.impressions;
+      t.reach += s.reach;
+      t.clicks += s.clicks;
+      t.spend += s.spend;
+      t.leads += s.leads;
+    }
+    // Reach is people, not a sum: about 70% of the summed daily reach over several days.
+    const reach = ds.length > 1 ? Math.round(t.reach * 0.7) : t.reach;
+    return {
+      impressions: String(t.impressions),
+      reach: String(reach),
+      clicks: String(t.clicks),
+      spend: t.spend.toFixed(2),
+      ctr: t.impressions ? ((t.clicks / t.impressions) * 100).toFixed(4) : '0',
+      cpc: t.clicks ? (t.spend / t.clicks).toFixed(4) : '0',
+      actions: t.leads ? [{ action_type: 'lead', value: String(t.leads) }, { action_type: 'link_click', value: String(t.clicks) }] : [],
+      date_start: ds[0],
+      date_stop: ds.at(-1),
+    };
+  };
+  let data: Record<string, unknown>[];
+  if (level === 'account') {
+    const all = account.edges.campaigns!.filter((o) => o.status !== 'DELETED');
+    data = p.time_increment ? days.map((d) => row(all, [d])) : [row(all, days)];
+  } else {
+    data = objects.map((o) => ({
+      ...row([o], days),
+      [`${level}_id`]: o.id,
+      [`${level}_name`]: o.name,
+      ...(level !== 'campaign' ? { campaign_name: byId.get(String(o.campaign_id))?.obj.name ?? null } : {}),
+    }));
+  }
+  return ok({ data, paging: { cursors: { after: '' } } });
 }
 
 /** Tests: the sandbox's own copy of an object (as Meta would have it). */
@@ -92,7 +199,25 @@ export const sandboxTransport: Transport = async (token, req: GraphRequest) => {
     ensure('act_1002');
     return ok({ data: [...accounts.values()].map((a) => a.info) });
   }
-  if (req.path === '/me/accounts') return ok({ data: [{ id: '2001', name: 'Dr Patidar Clinic' }, { id: '2002', name: 'Clinic Offers' }] });
+  if (req.path === '/me/accounts') return ok({ data: PAGES.map((pg) => ({ ...pg, access_token: `sandbox-page-token-${pg.id}` })) });
+  // Pages: leadgen subscription and Instant Forms.
+  const page = PAGES.find((pg) => pg.id === parts[0]);
+  if (page) {
+    if (parts[1] === 'subscribed_apps') {
+      if (req.method === 'POST') subscribed.add(page.id);
+      if (req.method === 'DELETE') subscribed.delete(page.id);
+      return ok(req.method === 'GET' ? { data: subscribed.has(page.id) ? [{ id: 'sandbox-app', subscribed_fields: ['leadgen'] }] : [] } : { success: true });
+    }
+    if (parts[1] === 'leadgen_forms') return ok({ data: FORMS[page.id] ?? [], paging: { cursors: { after: '' } } });
+    if (parts.length === 1) return ok(page);
+  }
+  const form = Object.values(FORMS).flat().find((f) => f.id === parts[0]);
+  if (form) {
+    if (parts[1] === 'test_leads') return ok(req.method === 'GET' ? { data: [] } : { id: sandboxCreateLead(form.id, Object.keys(FORMS).find((k) => FORMS[k]!.includes(form))!) });
+    if (parts.length === 1) return ok(form);
+  }
+  const lead = parts[0] ? leads.get(parts[0]) : undefined;
+  if (lead && parts.length === 1) return ok(lead);
   if (req.path === '/search' && p.type === 'adinterest') {
     const all = ['Dentistry', 'Oral hygiene', 'Health & wellness', 'Cosmetic dentistry', 'Orthodontics', 'Fitness', 'Parenting'];
     const q = String(p.q ?? '').toLowerCase();
@@ -117,6 +242,7 @@ export const sandboxTransport: Transport = async (token, req: GraphRequest) => {
     if (!account) return fail('Unsupported get request. Object does not exist or you do not have permission.', 100);
     if (parts.length === 1) return ok(account.info);
     const edge = parts[1]!;
+    if (edge === 'insights' && req.method === 'GET') return insights(account, p);
     if (req.method === 'GET' && (EDGES as readonly string[]).includes(edge)) {
       const rows = account.edges[edge]!.filter((o) => o.status !== 'DELETED');
       const limit = Number(p.limit ?? 25);

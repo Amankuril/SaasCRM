@@ -3,7 +3,7 @@ import { Outlet } from 'react-router';
 import { SectionNav } from '../../components/SectionNav';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
-/** Automation > Facebook Leads: Ads (this phase) and Lead forms (next phase). */
+/** Automation > Facebook Leads: Ads, and the Lead Ads (Instant Form) follow-up settings. */
 export function FacebookLayout() {
   const { workspace } = useWorkspace();
   const base = `/w/${workspace.id}/facebook`;
@@ -13,7 +13,7 @@ export function FacebookLayout() {
         label="Facebook Leads"
         items={[
           { to: `${base}/ads`, label: 'Ads', icon: Megaphone },
-          { label: 'Lead forms', icon: FileText },
+          { to: `${base}/lead-forms`, label: 'Lead forms', icon: FileText },
         ]}
       />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">

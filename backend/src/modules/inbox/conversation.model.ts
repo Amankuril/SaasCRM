@@ -26,7 +26,7 @@ const conversationSchema = new Schema(
     // First time the AI agent answered in this chat: puts it in the inbox's "AI chats".
     aiTouchedAt: { type: Date, default: null },
     // Who handed the chat to a person (AI agent or a flow), shown as "Waiting for a person" until someone replies.
-    handoffSource: { type: String, enum: ['ai', 'flow', null], default: null },
+    handoffSource: { type: String, enum: ['ai', 'flow', 'fb_lead', null], default: null },
     handoffAt: { type: Date, default: null },
     // Handed over and no teammate has replied yet.
     awaitingHuman: { type: Boolean, default: false },

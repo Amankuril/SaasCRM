@@ -60,6 +60,36 @@ export class AiProviderError extends Error {
 export interface AiProvider {
   readonly name: string;
   answer(req: AnswerRequest): Promise<AnswerResult>;
+  /** One-shot JSON task (lead clean-up…). Providers without it fall back to `req.sandbox()`. */
+  structured?<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>>;
+}
+
+/** A single-turn task whose reply must match `schema`. */
+export interface StructuredRequest<T> {
+  apiKey: string | null;
+  model: string;
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  parse: (value: unknown) => T;
+  /** What the sandbox provider returns (deterministic, no API call). */
+  sandbox: () => T;
+}
+
+export interface StructuredResult<T> {
+  data: T;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** Anthropic SDK errors in our terms. */
+function asProviderError(err: unknown): never {
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) throw new AiProviderError('The Anthropic API key was rejected.', 'auth');
+  if (err instanceof Anthropic.RateLimitError) throw new AiProviderError('AI rate limit reached. Try again shortly.', 'rate_limit');
+  if (err instanceof Anthropic.BadRequestError) throw new AiProviderError(`AI request rejected: ${err.message}`, 'invalid_output');
+  if (err instanceof Anthropic.APIError) throw new AiProviderError('The AI service is unavailable right now.', 'unavailable');
+  throw err;
 }
 
 /** Models that support server-side refusal fallbacks (`fallbacks: "default"`). */
@@ -109,6 +139,37 @@ export class ClaudeProvider implements AiProvider {
     }
     return { ...parsed, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
   }
+
+  async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
+    const apiKey = req.apiKey ?? env.ANTHROPIC_API_KEY;
+    if (!apiKey) throw new AiProviderError('No Anthropic API key configured.', 'not_configured');
+    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
+    let response: Anthropic.Beta.BetaMessage;
+    try {
+      response = await client.beta.messages.create({
+        model: req.model,
+        max_tokens: 4000,
+        system: req.system,
+        messages: [{ role: 'user', content: req.user }],
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: req.schema } },
+        ...(FALLBACK_MODELS.has(req.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+      });
+    } catch (err) {
+      return asProviderError(err);
+    }
+    if (response.stop_reason === 'refusal') throw new AiProviderError('The AI declined this request.', 'refused');
+    const text = response.content
+      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('');
+    let data: T;
+    try {
+      data = req.parse(JSON.parse(text));
+    } catch {
+      throw new AiProviderError('The AI returned an unexpected format.', 'invalid_output');
+    }
+    return { data, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+  }
 }
 
 /**
@@ -132,6 +193,10 @@ export class SandboxAiProvider implements AiProvider {
       return { answer: '', handoff: true, reason: 'Sandbox: no knowledge snippet matches the question.', source_ids: [], ...usage };
     }
     return { answer: best.text.slice(0, 600), handoff: false, reason: 'Sandbox: answered from the best matching snippet.', source_ids: [best.id], ...usage };
+  }
+
+  async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
+    return { data: req.sandbox(), model: `sandbox:${req.model}`, inputTokens: Math.ceil((req.system.length + req.user.length) / 4), outputTokens: 80 };
   }
 }
 

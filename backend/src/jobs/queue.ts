@@ -29,6 +29,7 @@ export interface JobPayloads {
   'sequence.retry': { workspaceId: string; sequenceMessageId: string };
   'fbads.sync': { workspaceId: string };
   'fbads.autosync': Record<string, never>;
+  'fbleads.process': { workspaceId: string; leadId: string };
 }
 export type JobName = keyof JobPayloads;
 
@@ -58,6 +59,7 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'sequence.retry': 'sequence-retry',
   'fbads.sync': 'fbads-sync',
   'fbads.autosync': 'fbads-autosync',
+  'fbleads.process': 'fbleads-process',
 };
 
 const CONCURRENCY: Record<JobName, number> = {
@@ -79,6 +81,7 @@ const CONCURRENCY: Record<JobName, number> = {
   'sequence.retry': 2,
   'fbads.sync': 3,
   'fbads.autosync': 1,
+  'fbleads.process': 5,
 };
 
 const DEFAULT_JOB_OPTIONS: JobsOptions = {

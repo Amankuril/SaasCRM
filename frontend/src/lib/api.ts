@@ -475,7 +475,7 @@ export interface ConversationSummary {
   snoozedUntil: string | null;
   /** Handed over by the AI agent or a flow; no teammate has replied yet. */
   awaitingHuman: boolean;
-  handoffSource: 'ai' | 'flow' | null;
+  handoffSource: 'ai' | 'flow' | 'fb_lead' | null;
   aiHandled: boolean;
   aiReplyCount: number;
   unreadCount: number;
@@ -1635,4 +1635,94 @@ export interface FbRow {
   approxCount: number | null;
   lastFiredAt: string | null;
   updatedAt: string;
+}
+
+// ---- Lead Ads (Instant Forms) ----
+
+export type LeadFormMode = 'auto' | 'draft' | 'off';
+
+export interface LeadForm {
+  id: string;
+  pageId: string | null;
+  name: string;
+  status: string | null;
+  mode: LeadFormMode;
+  templateId: string | null;
+  bodyParams: string[];
+  leads?: number;
+  lastLeadAt?: string | null;
+}
+
+export interface LeadSetup {
+  connected: boolean;
+  connectionStatus: string | null;
+  pages: { id: string; name: string; subscribed: boolean; subscribedAt: string | null }[];
+  forms: LeadForm[];
+  credits: { used: number; limit: number | null; remaining: number | null };
+  webhookUrl: string;
+  provider: 'meta' | 'sandbox';
+}
+
+export interface LeadTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category: string;
+  body: string;
+  variables: number;
+  problem: string | null;
+}
+
+export type LeadWaStatus = 'none' | 'draft' | 'queued' | 'spam' | 'no_phone' | 'opted_out' | 'no_template' | 'off' | 'failed';
+
+export interface LeadRow {
+  id: string;
+  leadgenId: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  form: { id: string; name: string } | null;
+  ad: string | null;
+  campaign: string | null;
+  qualityScore: number | null;
+  spam: boolean | null;
+  language: string | null;
+  status: 'received' | 'processing' | 'done' | 'failed';
+  aiStatus: 'pending' | 'done' | 'no_credits' | 'failed';
+  waStatus: LeadWaStatus;
+  messageStatus: string | null;
+  waError: string | null;
+  error: string | null;
+  isTest: boolean;
+  contactId: string | null;
+  createdAt: string;
+}
+
+export interface LeadDetail extends LeadRow {
+  fields: { name: string; value: string }[];
+  spamReason: string | null;
+  qualityReason: string | null;
+  aiDraft: string | null;
+  canSendText: boolean;
+  formSettings: LeadForm | null;
+  conversationId: string | null;
+}
+
+export interface InsightMetrics {
+  reach: number;
+  impressions: number;
+  spend: number;
+  clicks: number;
+  ctr: number;
+  cpc: number | null;
+  leads: number;
+  costPerLead: number | null;
+}
+
+export interface FbInsights {
+  currency: string;
+  timezone: string | null;
+  totals: InsightMetrics;
+  series: { date: string; spend: number; clicks: number; leads: number; impressions: number }[];
+  rows: (InsightMetrics & { id: string; name: string; campaign: string | null })[];
 }

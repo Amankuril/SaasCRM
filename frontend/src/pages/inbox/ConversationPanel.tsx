@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LeadStrip } from './LeadStrip';
 import { AlarmClock, AlertCircle, ArrowLeft, Bot, Check, Clock, Command, EllipsisVertical, Hourglass, Keyboard, Lock, PanelLeft, PanelRight, PlayCircle, RotateCcw, Search, Star, StickyNote, UserCheck, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Modal, initials } from '../../components/crm';
@@ -199,7 +200,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
           </div>
           <div className="hidden shrink-0 items-center gap-1.5 @2xl:flex">
             {conv.awaitingHuman && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700" title={`Handed over by ${conv.handoffSource === 'ai' ? 'the AI agent' : 'a flow'}; no one has replied yet`}>
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700" title={`Handed over by ${conv.handoffSource === 'ai' ? 'the AI agent' : conv.handoffSource === 'fb_lead' ? 'a Facebook lead form' : 'a flow'}; no one has replied yet`}>
                 <Hourglass className="size-3.5" /> Waiting
               </span>
             )}
@@ -231,6 +232,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
           </div>
         )}
         {contact?.blocked && <p className="bg-red-50 px-4 py-2 text-center text-xs font-medium text-red-700">This contact is blocked. Unblock them in Contact Info to message them again.</p>}
+        {contact && (conv.handoffSource === 'fb_lead' || contact.source === 'fb_lead') && <LeadStrip contactId={contact.id} />}
 
         <Timeline id={id} contactName={name} />
         {writable ? (

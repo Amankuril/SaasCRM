@@ -14,7 +14,7 @@ export function useAdsHome() {
   });
 }
 
-/** List pages by URL segment. Leads and Insights arrive with the Lead Ads phase. */
+/** Pages by URL segment. Leads and Insights have their own pages (kind null). */
 export const ENTITY_PAGES: { slug: string; kind: FbKind | null; title: string; singular: string; icon: LucideIcon; tone: string; description: string }[] = [
   { slug: 'campaigns', kind: 'campaign', title: 'Campaigns', singular: 'Campaign', icon: Megaphone, tone: 'bg-violet-50 text-violet-700', description: 'Objectives, budgets and status.' },
   { slug: 'adsets', kind: 'adset', title: 'Ad sets', singular: 'Ad set', icon: Layers, tone: 'bg-sky-50 text-sky-700', description: 'Audience targeting, optimisation and spend.' },

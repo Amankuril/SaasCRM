@@ -12,6 +12,7 @@ import { requestId } from './middleware/requestContext.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { publicPagesRouter } from './modules/admin/sitePages.js';
 import { fbOAuthRouter } from './modules/fbads/fbads.routes.js';
+import { leadgenWebhookRouter } from './modules/fbads/fbleads.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { billingWebhookRouter } from './modules/billing/billing.routes.js';
 import { publicApiRouter } from './modules/developer/publicApi.routes.js';
@@ -45,6 +46,7 @@ export function createApp() {
   // Before express.json(): webhook signatures are checked against the raw body.
   app.use('/api/webhooks', webhookRouter);
   app.use('/api/webhooks', billingWebhookRouter);
+  app.use('/api/webhooks', leadgenWebhookRouter);
   // Large enough for CSV contact imports (up to 5,000 rows).
   app.use(express.json({ limit: '5mb' }));
   app.use(cookieParser());

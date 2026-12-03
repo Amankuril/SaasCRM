@@ -72,22 +72,8 @@ export function AdsListPage() {
   const { section } = useParams();
   const page = ENTITY_PAGES.find((p) => p.slug === section);
   if (!page) return <Navigate to=".." replace />;
-  if (!page.kind) return <NextPhase title={page.title} icon={page.icon} />;
+  if (!page.kind) return <Navigate to={`../${page.slug}`} replace />;
   return <EntityList key={page.kind} kind={page.kind} title={page.title} singular={page.singular} icon={page.icon} />;
-}
-
-function NextPhase({ title, icon: Icon }: { title: string; icon: LucideIcon }) {
-  return (
-    <>
-      <BackLink />
-      <PageHeader title={title} />
-      <Card>
-        <EmptyState icon={<Icon className="size-6" strokeWidth={1.5} />} title={`${title} arrive with Lead Ads`}>
-          {title === 'Leads' ? 'Instant Form leads, AI-cleaned and scored, with their WhatsApp follow-up status.' : 'Reach, impressions, spend, clicks, CTR, CPC, leads and cost per lead by campaign, ad set and ad.'} This is the next phase of Facebook Ads.
-        </EmptyState>
-      </Card>
-    </>
-  );
 }
 
 const BackLink = () => (

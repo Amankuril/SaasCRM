@@ -12,6 +12,7 @@ import { processDomainEvents } from '../modules/events/domainEvents.js';
 import { processSequenceRun, retrySequenceMessage, tickSequences } from '../modules/sequences/sequence.engine.js';
 import { runDailyTriggers } from '../modules/sequences/sequence.daily.js';
 import { autoSync, runSync } from '../modules/fbads/fbads.service.js';
+import { processLead } from '../modules/fbads/fbleads.service.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { registerProcessor, registerRepeating } from './queue.js';
@@ -67,3 +68,5 @@ registerProcessor('fbads.autosync', async () => {
   await autoSync();
 });
 registerRepeating('fbads.autosync', 60 * 60_000);
+// Lead Ads: read each Instant Form lead, AI clean-up, contact, WhatsApp follow-up.
+registerProcessor('fbleads.process', processLead);

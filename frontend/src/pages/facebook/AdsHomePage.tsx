@@ -175,7 +175,6 @@ export function AdsHomePage() {
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2 font-medium text-ink">
                 {p.title}
-                {!p.kind && <Badge tone="gray">Next phase</Badge>}
               </span>
               <span className="block text-sm text-slate-500">{p.description}</span>
             </span>
@@ -184,11 +183,14 @@ export function AdsHomePage() {
         ))}
       </div>
 
-      <div className="mt-6 flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-sm text-brand-900">
-        <Sparkles className="mt-0.5 size-4 shrink-0" />
-        <p>
-          <strong className="font-medium">Lead Ads with AI follow-up is coming next.</strong> Every Instant Form lead will be cleaned up by AI (name, phone, language), spam-checked and scored, then followed up on WhatsApp in the lead's language.
+      <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-sm text-brand-900">
+        <Sparkles className="size-4 shrink-0" />
+        <p className="min-w-0 flex-1">
+          <strong className="font-medium">Lead Ads with AI follow-up.</strong> Every Instant Form lead is cleaned up by AI (name, phone, language), spam-checked and scored, then followed up on WhatsApp in the lead's language.
         </p>
+        <Link to="../lead-forms" relative="path" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white px-3 font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">
+          Set up Lead Ads <ArrowRight className="size-4" />
+        </Link>
       </div>
 
       {picking && <AccountPicker current={c} onClose={() => setPicking(false)} />}

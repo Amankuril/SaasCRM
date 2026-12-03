@@ -42,7 +42,7 @@ const aiUsageSchema = new Schema(
   {
     workspaceId: workspaceIdField,
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', default: null },
-    purpose: { type: String, enum: ['auto_reply', 'flow', 'draft', 'test'], required: true },
+    purpose: { type: String, enum: ['auto_reply', 'flow', 'draft', 'test', 'fb_lead'], required: true },
     provider: { type: String, required: true },
     model: { type: String, required: true },
     outcome: { type: String, enum: ['answered', 'handoff', 'error', 'escalated', 'capped'], required: true },

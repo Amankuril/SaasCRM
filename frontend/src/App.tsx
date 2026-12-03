@@ -32,6 +32,9 @@ import { FacebookLayout } from './pages/facebook/FacebookLayout';
 import { AdsHomePage } from './pages/facebook/AdsHomePage';
 import { AdsListPage } from './pages/facebook/AdsListPage';
 import { NewAdSetPage, NewCampaignPage, NewCreativePage } from './pages/facebook/AdsCreatePages';
+import { InsightsPage } from './pages/facebook/InsightsPage';
+import { LeadFormsPage } from './pages/facebook/LeadFormsPage';
+import { LeadsPage } from './pages/facebook/LeadsPage';
 import { SequenceContactsPage } from './pages/sequences/SequenceContactsPage';
 import { SequenceGuidePage } from './pages/sequences/SequenceGuidePage';
 import { SequencesLayout } from './pages/sequences/SequencesLayout';
@@ -143,7 +146,10 @@ export function App() {
           <Route path="ads/campaigns/new" element={<NewCampaignPage />} />
           <Route path="ads/adsets/new" element={<NewAdSetPage />} />
           <Route path="ads/creatives/new" element={<NewCreativePage />} />
+          <Route path="ads/leads" element={<LeadsPage />} />
+          <Route path="ads/insights" element={<InsightsPage />} />
           <Route path="ads/:section" element={<AdsListPage />} />
+          <Route path="lead-forms" element={<LeadFormsPage />} />
         </Route>
         <Route path="sequences" element={<SequencesLayout />}>
           <Route index element={<SequencesListPage />} />
