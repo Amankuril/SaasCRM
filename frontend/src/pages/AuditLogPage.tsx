@@ -8,7 +8,7 @@ import { useWorkspace } from '../layouts/workspaceContext';
 interface AuditItem {
   id: string;
   action: string;
-  metadata: Record<string, unknown>;
+  metadata?: Record<string, unknown> | null;
   actor: { name: string; email: string } | null;
   createdAt: string;
 }
@@ -19,12 +19,13 @@ interface AuditPage {
 }
 
 function describe(item: AuditItem): string {
-  const m = item.metadata as Record<string, string | undefined>;
+  // Entries saved without metadata come back without the field (Mongoose drops empty objects).
+  const m = (item.metadata ?? {}) as Record<string, string | undefined>;
   switch (item.action) {
     case 'workspace.created':
       return 'created the workspace';
     case 'workspace.updated':
-      return `updated workspace settings (${Object.keys((item.metadata.after as object) ?? {}).join(', ')})`;
+      return `updated workspace settings (${Object.keys((m.after as unknown as object) ?? {}).join(', ')})`;
     case 'member.invited':
       return `invited ${m.email} as ${m.role}`;
     case 'invitation.revoked':

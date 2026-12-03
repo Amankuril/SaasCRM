@@ -32,7 +32,7 @@ auditRouter.get('/', requirePermission('audit:read'), async (req, res) => {
       action: r.action,
       targetType: r.targetType,
       targetId: r.targetId,
-      metadata: r.metadata,
+      metadata: r.metadata ?? {},
       actor: r.actorUserId ? (actorById.get(r.actorUserId.toString()) ?? null) : null,
       createdAt: r.createdAt,
     })),
