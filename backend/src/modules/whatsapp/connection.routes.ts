@@ -42,11 +42,6 @@ connectionRouter.get('/connection', requirePermission('workspace:read'), async (
   const conn = await getConnection(req.workspace!._id);
   res.json({
     connection: conn ? toPublicConnection(conn) : null,
-    // What the platform owner configures once in the Meta app (shared by all workspaces).
-    webhook: {
-      callbackUrl: `${env.PUBLIC_API_URL}/api/webhooks/whatsapp`,
-      configured: Boolean(env.META_APP_SECRET && env.META_WEBHOOK_VERIFY_TOKEN),
-    },
     sandbox: env.WHATSAPP_PROVIDER === 'sandbox',
     // "Connect WhatsApp with Facebook" needs the Meta App ID + Embedded Signup configuration id.
     embeddedSignup:

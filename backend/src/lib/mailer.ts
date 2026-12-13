@@ -15,6 +15,11 @@ export interface Mailer {
 }
 
 let transporter: Transporter | undefined;
+/** SMTP settings changed in the admin panel: connect again with the new ones on the next send. */
+export const resetMailTransport = () => {
+  transporter?.close();
+  transporter = undefined;
+};
 
 const smtpMailer: Mailer = {
   async send(message) {

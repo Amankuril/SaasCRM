@@ -160,3 +160,42 @@ describe('privacy, terms and support pages', () => {
     await api().put('/api/admin/pages/terms').send({ published: true }).expect(401);
   });
 });
+
+describe('platform configurations', () => {
+  it('overrides .env values, keeps secrets hidden, validates, and resets back to .env', async () => {
+    const { env, fileEnv } = await import('../src/config/env.js');
+    const { PlatformConfig, loadPlatformConfig } = await import('../src/modules/admin/platformConfig.js');
+    const admin = await signup();
+    await User.updateOne({ email: admin.email }, { isPlatformAdmin: true });
+    const owner = await signup();
+    const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+    await api().get('/api/admin/config').set(auth(owner.token)).expect(403);
+
+    const saved = await api()
+      .patch('/api/admin/config')
+      .set(auth(admin.token))
+      .send({ values: { RAZORPAY_KEY_SECRET: 'rzp_secret_9876', PUBLIC_API_URL: 'https://api.example.com/', SMTP_SECURE: 'true' } })
+      .expect(200);
+    expect(saved.body.changed.sort()).toEqual(['PUBLIC_API_URL', 'RAZORPAY_KEY_SECRET', 'SMTP_SECURE']);
+    expect(env.RAZORPAY_KEY_SECRET).toBe('rzp_secret_9876');
+    expect(env.SMTP_SECURE).toBe(true);
+    expect(saved.body.callbacks.whatsappWebhook).toBe('https://api.example.com/api/webhooks/whatsapp');
+    const secret = saved.body.fields.find((f: { key: string }) => f.key === 'RAZORPAY_KEY_SECRET');
+    expect(secret).toMatchObject({ source: 'admin', value: null, last4: '9876' });
+    // Stored encrypted, and never in the response.
+    const doc = await PlatformConfig.findOne().lean();
+    expect(JSON.stringify(doc)).not.toContain('rzp_secret_9876');
+    expect(JSON.stringify(saved.body)).not.toContain('rzp_secret_9876');
+
+    const bad = await api().patch('/api/admin/config').set(auth(admin.token)).send({ values: { PUBLIC_API_URL: 'not a url' } }).expect(400);
+    expect(bad.body.error.details.PUBLIC_API_URL).toBeDefined();
+    await api().patch('/api/admin/config').set(auth(admin.token)).send({ values: { MONGODB_URI: 'mongodb://evil' } }).expect(400);
+
+    await api().patch('/api/admin/config').set(auth(admin.token)).send({ values: { RAZORPAY_KEY_SECRET: null, PUBLIC_API_URL: null, SMTP_SECURE: null } }).expect(200);
+    expect(env.RAZORPAY_KEY_SECRET).toBe(fileEnv.RAZORPAY_KEY_SECRET);
+    expect(env.PUBLIC_API_URL).toBe(fileEnv.PUBLIC_API_URL);
+    await loadPlatformConfig();
+    expect(env.SMTP_SECURE).toBe(fileEnv.SMTP_SECURE);
+  });
+});

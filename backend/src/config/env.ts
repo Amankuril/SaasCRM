@@ -6,7 +6,7 @@ const optionalString = z
   .optional()
   .transform((v) => v || undefined);
 
-const envSchema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
@@ -103,6 +103,9 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+/** The values from the process environment / .env file, before any admin overrides. */
+export const fileEnv: Readonly<typeof env> = { ...parsed.data };
+export type Env = typeof env;
 export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
 

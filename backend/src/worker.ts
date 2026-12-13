@@ -5,9 +5,12 @@ import { connectDatabase, disconnectDatabase } from './db/connect.js';
 import './jobs/index.js';
 import { closeQueues, startWorkers } from './jobs/queue.js';
 import { logger } from './lib/logger.js';
+import { loadPlatformConfig, startPlatformConfigRefresh } from './modules/admin/platformConfig.js';
 import { closeRealtime } from './realtime/bus.js';
 
 await connectDatabase(env.MONGODB_URI);
+await loadPlatformConfig();
+startPlatformConfigRefresh();
 startWorkers();
 
 const shutdown = (signal: string) => {

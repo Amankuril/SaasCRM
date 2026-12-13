@@ -312,7 +312,7 @@ export async function checkWebhookSetup(conn: ConnectionDoc): Promise<WebhookChe
     key: 'app',
     label: 'Webhook receiver',
     state: configured ? 'ok' : 'missing',
-    detail: configured ? 'The server accepts signed webhooks from Meta.' : 'META_APP_SECRET and META_WEBHOOK_VERIFY_TOKEN are not set on the server.',
+    detail: configured ? 'The server accepts signed webhooks from Meta.' : 'The platform has not finished its Meta webhook setup yet. Contact support.',
   });
 
   const setup = await whatsappProvider()

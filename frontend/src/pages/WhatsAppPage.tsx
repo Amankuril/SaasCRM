@@ -20,7 +20,7 @@ export function WhatsAppPage() {
 
   if (query.isPending) return <Spinner />;
   if (query.error) return <Alert>{errorMessage(query.error)}</Alert>;
-  const { connection, webhook, sandbox, embeddedSignup } = query.data;
+  const { connection, sandbox, embeddedSignup } = query.data;
   const writable = workspace.status !== 'suspended';
 
   return (
@@ -72,12 +72,10 @@ export function WhatsAppPage() {
         <div className="space-y-6 lg:col-span-2">
           {connection && !sandbox && !connection.lastWebhookAt && (
             <Alert tone="info">
-              <strong>No messages received from Meta yet.</strong> Sending works, but customer replies and delivery ticks only arrive once Meta can reach this server:
-              your tunnel (e.g. ngrok) must be running, and the callback URL and verify token below must be saved in the Meta app (WhatsApp → Configuration) with the
-              <code className="mx-1">messages</code> field subscribed.
+              <strong>No messages received from Meta yet.</strong> Sending works. Customer replies and delivery ticks show up here as soon as the first one arrives. If
+              customers have replied and nothing appears, contact support.
             </Alert>
           )}
-          {can('provider:manage') && <WebhookCard webhook={webhook} />}
           {connection && sandbox && can('provider:manage') && writable && <SimulateInboundCard />}
         </div>
       </div>
@@ -322,30 +320,6 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-xs text-slate-500">{label}</dt>
       <dd className="mt-1 font-medium text-slate-800">{children}</dd>
     </div>
-  );
-}
-
-function WebhookCard({ webhook }: { webhook: ConnectionPayload['webhook'] }) {
-  return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-ink">Webhook (platform setting)</h2>
-        {webhook.configured ? <Badge tone="green">Configured</Badge> : <Badge tone="amber">Not configured</Badge>}
-      </div>
-      <p className="mt-1 text-sm text-slate-500">
-        Set once in the Meta app (WhatsApp → Configuration) for all workspaces. Subscribe to the <code>messages</code> and{' '}
-        <code>message_template_status_update</code> fields.
-      </p>
-      <div className="mt-4">
-        <Field label="Callback URL" htmlFor="callback">
-          <Input id="callback" readOnly value={webhook.callbackUrl} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
-        </Field>
-      </div>
-      <p className="mt-2 text-xs text-slate-500">
-        Verify token and app secret come from the server&apos;s <code>META_WEBHOOK_VERIFY_TOKEN</code> and <code>META_APP_SECRET</code>. In local development, expose
-        the API with a tunnel (ngrok / cloudflared) and set <code>PUBLIC_API_URL</code>.
-      </p>
-    </Card>
   );
 }
 

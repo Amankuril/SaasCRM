@@ -4,11 +4,14 @@ import { env } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './db/connect.js';
 import { closeQueues, startWorkers } from './jobs/queue.js';
 import { logger } from './lib/logger.js';
+import { loadPlatformConfig, startPlatformConfigRefresh } from './modules/admin/platformConfig.js';
 import { closeRealtime } from './realtime/bus.js';
 import { attachRealtime } from './realtime/socket.js';
 
 async function main() {
   await connectDatabase(env.MONGODB_URI);
+  await loadPlatformConfig();
+  startPlatformConfigRefresh();
   if (env.RUN_WORKERS) startWorkers();
   const server = createApp().listen(env.PORT, () => {
     logger.info(`Zeta Connect API listening on http://localhost:${env.PORT}`);

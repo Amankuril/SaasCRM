@@ -296,7 +296,6 @@ export interface AppNotification {
 
 export interface ConnectionPayload {
   connection: WhatsAppConnection | null;
-  webhook: { callbackUrl: string; configured: boolean };
   sandbox: boolean;
   embeddedSignup: { enabled: true; appId: string; configId: string; graphVersion: string } | { enabled: false };
 }

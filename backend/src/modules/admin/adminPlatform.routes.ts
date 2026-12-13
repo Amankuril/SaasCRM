@@ -10,6 +10,9 @@ import { WebhookEvent } from '../whatsapp/webhookEvent.model.js';
 import { AdminAction } from './admin.model.js';
 import { adminLog, clearPlatformSettingsCache, platformSettings } from './admin.service.js';
 import { reminderOffer } from '../reminders/unlock.service.js';
+import { getMailer } from '../../lib/mailer.js';
+import { env } from '../../config/env.js';
+import { callbackUrls, platformConfigView, serverOnlyView, updatePlatformConfig } from './platformConfig.js';
 import { escapeRegex } from './adminUsers.routes.js';
 
 /** Mounted at /api/admin (settings, activity, audit search, ops actions). Platform admin only. */
@@ -70,6 +73,32 @@ adminPlatformRouter.patch('/settings', async (req, res) => {
   const after = publicSettings(s);
   await adminLog(req, { action: 'admin.platform_settings_changed', targetType: 'platform', metadata: { before, after } });
   res.json({ settings: after });
+});
+
+// ---- Configurations (env values managed from the panel) ----
+
+const configView = () => ({ fields: platformConfigView(), callbacks: callbackUrls(), serverOnly: serverOnlyView() });
+
+adminPlatformRouter.get('/config', (_req, res) => {
+  res.json(configView());
+});
+
+const configSchema = z.object({ values: z.record(z.string(), z.string().max(2000).nullable()) });
+
+adminPlatformRouter.patch('/config', async (req, res) => {
+  const { values } = parse(configSchema, req.body);
+  const changed = await updatePlatformConfig(values);
+  // Only the names are logged, never the values.
+  if (changed.length) await adminLog(req, { action: 'admin.platform_config_changed', targetType: 'platform', metadata: { keys: changed, reset: changed.filter((k) => values[k] === null) } });
+  res.json({ ...configView(), changed });
+});
+
+adminPlatformRouter.post('/config/test-email', async (req, res) => {
+  if (!env.SMTP_HOST) throw badRequest('EMAIL_NOT_CONFIGURED', 'Set and save the SMTP host first.');
+  const to = req.user!.email;
+  const text = 'This is a test email from the Zeta Connect admin panel. Your SMTP settings work.';
+  await getMailer().send({ to, subject: 'Zeta Connect test email', text, html: `<p>${text}</p>` });
+  res.json({ sentTo: to });
 });
 
 // ---- Admin activity (everything done from this panel) ----

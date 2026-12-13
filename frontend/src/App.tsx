@@ -12,6 +12,7 @@ import { PublicPage } from './pages/PublicPage';
 import { AdminWorkspacePage } from './pages/admin/AdminWorkspacePage';
 import { AdminRevenuePage } from './pages/admin/AdminRevenuePage';
 import { AdminRatesPage } from './pages/admin/AdminRatesPage';
+import { AdminConfigPage } from './pages/admin/AdminConfigPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
@@ -104,6 +105,7 @@ export function App() {
         <Route path="operations" element={<AdminOperationsPage />} />
         <Route path="activity" element={<AdminActivityPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
+        <Route path="configurations" element={<AdminConfigPage />} />
         <Route path="content/:slug" element={<AdminContentPage />} />
       </Route>
       <Route path="/privacy" element={<PublicPage slug="privacy" />} />

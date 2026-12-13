@@ -71,7 +71,7 @@ export function Field({
   hint,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   htmlFor: string;
   error?: string;
   hint?: string;
