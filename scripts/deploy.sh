@@ -34,7 +34,7 @@ changed() {
   ! git -C "$APP_DIR" diff --quiet "$before" "$after" -- "$1"
 }
 
-# install_deps: npm ci only when the lockfile differs from the last install here.
+# install_deps: npm ci only when the lockfile differs from the last install here 2.
 install_deps() {
   local stamp=node_modules/.deploy-lock-hash
   local hash
