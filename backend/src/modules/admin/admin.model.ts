@@ -23,6 +23,9 @@ const adminActionSchema = new Schema(
 
 export const AdminAction = model('AdminAction', adminActionSchema);
 
+export const DEFAULT_APP_NAME = 'Connect CRM';
+export const DEFAULT_BRAND_COLOR = '#0a7d55';
+
 /** Platform-wide switches. A single document (`key: 'platform'`). */
 const platformSettingsSchema = new Schema(
   {
@@ -38,6 +41,17 @@ const platformSettingsSchema = new Schema(
     // On: business logins are refused (platform admins can still sign in).
     maintenanceMode: { type: Boolean, default: false },
     maintenanceMessage: { type: String, default: '', maxlength: 300 },
+    // White-label branding: product name, logo and theme shown to businesses and in emails.
+    branding: {
+      appName: { type: String, default: DEFAULT_APP_NAME, maxlength: 40 },
+      // data: URL of the logo image (PNG, JPEG, WebP or SVG), served from /api/branding/logo.
+      logo: { type: String, default: null },
+      logoVersion: { type: String, default: null },
+      // Accent colour (buttons, links, active menu).
+      brandColor: { type: String, default: DEFAULT_BRAND_COLOR },
+      // soft: dimmed off-white surfaces (default). warm: cream. bright: pure white.
+      surface: { type: String, enum: ['soft', 'warm', 'bright'], default: 'soft' },
+    },
     // Date (Reminder) module: visibility and the one-time unlock offer.
     dateReminders: {
       enabled: { type: Boolean, default: true },

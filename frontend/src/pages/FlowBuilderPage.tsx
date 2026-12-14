@@ -275,7 +275,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
     <BuilderContext.Provider value={ctx}>
       <div className="flex h-full min-h-0 flex-col">
         {/* Toolbar */}
-        <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+        <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-surface px-3 py-2">
           <Link to={`/w/${workspace.id}/flows`} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Back to flows">
             <ArrowLeft className="size-4" />
           </Link>
@@ -304,7 +304,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <div className="mr-2 flex rounded-lg bg-slate-100 p-0.5 text-sm">
               {(['build', 'runs'] as const).map((t) => (
-                <button key={t} onClick={() => setTab(t)} className={cn('rounded-md px-3 py-1 font-medium', tab === t ? 'bg-white shadow-sm' : 'text-slate-500')}>
+                <button key={t} onClick={() => setTab(t)} className={cn('rounded-md px-3 py-1 font-medium', tab === t ? 'bg-surface shadow-sm' : 'text-slate-500')}>
                   {t === 'build' ? 'Builder' : `Runs${runs.data ? ` (${runs.data.executions.length})` : ''}`}
                 </button>
               ))}
@@ -352,7 +352,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
         </header>
 
         {(error != null || notice || (issues && issues.length > 0)) && (
-          <div className="space-y-2 border-b border-slate-200 bg-white px-4 py-2">
+          <div className="space-y-2 border-b border-slate-200 bg-surface px-4 py-2">
             {error != null && <Alert>{errorMessage(error)}</Alert>}
             {notice && <Alert tone="success">{notice}</Alert>}
             {issues && issues.length > 0 && (
@@ -382,7 +382,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
         ) : (
           <div className="flex min-h-0 flex-1">
             {editable && (
-              <aside className="hidden w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-3 md:block" aria-label="Steps">
+              <aside className="hidden w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-surface p-3 md:block" aria-label="Steps">
                 {PALETTE_GROUPS.map((group) => (
                   <div key={group} className="mb-4">
                     <p className="mb-1.5 text-xs font-medium text-slate-400">{group}</p>
@@ -445,7 +445,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
             </div>
 
             {selectedNode && (
-              <aside className="w-80 shrink-0 border-l border-slate-200 bg-white" aria-label="Step settings">
+              <aside className="w-80 shrink-0 border-l border-slate-200 bg-surface" aria-label="Step settings">
                 <NodeEditor
                   key={selectedNode.id}
                   node={{ id: selectedNode.id, type: selectedNode.type as FlowNodeType, position: selectedNode.position, data: selectedNode.data as Record<string, unknown> }}
@@ -528,11 +528,11 @@ function PreviewModal({ graph, names, onClose }: { graph: FlowGraph; names: Name
         <div className="h-80 space-y-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3 text-sm">
           {state.lines.map((l, i) =>
             l.from === 'note' ? (
-              <p key={i} className="mx-auto w-fit max-w-full rounded-md bg-white/70 px-2 py-0.5 text-center text-[11px] text-slate-500">
+              <p key={i} className="mx-auto w-fit max-w-full rounded-md bg-surface/70 px-2 py-0.5 text-center text-[11px] text-slate-500">
                 {l.text}
               </p>
             ) : (
-              <p key={i} className={cn('w-fit max-w-[80%] rounded-lg px-3 py-1.5 whitespace-pre-wrap shadow-sm', l.from === 'bot' ? 'bg-white text-slate-800' : 'ml-auto bg-[#d9fdd3] text-slate-800')}>
+              <p key={i} className={cn('w-fit max-w-[80%] rounded-lg px-3 py-1.5 whitespace-pre-wrap shadow-sm', l.from === 'bot' ? 'bg-surface text-slate-800' : 'ml-auto bg-[#d9fdd3] text-slate-800')}>
                 {l.text}
               </p>
             ),
@@ -573,7 +573,7 @@ function RunsPanel({ executions, loading, nodeLabel }: { executions: FlowExecuti
   }
   return (
     <div className="flex-1 overflow-y-auto p-4">
-      <ul className="mx-auto max-w-4xl divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+      <ul className="mx-auto max-w-4xl divide-y divide-slate-100 rounded-xl border border-slate-200 bg-surface">
         {executions.map((e) => (
           <li key={e.id}>
             <button onClick={() => setOpen(open === e.id ? null : e.id)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-50">

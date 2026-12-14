@@ -91,7 +91,7 @@ function Wizard({ campaign: initial }: { campaign: SheetCampaign | null }) {
   const reached = campaign ? Math.max(stepIndex(campaign.step), stepIndex(step)) : stepIndex(step);
 
   return (
-    <div className="flex h-[calc(100vh-6rem)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="flex h-[calc(100vh-6rem)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-200 px-6 py-4">
         <p className="w-28 text-xs font-semibold text-slate-500">
           STEP {stepIndex(step) + 1} OF {STEPS.length}
@@ -775,7 +775,7 @@ function TemplatePicker({ templates, loading, value, onChange }: { templates?: M
       <p className="mb-1.5 text-sm font-semibold text-ink">
         Select template <span className="font-normal text-slate-500">({templates?.length ?? 0} available)</span>
       </p>
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left text-sm hover:border-slate-400">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between rounded-lg border border-slate-300 bg-surface px-3 py-2.5 text-left text-sm hover:border-slate-400">
         {value ? (
           <span className="flex items-center gap-2">
             <span className="font-medium text-ink">{pretty(value.name)}</span> <span className="text-xs text-slate-400">{value.language}</span>
@@ -786,7 +786,7 @@ function TemplatePicker({ templates, loading, value, onChange }: { templates?: M
         <ChevronDown className="size-4 text-slate-400" />
       </button>
       {open && (
-        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-lg">
           <div className="relative border-b border-slate-100 p-2">
             <Search className="pointer-events-none absolute top-4.5 left-5 size-4 text-slate-400" />
             <Input autoFocus aria-label="Search templates" placeholder="Search templates by name..." value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />

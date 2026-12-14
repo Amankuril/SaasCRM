@@ -199,3 +199,37 @@ describe('platform configurations', () => {
     expect(env.SMTP_SECURE).toBe(fileEnv.SMTP_SECURE);
   });
 });
+
+describe('white-label branding', () => {
+  it('is public, editable by platform admins only, validates the logo, and names emails', async () => {
+    const admin = await signup();
+    await User.updateOne({ email: admin.email }, { isPlatformAdmin: true });
+    const owner = await signup();
+    const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+    const initial = await api().get('/api/branding').expect(200);
+    expect(initial.body.branding).toMatchObject({ appName: 'Connect CRM', surface: 'soft', logoUrl: null });
+
+    await api().patch('/api/admin/branding').set(auth(owner.token)).send({ appName: 'Hack' }).expect(403);
+    const bad = await api().patch('/api/admin/branding').set(auth(admin.token)).send({ brandColor: 'blue' }).expect(400);
+    expect(bad.body.error.details.brandColor).toBeDefined();
+    const evil = `data:image/svg+xml;base64,${Buffer.from('<svg onload="alert(1)"></svg>').toString('base64')}`;
+    await api().patch('/api/admin/branding').set(auth(admin.token)).send({ logo: evil }).expect(400);
+
+    const png = `data:image/png;base64,${Buffer.from('fake-png-bytes').toString('base64')}`;
+    const saved = await api().patch('/api/admin/branding').set(auth(admin.token)).send({ appName: 'Acme Desk', brandColor: '#1D4ED8', surface: 'warm', logo: png }).expect(200);
+    expect(saved.body.branding).toMatchObject({ appName: 'Acme Desk', brandColor: '#1d4ed8', surface: 'warm' });
+    expect(saved.body.branding.logoUrl).toMatch(/^\/api\/branding\/logo\?v=/);
+
+    const logo = await api().get('/api/branding/logo').expect(200);
+    expect(logo.headers['content-type']).toBe('image/png');
+    expect(logo.headers['content-security-policy']).toContain('sandbox');
+
+    const { appName } = await import('../src/modules/admin/admin.service.js');
+    expect(await appName()).toBe('Acme Desk');
+
+    await api().post('/api/admin/branding/reset').set(auth(admin.token)).expect(200);
+    expect((await api().get('/api/branding').expect(200)).body.branding).toMatchObject({ appName: 'Connect CRM', logoUrl: null });
+    await api().get('/api/branding/logo').expect(404);
+  });
+});

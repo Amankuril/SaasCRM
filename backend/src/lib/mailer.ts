@@ -3,6 +3,9 @@ import { env, isProd } from '../config/env.js';
 import { AppError } from './errors.js';
 import { logger } from './logger.js';
 
+/** The product name lives in platform settings; loaded lazily so this module stays dependency-free. */
+const appName = async () => (await import('../modules/admin/admin.service.js')).appName();
+
 export interface MailMessage {
   to: string;
   subject: string;
@@ -36,7 +39,8 @@ const smtpMailer: Mailer = {
       auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS ?? '' } : undefined,
     });
     try {
-      await transporter.sendMail({ from: env.MAIL_FROM, ...message });
+      const from = env.MAIL_FROM ?? `"${(await appName()).replace(/"/g, '')}" <${env.SMTP_USER ?? 'no-reply@localhost'}>`;
+      await transporter.sendMail({ from, ...message });
     } catch (err) {
       logger.error({ err, to: message.to }, 'Email send failed');
       throw new AppError(502, 'EMAIL_SEND_FAILED', 'We could not send the email. Please try again in a minute.');
@@ -54,17 +58,18 @@ export function setMailer(m: Mailer | undefined) {
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** The login code email: plain text plus a simple, client-safe HTML version. */
-export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string): MailMessage {
-  const text = `Hi ${name},\n\nYour Zeta Connect login code is ${code}.\nIt expires in ${minutes} minutes.\n\nRequested from: ${device}\n\nIf this wasn't you, change your password; someone knows it.`;
+export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string, brand: { appName: string; brandColor: string }): MailMessage {
+  const app = escapeHtml(brand.appName);
+  const text = `Hi ${name},\n\nYour ${brand.appName} login code is ${code}.\nIt expires in ${minutes} minutes.\n\nRequested from: ${device}\n\nIf this wasn't you, change your password; someone knows it.`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#ffffff;border-radius:16px;padding:32px">
-<tr><td style="font-size:18px;font-weight:bold;color:#059669">Zeta Connect</td></tr>
+<tr><td style="font-size:18px;font-weight:bold;color:${brand.brandColor}">${app}</td></tr>
 <tr><td style="padding-top:20px;font-size:15px">Hi ${escapeHtml(name)},</td></tr>
 <tr><td style="padding-top:8px;font-size:15px;color:#475569">Use this code to finish logging in:</td></tr>
-<tr><td align="center" style="padding:24px 0"><div style="display:inline-block;font-size:32px;letter-spacing:10px;font-weight:bold;background:#ecfdf5;color:#065f46;border-radius:12px;padding:14px 22px">${code}</div></td></tr>
+<tr><td align="center" style="padding:24px 0"><div style="display:inline-block;font-size:32px;letter-spacing:10px;font-weight:bold;background:#f1f5f9;color:${brand.brandColor};border-radius:12px;padding:14px 22px">${code}</div></td></tr>
 <tr><td style="font-size:13px;color:#64748b">It expires in ${minutes} minutes. Requested from ${escapeHtml(device)}.</td></tr>
 <tr><td style="padding-top:16px;font-size:13px;color:#64748b">If this wasn't you, change your password; someone knows it.</td></tr>
 </table></td></tr></table></body></html>`;
-  return { to, subject: `${code} is your Zeta Connect login code`, text, html };
+  return { to, subject: `${code} is your ${brand.appName} login code`, text, html };
 }

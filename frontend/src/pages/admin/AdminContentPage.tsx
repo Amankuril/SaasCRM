@@ -139,7 +139,7 @@ export function AdminContentPage() {
                 value={form.content}
                 onChange={(e) => setForm({ ...form, content: e.target.value })}
                 spellCheck
-                className="block h-[560px] w-full resize-y border-0 bg-slate-50/40 p-5 font-mono text-[13px] leading-6 text-slate-800 focus:bg-white focus:ring-0 focus:outline-none"
+                className="block h-[560px] w-full resize-y border-0 bg-slate-50/40 p-5 font-mono text-[13px] leading-6 text-slate-800 focus:bg-surface focus:ring-0 focus:outline-none"
               />
             </div>
             <div className={view === 'write' ? 'hidden lg:block' : undefined}>

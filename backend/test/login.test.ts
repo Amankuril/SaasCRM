@@ -49,7 +49,7 @@ describe('business login with an emailed code', () => {
     const step = await passwordStep(user.email);
     expect(step).toMatchObject({ otpRequired: true, email: 'ot**@example.com' });
     expect(mail).toHaveLength(1);
-    expect(mail[0]).toMatchObject({ to: 'otp@example.com', subject: expect.stringMatching(/^\d{6} is your Zeta Connect login code$/) });
+    expect(mail[0]).toMatchObject({ to: 'otp@example.com', subject: expect.stringMatching(/^\d{6} is your Connect CRM login code$/) });
     expect(mail[0]!.text).toContain('Chrome on Windows');
     // Nothing secret is stored in the clear.
     const stored = await LoginChallenge.findOne().lean();

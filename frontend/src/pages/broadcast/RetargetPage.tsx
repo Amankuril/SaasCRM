@@ -64,7 +64,7 @@ export function RetargetPage() {
         </EmptyState>
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
             <p className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-ink">1. Choose a previous campaign</p>
             <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto">
               {sent.map((c) => {
@@ -91,7 +91,7 @@ export function RetargetPage() {
             </ul>
           </section>
 
-          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-surface p-4">
             <p className="text-sm font-semibold text-ink">2. Who to target</p>
             {!source ? (
               <p className="text-sm text-slate-500">Choose a campaign first.</p>

@@ -6,6 +6,7 @@ import { AuthInput, OtpInput, PasswordInput } from '../components/auth';
 import { Alert, Button, errorMessage } from '../components/ui';
 import { ApiError, type LoginChallenge } from '../lib/api';
 import { AuthLayout } from '../layouts/AuthLayout';
+import { brandName } from '../lib/branding';
 
 export function LoginPage() {
   const [params] = useSearchParams();
@@ -63,7 +64,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
       subtitle="Log in to manage your WhatsApp conversations."
       footer={
         <>
-          New to Zeta Connect?{' '}
+          New to {brandName()}?{' '}
           <Link to={`/signup?${params.toString()}`} className="font-semibold text-brand-700 hover:underline">
             Create a free account
           </Link>
@@ -231,7 +232,7 @@ function ago(iso: string) {
 function ActiveSessionDialog({ info, busy, onCancel, onConfirm }: { info: { device: string; lastSeenAt: string }; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 " role="dialog" aria-modal="true" aria-labelledby="session-title">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl">
+      <div className="w-full max-w-sm rounded-2xl bg-surface p-6 text-center shadow-xl">
         <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">
           <MonitorSmartphone className="size-7" />
         </span>

@@ -125,7 +125,7 @@ export function newComponent(type: FormComponentType, screens: FormScreen[]): Fo
 
 export type Answers = Record<string, string | string[] | boolean>;
 
-const box = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700';
+const box = 'w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-700';
 
 /**
  * Draws one element roughly the way WhatsApp shows it. In the canvas it is

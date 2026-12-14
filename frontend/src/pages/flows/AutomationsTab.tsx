@@ -216,7 +216,7 @@ export function AutomationsTab() {
                             onClick={() => (f.publishedVersion ? toggle.mutate(f) : (toast.info('Open the automation and publish it first.'), open(f.id)))}
                             className={cn('relative h-5 w-9 shrink-0 rounded-full transition disabled:opacity-50', f.status === 'active' ? 'bg-brand-600' : 'bg-slate-300')}
                           >
-                            <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform', f.status === 'active' && 'translate-x-4')} />
+                            <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow transition-transform', f.status === 'active' && 'translate-x-4')} />
                           </button>
                         )}
                         <StatusBadge status={FLOW_STATUS[f.status].badge} label={FLOW_STATUS[f.status].label} />

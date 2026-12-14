@@ -205,7 +205,7 @@ function PipelineColumn({
         e.preventDefault();
         onDrop();
       }}
-      className={cn('flex max-h-full w-72 shrink-0 flex-col rounded-xl border bg-white transition', highlighted ? 'border-slate-500 ring-2 ring-slate-300' : 'border-slate-200', draggingColumn && 'opacity-50')}
+      className={cn('flex max-h-full w-72 shrink-0 flex-col rounded-xl border bg-surface transition', highlighted ? 'border-slate-500 ring-2 ring-slate-300' : 'border-slate-200', draggingColumn && 'opacity-50')}
     >
       <header className={cn('flex items-center gap-2 rounded-t-xl border-b border-slate-200 px-3 py-2.5', tone.soft)}>
         {editable && (
@@ -215,7 +215,7 @@ function PipelineColumn({
         )}
         <span className={cn('size-2 rounded-full', tone.dot)} />
         <h2 className="flex-1 truncate text-sm font-semibold text-ink">{stage.name}</h2>
-        <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">{Math.max(0, shownTotal)}</span>
+        <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">{Math.max(0, shownTotal)}</span>
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {query.isPending ? (
@@ -232,7 +232,7 @@ function PipelineColumn({
               onDragStart={() => onCardDragStart(row)}
               onDragEnd={onCardDragEnd}
               onClick={() => onOpen(row.id)}
-              className={cn('cursor-pointer rounded-xl border border-slate-200 bg-white p-3  transition hover:border-slate-300 hover:shadow', moved[row.id] && 'opacity-70')}
+              className={cn('cursor-pointer rounded-xl border border-slate-200 bg-surface p-3  transition hover:border-slate-300 hover:shadow', moved[row.id] && 'opacity-70')}
             >
               <div className="flex items-start gap-2.5">
                 <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(row.id))}>{initials(row.displayName)}</span>

@@ -209,7 +209,7 @@ function ContactDrawer({ contactId, onClose }: { contactId: string; onClose: () 
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={onClose}>
-      <aside className="flex h-full w-full max-w-md flex-col bg-white shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Contact details">
+      <aside className="flex h-full w-full max-w-md flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Contact details">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <h2 className="truncate font-semibold text-ink">{query.data?.contact.displayName ?? 'Contact'}</h2>
           <button onClick={onClose} className="rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">

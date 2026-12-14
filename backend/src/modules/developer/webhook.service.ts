@@ -1,3 +1,4 @@
+import { appName } from '../admin/admin.service.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { Types } from 'mongoose';
 import { env } from '../../config/env.js';
@@ -162,7 +163,7 @@ export async function sendTestEvent(endpoint: WebhookEndpointDoc): Promise<Webho
     api_version: API_VERSION,
     workspace_id: endpoint.workspaceId.toString(),
     occurred_at: new Date().toISOString(),
-    data: { message: 'This is a test event from Zeta Connect.' },
+    data: { message: `This is a test event from ${await appName()}.` },
   };
   const delivery = await WebhookDelivery.create({ workspaceId: endpoint.workspaceId, endpointId: endpoint._id, eventId: payload.event_id, eventType: 'webhook.test', payload });
   const full = (await loadEndpoint(delivery))!;

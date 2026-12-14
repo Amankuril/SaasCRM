@@ -3,7 +3,7 @@ import mongoose, { type Types } from 'mongoose';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { audit } from '../audit/audit.service.js';
-import { AdminAction, PlatformSettings, type PlatformSettingsDoc } from './admin.model.js';
+import { AdminAction, DEFAULT_APP_NAME, DEFAULT_BRAND_COLOR, PlatformSettings, type PlatformSettingsDoc } from './admin.model.js';
 
 export interface AdminEntry {
   action: string;
@@ -52,11 +52,42 @@ export async function platformSettings(): Promise<PlatformSettingsDoc> {
 export async function assertNotInMaintenance(isPlatformAdmin: boolean): Promise<void> {
   if (isPlatformAdmin) return;
   const s = await platformSettings();
-  if (s.maintenanceMode) throw new AppError(503, 'MAINTENANCE', s.maintenanceMessage || 'Zeta Connect is down for maintenance. Please try again shortly.');
+  if (s.maintenanceMode) throw new AppError(503, 'MAINTENANCE', s.maintenanceMessage || `${brandingOf(s).appName} is down for maintenance. Please try again shortly.`);
 }
 
 export function clearPlatformSettingsCache(): void {
   cached = null;
+}
+
+export interface Branding {
+  appName: string;
+  brandColor: string;
+  surface: 'soft' | 'warm' | 'bright';
+  logoUrl: string | null;
+}
+
+/** The white-label brand: name, logo and theme. */
+export function brandingOf(s: PlatformSettingsDoc): Branding {
+  const b = s.branding;
+  return {
+    appName: b?.appName || DEFAULT_APP_NAME,
+    brandColor: b?.brandColor || DEFAULT_BRAND_COLOR,
+    surface: (b?.surface as Branding['surface']) || 'soft',
+    logoUrl: b?.logo ? `/api/branding/logo?v=${b.logoVersion ?? '1'}` : null,
+  };
+}
+
+export async function branding(): Promise<Branding> {
+  return brandingOf(await platformSettings());
+}
+
+/** Product name for emails and messages; never throws (falls back to the default name). */
+export async function appName(): Promise<string> {
+  try {
+    return (await branding()).appName;
+  } catch {
+    return DEFAULT_APP_NAME;
+  }
 }
 
 // ---------------------------------------------------------------------------

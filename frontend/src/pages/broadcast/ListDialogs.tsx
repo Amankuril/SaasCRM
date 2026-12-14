@@ -304,7 +304,7 @@ function BulkUpload({ list, withTags, onClose }: { list: ContactList; withTags: 
           <p className="border-b border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-500">CSV format guide</p>
           <div className="space-y-2 p-4 text-xs">
             <p className="text-slate-600">No header row — data starts from the first line:</p>
-            <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+            <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-surface">
               {guide.map((g) => (
                 <div key={g.col} className="px-3 py-2">
                   <p className="font-medium text-slate-700">{g.col}</p>

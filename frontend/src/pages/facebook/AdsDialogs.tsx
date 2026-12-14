@@ -116,7 +116,7 @@ export function NewAudienceDialog({ onClose, onDone }: { onClose: () => void; on
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Audience type">
           {(['custom', 'lookalike'] as const).map((t) => (
-            <button key={t} onClick={() => setType(t)} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${type === t ? 'bg-white shadow-sm' : 'text-slate-500'}`}>
+            <button key={t} onClick={() => setType(t)} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${type === t ? 'bg-surface shadow-sm' : 'text-slate-500'}`}>
               {t === 'custom' ? 'From your contacts' : 'Lookalike'}
             </button>
           ))}

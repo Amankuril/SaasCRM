@@ -105,7 +105,7 @@ export function MetaLibraryPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {list.data.templates.map((t) => (
-              <div key={`${t.id}-${t.language}`} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4">
+              <div key={`${t.id}-${t.language}`} className="flex flex-col rounded-xl border border-slate-200 bg-surface p-4">
                 <div className="mb-3">
                   <p className="truncate font-medium text-slate-800" title={t.name}>
                     {t.name}

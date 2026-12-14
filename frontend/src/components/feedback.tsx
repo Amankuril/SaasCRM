@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => {
           const { icon: Icon, className } = TOAST_STYLE[t.tone];
           return (
-            <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} className="toast-in pointer-events-auto flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 shadow-lg">
+            <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} className="toast-in pointer-events-auto flex items-start gap-2.5 rounded-xl border border-slate-200 bg-surface px-3.5 py-3 text-sm text-slate-800 shadow-lg">
               <Icon className={cn('mt-0.5 size-4 shrink-0', className)} />
               <p className="min-w-0 flex-1">{t.message}</p>
               <button type="button" onClick={() => dismiss(t.id)} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Dismiss">

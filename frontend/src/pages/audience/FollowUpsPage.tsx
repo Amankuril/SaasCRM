@@ -38,7 +38,7 @@ export function FollowUpsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1">
           {TABS.map((t) => (
-            <button key={t.key} onClick={() => setTab(t.key)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === t.key ? 'bg-white text-ink shadow-sm' : 'text-slate-600')}>
+            <button key={t.key} onClick={() => setTab(t.key)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === t.key ? 'bg-surface text-ink shadow-sm' : 'text-slate-600')}>
               {t.label}
             </button>
           ))}
@@ -52,7 +52,7 @@ export function FollowUpsPage() {
           <Alert>{errorMessage(toggle.error ?? remove.error)}</Alert>
         </div>
       )}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
         {list.isPending ? (
           <Spinner />
         ) : list.error ? (

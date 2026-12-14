@@ -129,7 +129,7 @@ export function CampaignsPage() {
             ['failed', totals.failed, 'Open a campaign for the reason'],
           ] as const
         ).map(([status, value, hint]) => (
-          <div key={status} className="rounded-xl border border-slate-200 bg-white p-4">
+          <div key={status} className="rounded-xl border border-slate-200 bg-surface p-4">
             <Ticks status={status} withLabel className="text-sm text-slate-500" />
             <p className="mt-2 text-2xl leading-8 font-medium text-ink tabular-nums">{value.toLocaleString('en-IN')}</p>
             <p className="text-xs text-slate-500">{hint}</p>

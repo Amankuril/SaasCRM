@@ -31,7 +31,7 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
   return (
     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value} className={cn('rounded-md px-3 py-1.5 font-medium', value === o.value ? 'bg-white shadow-sm' : 'text-slate-500')}>
+        <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value} className={cn('rounded-md px-3 py-1.5 font-medium', value === o.value ? 'bg-surface shadow-sm' : 'text-slate-500')}>
           {o.label}
         </button>
       ))}
@@ -211,7 +211,7 @@ function SearchPicker<T extends { name: string }>({ type, label, placeholder, ch
         {results.isFetching && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-slate-400" />}
       </div>
       {debounced.length >= 2 && fresh.length > 0 && (
-        <ul className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+        <ul className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-surface shadow-sm">
           {fresh.map((r) => (
             <li key={keyOf(r)}>
               <button type="button" onClick={() => (onAdd(r), setQ(''))} className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm hover:bg-slate-50">
@@ -392,7 +392,7 @@ export function NewAdSetPage() {
               {PLATFORMS.map((p) => {
                 const on = f.platforms.includes(p.value);
                 return (
-                  <button key={p.value} type="button" onClick={() => set({ platforms: on ? f.platforms.filter((x) => x !== p.value) : [...f.platforms, p.value] })} className={cn('rounded-lg px-3 py-1.5 text-sm ring-1', on ? 'bg-brand-50 font-medium text-brand-800 ring-brand-300' : 'bg-white text-slate-600 ring-slate-200')}>
+                  <button key={p.value} type="button" onClick={() => set({ platforms: on ? f.platforms.filter((x) => x !== p.value) : [...f.platforms, p.value] })} className={cn('rounded-lg px-3 py-1.5 text-sm ring-1', on ? 'bg-brand-50 font-medium text-brand-800 ring-brand-300' : 'bg-surface text-slate-600 ring-slate-200')}>
                     {p.label}
                   </button>
                 );

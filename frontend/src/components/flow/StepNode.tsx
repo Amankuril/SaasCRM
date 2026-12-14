@@ -34,7 +34,7 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
   return (
     <div
       className={cn(
-        'w-60 rounded-xl border bg-white text-left shadow-sm transition-shadow',
+        'w-60 rounded-xl border bg-surface text-left shadow-sm transition-shadow',
         selected ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200',
         issues && 'border-red-400 ring-2 ring-red-300/50',
       )}

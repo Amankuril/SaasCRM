@@ -6,7 +6,7 @@ import { LegalLinks } from '../pages/PublicPage';
 /** Business sign-in pages: the form on one side, a real exchange on the other. */
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="grid min-h-full bg-white lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <div className="grid min-h-full bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <main className="flex min-h-full flex-col px-4 py-6 sm:px-10">
         <Logo />
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
@@ -38,7 +38,7 @@ function ChatDay() {
     <ol className="mt-10 max-w-md space-y-3 text-sm [@media(max-height:640px)]:hidden">
       {DAY.map((m) => (
         <li key={m.at + m.text} className={m.from === 'us' ? 'flex justify-end' : 'flex'}>
-          <div className={`max-w-[85%] rounded-xl px-3 py-2 shadow-sm ${m.from === 'us' ? 'rounded-tr-sm bg-[#d9fdd3]' : 'rounded-tl-sm bg-white'}`}>
+          <div className={`max-w-[85%] rounded-xl px-3 py-2 shadow-sm ${m.from === 'us' ? 'rounded-tr-sm bg-[#d9fdd3]' : 'rounded-tl-sm bg-surface'}`}>
             {m.label && <p className="text-xs text-brand-700">{m.label}</p>}
             <p className="text-slate-800">{m.text}</p>
             <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-slate-500 tabular-nums">

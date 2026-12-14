@@ -10,6 +10,7 @@ import { api, type BillingOverview, type LimitKey, type PlanInfo, type Subscript
 import { formatDate } from '../lib/options';
 import { loadRazorpay, type RazorpayResult } from '../lib/razorpay';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { brandName } from '../lib/branding';
 
 export const money = (paise: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(paise / 100);
 
@@ -72,7 +73,7 @@ export function BillingPage() {
     const rzp = new window.Razorpay!({
       key,
       subscription_id: subscriptionId,
-      name: 'Zeta Connect',
+      name: brandName(),
       description: `${planName} plan`,
       prefill: { email: user?.email, name: user?.name },
       theme: { color: '#0a7d55' },
@@ -105,7 +106,7 @@ export function BillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing & usage" description="Your Zeta Connect plan. WhatsApp conversation charges are billed by Meta directly to your WhatsApp Business account." />
+      <PageHeader title="Billing & usage" description={`Your ${brandName()} plan. WhatsApp conversation charges are billed by Meta directly to your WhatsApp Business account.`} />
       {provider === 'sandbox' && (
         <div className="mb-4">
           <Alert tone="info">
@@ -200,7 +201,7 @@ export function BillingPage() {
         <h2 className="text-base font-semibold text-ink">Plans</h2>
         <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
           {(['monthly', 'yearly'] as const).map((c) => (
-            <button key={c} onClick={() => setCycle(c)} className={cn('rounded-md px-3 py-1.5 font-medium', cycle === c ? 'bg-white shadow-sm' : 'text-slate-500')}>
+            <button key={c} onClick={() => setCycle(c)} className={cn('rounded-md px-3 py-1.5 font-medium', cycle === c ? 'bg-surface shadow-sm' : 'text-slate-500')}>
               {c === 'monthly' ? 'Monthly' : 'Yearly · 2 months free'}
             </button>
           ))}

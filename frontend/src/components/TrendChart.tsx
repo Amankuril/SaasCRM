@@ -146,7 +146,7 @@ export function TrendChart({
           </svg>
           {hover !== null && (
             <div
-              className={cn('pointer-events-none absolute top-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md')}
+              className={cn('pointer-events-none absolute top-2 rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs shadow-md')}
               style={x(hover) > width / 2 ? { right: width - x(hover) + 10 } : { left: x(hover) + 10 }}
             >
               <p className="mb-1 font-medium text-slate-800">{short(days[hover]!)}</p>

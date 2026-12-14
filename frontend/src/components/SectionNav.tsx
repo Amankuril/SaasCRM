@@ -23,7 +23,7 @@ const itemClass = (active: boolean, soon = false) =>
 /** The one secondary navigation of the app: a tab row under the top bar, the same in every area. */
 export function SectionNav({ label, items, className }: { label: string; items: SectionItem[]; className?: string }) {
   return (
-    <nav aria-label={label} className={cn('no-scrollbar flex shrink-0 gap-6 overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-white px-4 sm:px-6', className)}>
+    <nav aria-label={label} className={cn('no-scrollbar flex shrink-0 gap-6 overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-surface px-4 sm:px-6', className)}>
       {items.map((item) => {
         const body = (
           <>

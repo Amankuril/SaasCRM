@@ -83,7 +83,7 @@ export function Popover({ anchor, open, onClose, children, width = 220, align = 
   }, [open, anchor, onClose, width, align]);
   if (!open) return null;
   return createPortal(
-    <div ref={ref} style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width }} className="fixed z-50 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+    <div ref={ref} style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width }} className="fixed z-50 rounded-xl border border-slate-200 bg-surface p-1 shadow-lg">
       {children}
     </div>,
     document.body,
@@ -106,7 +106,7 @@ export function StageSelect({ value, onChange, disabled }: { value: string; onCh
         type="button"
         disabled={disabled}
         onClick={() => setOpen(!open)}
-        className={cn('inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold shadow-sm disabled:cursor-default', tone.text)}
+        className={cn('inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-2.5 py-1 text-xs font-semibold shadow-sm disabled:cursor-default', tone.text)}
       >
         <span className={cn('size-1.5 rounded-full', tone.dot)} />
         <span className="max-w-32 truncate">{stage?.name ?? value}</span>

@@ -153,7 +153,7 @@ export function AutoRepliesPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
         {list.isPending ? (
           <Spinner />
         ) : list.error ? (
@@ -278,7 +278,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
       onClick={onChange}
       className={cn('relative h-6 w-11 rounded-full transition-colors disabled:opacity-60', checked ? 'bg-brand-500' : 'bg-slate-300')}
     >
-      <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform', checked && 'translate-x-5')} />
+      <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow transition-transform', checked && 'translate-x-5')} />
     </button>
   );
 }

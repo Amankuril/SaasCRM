@@ -156,7 +156,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
                 ['resolved', 'Resolved', undefined],
               ] as const
             ).map(([k, label, n]) => (
-              <button key={k} type="button" onClick={() => setAiTab(k)} className={cn('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium whitespace-nowrap', aiTab === k ? 'bg-white text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+              <button key={k} type="button" onClick={() => setAiTab(k)} className={cn('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium whitespace-nowrap', aiTab === k ? 'bg-surface text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
                 {label}
                 {n !== undefined && <span className="rounded-md bg-slate-200/70 px-1.5 text-[11px]">{n}</span>}
               </button>
@@ -245,7 +245,7 @@ function ChatRow({ c, active, checked, selecting, onToggle, onOpen, ai }: { c: C
         className={cn('relative flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold', checked ? 'bg-brand-600 text-white' : toneOf(name))}
       >
         {checked ? <Check className="size-5" /> : <span className={cn(selecting ? 'hidden' : 'group-hover:hidden')}>{initials(name)}</span>}
-        {!checked && <span className={cn('size-5 rounded-md border-2 border-slate-300 bg-white', selecting ? 'block' : 'hidden group-hover:block')} />}
+        {!checked && <span className={cn('size-5 rounded-md border-2 border-slate-300 bg-surface', selecting ? 'block' : 'hidden group-hover:block')} />}
         {ai && !checked && (
           <span className="absolute -right-0.5 -bottom-0.5 flex size-5 items-center justify-center rounded-full bg-brand-500 text-white ring-2 ring-white">
             <Bot className="size-3" />
@@ -385,7 +385,7 @@ function BulkBar({ ids, onDone, onClear }: { ids: string[]; onDone: () => void; 
     mutationFn: (body: Record<string, unknown>) => api.post<{ updated: number; skipped: number }>(`/workspaces/${workspace.id}/conversations/bulk`, { ids, ...body }),
     onSuccess: onDone,
   });
-  const btn = 'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-white';
+  const btn = 'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-surface';
   return (
     <div className="mx-3 mt-2 rounded-xl bg-brand-50 px-2 py-1.5 ring-1 ring-brand-100">
       <div className="flex flex-wrap items-center gap-1">
@@ -404,7 +404,7 @@ function BulkBar({ ids, onDone, onClear }: { ids: string[]; onDone: () => void; 
         <button type="button" className={btn} onClick={() => run.mutate({ action: 'star' })}>
           <Star className="size-3.5" /> Star
         </button>
-        <button type="button" onClick={onClear} className="ml-auto rounded-md p-1 text-slate-500 hover:bg-white" aria-label="Clear selection">
+        <button type="button" onClick={onClear} className="ml-auto rounded-md p-1 text-slate-500 hover:bg-surface" aria-label="Clear selection">
           <X className="size-3.5" />
         </button>
       </div>

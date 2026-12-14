@@ -14,7 +14,7 @@ async function main() {
   startPlatformConfigRefresh();
   if (env.RUN_WORKERS) startWorkers();
   const server = createApp().listen(env.PORT, () => {
-    logger.info(`Zeta Connect API listening on http://localhost:${env.PORT}`);
+    logger.info(`API listening on http://localhost:${env.PORT}`);
   });
   attachRealtime(server);
 

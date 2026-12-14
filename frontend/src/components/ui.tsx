@@ -10,9 +10,9 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const buttonStyles: Record<ButtonVariant, string> = {
   primary: 'bg-brand-600 text-white hover:bg-brand-700',
-  secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+  secondary: 'border border-slate-300 bg-surface text-slate-700 hover:bg-slate-100',
   ghost: 'text-slate-600 hover:bg-slate-100 hover:text-ink',
-  danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
+  danger: 'border border-red-200 bg-surface text-red-600 hover:bg-red-50',
 };
 
 export function Button({
@@ -44,7 +44,7 @@ export function Button({
 const fieldWidth = (className?: string) => (/(^|\s)w-/.test(className ?? '') ? '' : 'w-full');
 
 const fieldBase =
-  'block min-h-9 rounded-lg border bg-white px-3 py-1.5 text-sm text-slate-900 transition-[border-color,box-shadow] placeholder:text-slate-400 ' +
+  'block min-h-9 rounded-lg border bg-surface px-3 py-1.5 text-sm text-slate-900 transition-[border-color,box-shadow] placeholder:text-slate-400 ' +
   'hover:border-slate-400 focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500';
 
 export function Input({ className, invalid, ...props }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
@@ -93,7 +93,7 @@ export function Field({
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-xl border border-slate-200 bg-white', className)}>{children}</div>;
+  return <div className={cn('rounded-xl border border-slate-200 bg-surface', className)}>{children}</div>;
 }
 
 type BadgeTone = 'gray' | 'green' | 'amber' | 'red' | 'blue';
@@ -187,7 +187,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-brand-600' : 'bg-slate-300 hover:bg-slate-400')}
     >
-      <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform', checked && 'translate-x-4')} />
+      <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow-sm transition-transform', checked && 'translate-x-4')} />
     </button>
   );
 }

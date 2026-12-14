@@ -169,7 +169,7 @@ export function ListDetailView({ list, onBack }: { list: ContactList; onBack: ()
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
         {members.isPending ? (
           <Spinner />
         ) : members.error ? (
@@ -299,7 +299,7 @@ function ListMenu({ open, setOpen, onRename, onDelete }: { open: boolean; setOpe
         <MoreVertical className="size-4" />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        <div role="menu" className="absolute left-0 z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-surface p-1 shadow-lg">
           <button role="menuitem" onClick={() => (setOpen(false), onRename())} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-100">
             <Pencil className="size-4" /> Rename list
           </button>

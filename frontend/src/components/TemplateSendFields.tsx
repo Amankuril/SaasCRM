@@ -96,7 +96,7 @@ export function MediaInput({
                 setMode(m);
                 onChange(undefined);
               }}
-              className={cn('rounded px-2 py-0.5', mode === m ? 'bg-white font-medium shadow-sm' : 'text-slate-500')}
+              className={cn('rounded px-2 py-0.5', mode === m ? 'bg-surface font-medium shadow-sm' : 'text-slate-500')}
             >
               {m === 'upload' ? 'Upload' : 'Link'}
             </button>

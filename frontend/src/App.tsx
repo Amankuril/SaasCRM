@@ -13,6 +13,7 @@ import { AdminWorkspacePage } from './pages/admin/AdminWorkspacePage';
 import { AdminRevenuePage } from './pages/admin/AdminRevenuePage';
 import { AdminRatesPage } from './pages/admin/AdminRatesPage';
 import { AdminConfigPage } from './pages/admin/AdminConfigPage';
+import { AdminBrandingPage } from './pages/admin/AdminBrandingPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
@@ -73,13 +74,14 @@ import { ReminderTypePage } from './pages/reminders/ReminderTypePage';
 import { ReminderSetupPage } from './pages/reminders/ReminderSetupPage';
 import { SessionReplacedDialog, SingleTabGuard } from './auth/SessionGuards';
 import { UpdateWatcher } from './components/UpdateWatcher';
+import { brandName } from './lib/branding';
 
 // The flow builder pulls in React Flow; load it only when opened.
 const FlowBuilderPage = lazy(() => import('./pages/FlowBuilderPage').then((m) => ({ default: m.FlowBuilderPage })));
 
 export function App() {
   const { status } = useAuth();
-  if (status === 'loading') return <Spinner label="Loading Zeta Connect…" />;
+  if (status === 'loading') return <Spinner label={`Loading ${brandName()}…`} />;
 
   return (
     <>
@@ -106,6 +108,7 @@ export function App() {
         <Route path="activity" element={<AdminActivityPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
         <Route path="configurations" element={<AdminConfigPage />} />
+        <Route path="branding" element={<AdminBrandingPage />} />
         <Route path="content/:slug" element={<AdminContentPage />} />
       </Route>
       <Route path="/privacy" element={<PublicPage slug="privacy" />} />

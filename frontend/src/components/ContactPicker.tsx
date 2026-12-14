@@ -25,7 +25,7 @@ export function ContactPicker({ value, onChange, id, disabled }: { value: Picked
 
   if (value) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+      <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm">
         <span className="font-medium text-slate-800">{value.name}</span>
         <span className="font-mono text-xs text-slate-500">{value.phone}</span>
         {!disabled && (
@@ -50,7 +50,7 @@ export function ContactPicker({ value, onChange, id, disabled }: { value: Picked
         className="pl-9"
       />
       {open && (
-        <ul className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        <ul className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-surface p-1 shadow-lg">
           {(results.data?.contacts ?? []).map((c) => (
             <li key={c.id}>
               <button

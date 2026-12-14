@@ -8,6 +8,7 @@ import { api, type ReminderAccess } from '../../lib/api';
 import { loadRazorpay, type RazorpayResult } from '../../lib/razorpay';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { money } from './shared';
+import { brandName } from '../../lib/branding';
 
 /** One-time unlock. Title, price, discount, benefits and button come from Super Admin settings. */
 export function UnlockPanel({ access }: { access: ReminderAccess }) {
@@ -36,7 +37,7 @@ export function UnlockPanel({ access }: { access: ReminderAccess }) {
         order_id: order.orderId,
         amount: order.amount,
         currency: order.currency,
-        name: 'Zeta Connect',
+        name: brandName(),
         description: `Date reminders, ${offer.title.toLowerCase()}`,
         prefill: { email: user?.email, name: user?.name },
         theme: { color: '#0a7d55' },

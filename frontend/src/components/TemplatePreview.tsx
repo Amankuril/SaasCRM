@@ -32,7 +32,7 @@ export function TemplatePreview({
         <Bubble components={components} headerParams={headerParams} bodyParams={bodyParams} mediaUrl={mediaUrl} showBodyPlaceholder={!body?.add_security_recommendation} />
         <Buttons buttons={buttons} />
         {callPermission && (
-          <div className="mt-1 rounded-lg bg-white p-3 text-sm shadow-sm">
+          <div className="mt-1 rounded-lg bg-surface p-3 text-sm shadow-sm">
             <p className="flex items-center gap-1.5 font-medium text-slate-800">
               <PhoneCall className="size-4 text-brand-600" /> Allow calls from this business?
             </p>
@@ -88,7 +88,7 @@ function Bubble({
   const footerText = footer?.code_expiration_minutes ? `This code expires in ${footer.code_expiration_minutes} minutes.` : footer?.text;
 
   return (
-    <div className={cn('rounded-lg bg-white p-1.5 text-sm shadow-sm', !compact && 'rounded-tl-none')}>
+    <div className={cn('rounded-lg bg-surface p-1.5 text-sm shadow-sm', !compact && 'rounded-tl-none')}>
       {header && <HeaderView header={header} params={headerValues} mediaUrl={mediaUrl} />}
       {offer && (
         <div className="mx-1 mt-1 flex items-center gap-2 rounded-md bg-slate-50 p-2">
@@ -161,14 +161,14 @@ function Buttons({ buttons }: { buttons: TemplateButton[] }) {
       {shown.map((b, i) => {
         const Icon = BUTTON_ICON[b.type.toUpperCase()] ?? Reply;
         return (
-          <div key={i} className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-sm font-medium text-sky-600 shadow-sm">
+          <div key={i} className="flex items-center justify-center gap-1.5 rounded-lg bg-surface py-2 text-sm font-medium text-sky-600 shadow-sm">
             <Icon className="size-3.5" />
             {buttonLabel(b)}
           </div>
         );
       })}
       {buttons.length > 3 && (
-        <div className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-sm font-medium text-sky-600 shadow-sm">
+        <div className="flex items-center justify-center gap-1.5 rounded-lg bg-surface py-2 text-sm font-medium text-sky-600 shadow-sm">
           <List className="size-3.5" /> See all options
         </div>
       )}

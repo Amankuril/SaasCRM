@@ -32,7 +32,7 @@ export function LeadStrip({ contactId }: { contactId: string }) {
           {l.language && ` · ${l.language}`}
         </span>
         <LeadWaBadge lead={l} />
-        <button type="button" onClick={() => setOpen(true)} className="rounded-md bg-white px-2 py-1 font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-50">
+        <button type="button" onClick={() => setOpen(true)} className="rounded-md bg-surface px-2 py-1 font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-50">
           {pending ? 'Review & send' : 'View lead'}
         </button>
       </div>

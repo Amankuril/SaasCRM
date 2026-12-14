@@ -7,7 +7,7 @@ import { getMailer, loginCodeEmail } from '../../lib/mailer.js';
 import { generateOpaqueToken, hashToken } from '../../lib/tokens.js';
 import { emailSchema, parse, passwordSchema } from '../../lib/validate.js';
 import { requireAuth } from '../../middleware/auth.js';
-import { assertNotInMaintenance, platformSettings } from '../admin/admin.service.js';
+import { assertNotInMaintenance, branding, platformSettings } from '../admin/admin.service.js';
 import { listUserWorkspaces } from '../workspaces/workspace.service.js';
 import {
   CODE_MAX_ATTEMPTS,
@@ -171,7 +171,7 @@ async function wrongPassword(portal: 'app' | 'admin', email: string): Promise<ne
 }
 
 async function sendCode(user: UserDoc, challenge: LoginChallengeDoc, code: string) {
-  await getMailer().send(loginCodeEmail(user.email, user.name, code, CODE_TTL_MINUTES, describeDevice(challenge.userAgent)));
+  await getMailer().send(loginCodeEmail(user.email, user.name, code, CODE_TTL_MINUTES, describeDevice(challenge.userAgent), await branding()));
 }
 
 async function findChallenge(token: unknown) {

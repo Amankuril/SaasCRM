@@ -70,7 +70,7 @@ export function FlowAppointmentsTab() {
           <p className="mt-1 text-sm text-slate-500">Bookings customers made inside your automations.</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm font-medium">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5 text-sm font-medium">
             {(
               [
                 ['list', 'List', Table2],

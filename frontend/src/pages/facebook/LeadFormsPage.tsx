@@ -160,7 +160,7 @@ function WebhookHint({ url }: { url: string }) {
       <Webhook className="mt-0.5 size-4 shrink-0 text-slate-500" />
       <div className="min-w-0 flex-1">
         <p>
-          One-time setup in your Meta app: under <strong className="font-medium">Webhooks → Page</strong>, use this callback URL with your verify token, and subscribe to the <code className="rounded bg-white px-1">leadgen</code> field.
+          One-time setup in your Meta app: under <strong className="font-medium">Webhooks → Page</strong>, use this callback URL with your verify token, and subscribe to the <code className="rounded bg-surface px-1">leadgen</code> field.
         </p>
         <p className="mt-1 truncate font-mono text-xs text-slate-600">{url}</p>
       </div>

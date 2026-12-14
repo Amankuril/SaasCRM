@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
 import { parse } from '../../lib/validate.js';
 import { SITE_PAGE_SLUGS, SitePage, type SitePageDoc, type SitePageSlug } from './admin.model.js';
-import { adminLog } from './admin.service.js';
+import { adminLog, appName } from './admin.service.js';
 
 /**
  * Starter text, inserted the first time a page is read. It is a generic template:
@@ -12,7 +12,7 @@ import { adminLog } from './admin.service.js';
 const DEFAULTS: Record<SitePageSlug, { title: string; content: string }> = {
   privacy: {
     title: 'Privacy Policy',
-    content: `This policy explains what information Zeta Connect collects when businesses use our WhatsApp platform, and how we use and protect it.
+    content: `This policy explains what information {{app}} collects when businesses use our WhatsApp platform, and how we use and protect it.
 
 ## Information we collect
 
@@ -43,7 +43,7 @@ Questions about this policy? See our [Support](/support) page.`,
   },
   terms: {
     title: 'Terms of Service',
-    content: `These terms apply to every business that uses Zeta Connect. By creating an account you agree to them.
+    content: `These terms apply to every business that uses {{app}}. By creating an account you agree to them.
 
 ## Your account
 
@@ -66,7 +66,7 @@ We may suspend workspaces that break these rules or put the platform at risk.
 
 ## Availability
 
-We work hard to keep Zeta Connect running, but the service is provided "as is" and may occasionally be unavailable for maintenance or reasons outside our control (including Meta outages).
+We work hard to keep {{app}} running, but the service is provided "as is" and may occasionally be unavailable for maintenance or reasons outside our control (including Meta outages).
 
 ## Changes
 
@@ -91,7 +91,11 @@ When you contact us, please include your business name and the email you sign in
 };
 
 export async function getSitePage(slug: SitePageSlug): Promise<SitePageDoc> {
-  return SitePage.findOneAndUpdate({ slug }, { $setOnInsert: { slug, ...DEFAULTS[slug] } }, { upsert: true, new: true });
+  const existing = await SitePage.findOne({ slug });
+  if (existing) return existing;
+  const name = await appName();
+  const d = DEFAULTS[slug];
+  return SitePage.findOneAndUpdate({ slug }, { $setOnInsert: { slug, title: d.title, content: d.content.replaceAll('{{app}}', name) } }, { upsert: true, new: true });
 }
 
 export function toPublicSitePage(p: SitePageDoc) {

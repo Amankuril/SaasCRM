@@ -117,7 +117,7 @@ export function InboxPage() {
           {!(selected && listHidden) && (
             <>
               <section
-                className={cn('flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white md:min-w-[220px] md:shrink', listWidth ? 'md:w-(--list-w)' : 'md:w-80 2xl:w-96', selected && 'hidden md:flex')}
+                className={cn('flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface md:min-w-[220px] md:shrink', listWidth ? 'md:w-(--list-w)' : 'md:w-80 2xl:w-96', selected && 'hidden md:flex')}
                 style={listWidth ? ({ '--list-w': `${listWidth}px` } as CSSProperties) : undefined}
               >
                 <ChatList key={list} list={list} selected={selected} onSelect={select} />
@@ -141,17 +141,17 @@ export function InboxPage() {
               }}
             />
           ) : (
-            <section className="hidden min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white md:flex">
+            <section className="hidden min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface md:flex">
               <InboxHome ai={list === 'ai'} onShortcuts={() => setShortcuts(true)} />
             </section>
           )}
         </>
       ) : section === 'tools' ? (
-        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white">
+        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
           <ChatTools />
         </section>
       ) : (
-        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white">
+        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
           <ComingSoonPanel kind={section === 'instagram' ? 'instagram' : 'groups'} />
         </section>
       )}
@@ -196,7 +196,7 @@ function InboxNav({ section, collapsed, onToggle, onGo, onCallLogs }: { section:
   const soon = <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">Soon</span>;
 
   return (
-    <nav aria-label="Inbox" className={cn('hidden shrink-0 flex-col overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 transition-[width] md:flex', collapsed ? 'w-14' : 'w-60')}>
+    <nav aria-label="Inbox" className={cn('hidden shrink-0 flex-col overflow-y-auto rounded-2xl border border-slate-200 bg-surface p-2 transition-[width] md:flex', collapsed ? 'w-14' : 'w-60')}>
       <div className={cn('mb-2 flex items-center gap-2 border-b border-slate-100 pb-3', collapsed ? 'flex-col px-0 pt-1' : 'px-1.5 pt-1.5')}>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-white">
           <MessageSquare className="size-[18px]" />

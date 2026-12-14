@@ -82,7 +82,7 @@ export function CommunityLibraryPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {list.data.templates.map((t) => (
-              <div key={t.id} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4">
+              <div key={t.id} className="flex flex-col rounded-xl border border-slate-200 bg-surface p-4">
                 <div className="mb-3 flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-slate-800" title={t.name}>

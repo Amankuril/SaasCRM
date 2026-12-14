@@ -79,7 +79,7 @@ export function FormsListPage() {
             <StartCard icon={<FilePlus2 className="size-6" />} title="Blank form" hint="Start from scratch" onClick={() => setCreating('blank')} />
             <StartCard icon={<FileJson className="size-6" />} title="Paste Flow JSON" hint="Bring a flow from elsewhere" onClick={() => setCreating('json')} />
             {recent.map((f) => (
-              <div key={f.id} className="group relative flex h-32 flex-col rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-slate-400">
+              <div key={f.id} className="group relative flex h-32 flex-col rounded-xl border border-slate-200 bg-surface p-3 text-left transition-colors hover:border-slate-400">
                 <Link to={`/w/${workspace.id}/forms/${f.id}`} className="absolute inset-0 rounded-xl" aria-label={`Open ${f.name}`} />
                 <Badge tone="green">Published</Badge>
                 <p className="mt-2 line-clamp-2 text-sm font-medium text-slate-800">{f.name}</p>
@@ -109,7 +109,7 @@ export function FormsListPage() {
             <Input aria-label="Search forms" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
           </div>
         </div>
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {list.isPending ? (
             <Spinner />
           ) : list.error ? (
@@ -197,7 +197,7 @@ export function FormsListPage() {
 
 function StartCard({ icon, title, hint, onClick }: { icon: React.ReactNode; title: string; hint: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex h-32 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white p-3 text-center transition hover:border-emerald-400 hover:bg-brand-50/40">
+    <button type="button" onClick={onClick} className="flex h-32 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-surface p-3 text-center transition hover:border-emerald-400 hover:bg-brand-50/40">
       <span className="text-brand-600">{icon}</span>
       <span className="text-sm font-medium text-slate-800">{title}</span>
       <span className="text-xs text-slate-500">{hint}</span>

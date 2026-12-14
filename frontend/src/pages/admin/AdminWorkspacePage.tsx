@@ -225,7 +225,7 @@ function StatusCard({ d }: { d: Detail }) {
         />
         {status === 'suspended' && (
           <Field label="Reason (shown to the business)" htmlFor="wd-rs">
-            <Input id="wd-rs" value={reason} placeholder="e.g. Unpaid invoice ZC-0042" onChange={(e) => setReason(e.target.value)} />
+            <Input id="wd-rs" value={reason} placeholder="e.g. Unpaid invoice INV-0042" onChange={(e) => setReason(e.target.value)} />
           </Field>
         )}
         <div className="flex justify-end">
@@ -612,7 +612,7 @@ function DangerZone({ d, onDeleted }: { d: Detail; onDeleted: () => void }) {
   const confirm = useConfirm();
   const del = useMutation({ mutationFn: () => api.delete(`/admin/workspaces/${d.workspace.id}`, { confirm: d.workspace.name }), onSuccess: onDeleted });
   return (
-    <section className="rounded-xl bg-white ring-1 ring-red-200">
+    <section className="rounded-xl bg-surface ring-1 ring-red-200">
       <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm">
         <div className="max-w-xl">
           <h2 className="font-semibold text-red-700">Delete this business</h2>

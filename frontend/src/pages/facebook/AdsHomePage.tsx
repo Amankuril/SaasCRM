@@ -10,6 +10,7 @@ import { api, type FbAdAccount, type FbConnectionInfo } from '../../lib/api';
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { ENTITY_PAGES, useAdsHome } from './shared';
+import { brandName } from '../../lib/branding';
 
 const ACCOUNT_STATUS: Record<number, { label: string; tone: 'green' | 'red' | 'amber' | 'gray' }> = {
   1: { label: 'Active', tone: 'green' },
@@ -71,13 +72,13 @@ export function AdsHomePage() {
   if (!c || (c.status === 'pending' && !picking && !c.adAccountId)) {
     return (
       <>
-        <PageHeader title="Facebook Ads" description="Manage campaigns, ad sets, creatives and audiences from Zeta Connect, and follow up Lead Ads on WhatsApp." />
+        <PageHeader title="Facebook Ads" description={`Manage campaigns, ad sets, creatives and audiences from ${brandName()}, and follow up Lead Ads on WhatsApp.`} />
         <Card className="mx-auto max-w-xl p-8 text-center">
           <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-[#1877f2]/10 text-[#1877f2]">
             <Megaphone className="size-6" strokeWidth={1.5} />
           </span>
           <h2 className="text-lg font-medium text-ink">{c?.status === 'pending' ? 'Choose your ad account' : 'Connect your Meta ad account'}</h2>
-          <p className="mt-2 text-sm text-slate-600">Log in with Facebook and pick the ad account to manage. Zeta Connect only uses the permissions you approve, and you can disconnect at any time.</p>
+          <p className="mt-2 text-sm text-slate-600">Log in with Facebook and pick the ad account to manage. {brandName()} only uses the permissions you approve, and you can disconnect at any time.</p>
           {manage ? (
             <Button className="mt-5" onClick={() => (c?.status === 'pending' ? setPicking(true) : connect.mutate())} loading={connect.isPending}>
               {c?.status === 'pending' ? 'Choose ad account' : 'Connect Facebook'}
@@ -168,7 +169,7 @@ export function AdsHomePage() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ENTITY_PAGES.map((p) => (
-          <Link key={p.slug} to={p.slug} className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/60">
+          <Link key={p.slug} to={p.slug} className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-surface p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/60">
             <span className={cn('rounded-lg p-2', p.tone)}>
               <p.icon className="size-5" strokeWidth={1.5} />
             </span>
@@ -188,7 +189,7 @@ export function AdsHomePage() {
         <p className="min-w-0 flex-1">
           <strong className="font-medium">Lead Ads with AI follow-up.</strong> Every Instant Form lead is cleaned up by AI (name, phone, language), spam-checked and scored, then followed up on WhatsApp in the lead's language.
         </p>
-        <Link to="../lead-forms" relative="path" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white px-3 font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">
+        <Link to="../lead-forms" relative="path" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-surface px-3 font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">
           Set up Lead Ads <ArrowRight className="size-4" />
         </Link>
       </div>
@@ -197,7 +198,7 @@ export function AdsHomePage() {
       {showLogs && <LogsDialog onClose={() => setShowLogs(false)} />}
       {confirmDisconnect && (
         <ConfirmDialog title="Disconnect Facebook?" confirmLabel="Disconnect" loading={action.isPending} onConfirm={() => action.mutate('disconnect')} onClose={() => setConfirmDisconnect(false)}>
-          Zeta Connect stops reading and changing this ad account. Your ads keep running on Facebook, and synced data stays here until you reconnect.
+          {brandName()} stops reading and changing this ad account. Your ads keep running on Facebook, and synced data stays here until you reconnect.
         </ConfirmDialog>
       )}
     </>
@@ -241,7 +242,7 @@ function AccountPicker({ current, onClose }: { current?: FbConnectionInfo; onClo
     <Dialog
       icon={<Building2 className="size-5" strokeWidth={1.5} />}
       title="Choose an ad account"
-      subtitle="Zeta Connect manages one ad account per workspace."
+      subtitle={`${brandName()} manages one ad account per workspace.`}
       onClose={onClose}
       footer={
         <>
@@ -294,7 +295,7 @@ function LogsDialog({ onClose }: { onClose: () => void }) {
     queryFn: () => api.get<{ logs: { id: string; endpoint: string; method: string; httpStatus: number | null; error: string | null; durationMs: number | null; at: string }[] }>(`/workspaces/${workspace.id}/facebook-ads/logs`),
   });
   return (
-    <Dialog icon={<ScrollText className="size-5" strokeWidth={1.5} />} title="Facebook API logs" subtitle="The last 500 calls Zeta Connect made to Meta for this workspace." width="max-w-3xl" onClose={onClose}>
+    <Dialog icon={<ScrollText className="size-5" strokeWidth={1.5} />} title="Facebook API logs" subtitle={`The last 500 calls ${brandName()} made to Meta for this workspace.`} width="max-w-3xl" onClose={onClose}>
       {logs.isPending ? (
         <Spinner />
       ) : logs.error ? (

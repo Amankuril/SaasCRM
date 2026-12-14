@@ -11,6 +11,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestId } from './middleware/requestContext.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { publicPagesRouter } from './modules/admin/sitePages.js';
+import { publicBrandingRouter } from './modules/admin/branding.routes.js';
 import { fbOAuthRouter } from './modules/fbads/fbads.routes.js';
 import { leadgenWebhookRouter } from './modules/fbads/fbleads.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -59,6 +60,7 @@ export function createApp() {
   app.use('/api/v1', publicApiRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/pages', publicPagesRouter);
+  app.use('/api/branding', publicBrandingRouter);
   app.use('/api/integrations', googleCallbackRouter);
   app.use('/api/facebook-ads', fbOAuthRouter);
   app.use('/api/invitations', publicInvitationRouter);

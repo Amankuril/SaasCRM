@@ -7,6 +7,7 @@ import { Alert, Button, Spinner, LoadError } from '../../components/ui';
 import { api, type TemplateSyncCheck, type TemplateSyncStatus } from '../../lib/api';
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { brandName } from '../../lib/branding';
 
 export function useTemplateSync() {
   const { workspace } = useWorkspace();
@@ -115,7 +116,7 @@ function CheckDialog({ onClose }: { onClose: () => void }) {
     retry: false,
   });
   return (
-    <Dialog icon={<Stethoscope className="size-4" strokeWidth={1.5} />} title="Template status setup" subtitle="How approvals reach Zeta Connect" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+    <Dialog icon={<Stethoscope className="size-4" strokeWidth={1.5} />} title="Template status setup" subtitle={`How approvals reach ${brandName()}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       {check.isPending ? (
         <Spinner label="Asking Meta" />
       ) : check.error ? (

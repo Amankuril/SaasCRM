@@ -8,6 +8,7 @@ import { Spinner, cn } from '../components/ui';
 import { ApiError, api } from '../lib/api';
 import { formatDate } from '../lib/options';
 import type { SitePage, SitePageSlug } from './admin/AdminContentPage';
+import { brandName } from '../lib/branding';
 
 export const LEGAL_LINKS: { slug: SitePageSlug; label: string }[] = [
   { slug: 'privacy', label: 'Privacy' },
@@ -24,9 +25,9 @@ export function PublicPage({ slug }: { slug: SitePageSlug }) {
 
   return (
     <div className="min-h-full bg-slate-50">
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur">
+      <header className="border-b border-slate-200 bg-surface/80 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <Link to="/" aria-label="Zeta Connect home">
+          <Link to="/" aria-label={`${brandName()} home`}>
             <Logo />
           </Link>
           <nav className="flex items-center gap-1 text-sm">
@@ -49,13 +50,13 @@ export function PublicPage({ slug }: { slug: SitePageSlug }) {
         {query.isPending ? (
           <Spinner />
         ) : missing || !page ? (
-          <div className="rounded-2xl bg-white p-10 text-center ring-1 ring-slate-200">
+          <div className="rounded-2xl bg-surface p-10 text-center ring-1 ring-slate-200">
             <p className="font-medium text-slate-900">{missing ? 'This page is not available right now.' : 'Could not load this page.'}</p>
             <p className="mt-1 text-sm text-slate-500">Please try again later.</p>
           </div>
         ) : (
-          <article className="rounded-2xl bg-white px-6 py-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)] ring-1 ring-slate-200 sm:px-12 sm:py-12">
-            <p className="text-xs font-medium text-brand-700">Zeta Connect</p>
+          <article className="rounded-2xl bg-surface px-6 py-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)] ring-1 ring-slate-200 sm:px-12 sm:py-12">
+            <p className="text-xs font-medium text-brand-700">{brandName()}</p>
             <h1 className="mt-2 text-3xl font-semibold text-ink sm:text-4xl">{page.title}</h1>
             <p className="mt-2 text-sm text-slate-500">Last updated {formatDate(page.updatedAt)}</p>
             {page.contact && <ContactCards contact={page.contact} />}
@@ -68,7 +69,7 @@ export function PublicPage({ slug }: { slug: SitePageSlug }) {
 
       <footer className="border-t border-slate-200 py-6">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 text-sm text-slate-500 sm:px-6">
-          <span>© {new Date().getFullYear()} Zeta Connect</span>
+          <span>© {new Date().getFullYear()} {brandName()}</span>
           <LegalLinks />
         </div>
       </footer>

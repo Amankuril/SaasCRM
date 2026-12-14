@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Selec
 import { ApiError, api, type ApiKeyInfo, type DeveloperCatalog, type WebhookDeliveryInfo, type WebhookInfo } from '../lib/api';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { brandName } from '../lib/branding';
 
 type Tab = 'keys' | 'webhooks' | 'reference';
 
@@ -27,7 +28,7 @@ export function DeveloperPage() {
     <>
       <PageHeader
         title="Developers"
-        description="Connect Zeta Connect to your CRM, store or automation tools (Zapier, Make, Pabbly) with the REST API and webhooks."
+        description={`Connect ${brandName()} to your CRM, store or automation tools (Zapier, Make, Pabbly) with the REST API and webhooks.`}
       />
       <div className="no-scrollbar mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200">
         {(
@@ -478,7 +479,7 @@ function DeliveryRow({ delivery: d, redeliverUrl, onDone }: { delivery: WebhookD
             ))}
           </ul>
           {d.nextAttemptAt && <p className="text-amber-700">Next retry {formatDate(d.nextAttemptAt, true)}</p>}
-          <pre className="max-h-48 overflow-auto rounded bg-white p-2 text-[11px] text-slate-700 ring-1 ring-slate-200">{JSON.stringify(d.payload, null, 2)}</pre>
+          <pre className="max-h-48 overflow-auto rounded bg-surface p-2 text-[11px] text-slate-700 ring-1 ring-slate-200">{JSON.stringify(d.payload, null, 2)}</pre>
           {redeliverUrl && (
             <Button variant="secondary" className="py-1 text-xs" loading={redo.isPending} onClick={() => redo.mutate()}>
               <RefreshCw className="size-3.5" /> Resend

@@ -8,7 +8,7 @@ import { User } from '../auth/user.model.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import { WebhookEvent } from '../whatsapp/webhookEvent.model.js';
 import { AdminAction } from './admin.model.js';
-import { adminLog, clearPlatformSettingsCache, platformSettings } from './admin.service.js';
+import { adminLog, appName, clearPlatformSettingsCache, platformSettings } from './admin.service.js';
 import { reminderOffer } from '../reminders/unlock.service.js';
 import { getMailer } from '../../lib/mailer.js';
 import { env } from '../../config/env.js';
@@ -96,8 +96,9 @@ adminPlatformRouter.patch('/config', async (req, res) => {
 adminPlatformRouter.post('/config/test-email', async (req, res) => {
   if (!env.SMTP_HOST) throw badRequest('EMAIL_NOT_CONFIGURED', 'Set and save the SMTP host first.');
   const to = req.user!.email;
-  const text = 'This is a test email from the Zeta Connect admin panel. Your SMTP settings work.';
-  await getMailer().send({ to, subject: 'Zeta Connect test email', text, html: `<p>${text}</p>` });
+  const name = await appName();
+  const text = `This is a test email from the ${name} admin panel. Your SMTP settings work.`;
+  await getMailer().send({ to, subject: `${name} test email`, text, html: `<p>${text}</p>` });
   res.json({ sentTo: to });
 });
 

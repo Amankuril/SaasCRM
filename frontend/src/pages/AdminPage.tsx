@@ -83,7 +83,7 @@ export function AdminDashboardPage() {
       {stats && (
         <div className="mb-6 flex flex-wrap gap-2">
           {(['setup', 'active', 'suspended'] as const).map((st) => (
-            <Link key={st} to={`/admin/businesses?status=${st}`} className="group inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[13px] text-slate-600 ring-1 ring-slate-200 transition hover:text-slate-900 hover:ring-slate-300">
+            <Link key={st} to={`/admin/businesses?status=${st}`} className="group inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-[13px] text-slate-600 ring-1 ring-slate-200 transition hover:text-slate-900 hover:ring-slate-300">
               <span className={cn('size-1.5 rounded-full', st === 'active' ? 'bg-brand-500' : st === 'setup' ? 'bg-amber-500' : 'bg-red-500')} />
               <span className="capitalize">{st}</span>
               <span className="font-semibold text-ink tabular-nums">{stats.workspaces[st] ?? 0}</span>
@@ -199,7 +199,7 @@ function TenantsTab() {
       message: 'The business becomes read-only: nothing can be sent or changed until you reactivate it.',
       confirmLabel: 'Suspend business',
       tone: 'danger',
-      input: { label: 'Reason (shown to the business)', placeholder: 'e.g. Unpaid invoice ZC-0042' },
+      input: { label: 'Reason (shown to the business)', placeholder: 'e.g. Unpaid invoice INV-0042' },
     });
     if (reason !== null) setWorkspaceStatus.mutate({ id: ws.id, status: 'suspended', reason: reason.trim() || undefined });
   };
@@ -321,7 +321,7 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-9 w-full rounded-lg border-0 bg-white pr-3 pl-9 text-sm text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-slate-900/15 focus:outline-none"
+        className="h-9 w-full rounded-lg border-0 bg-surface pr-3 pl-9 text-sm text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-slate-900/15 focus:outline-none"
       />
     </div>
   );
@@ -485,7 +485,7 @@ function PlanCard({ plan: p, popular, share, onEdit }: { plan: AdminPlan; popula
   const free = p.priceMonthly === 0;
   const yearlySaving = p.priceMonthly > 0 && p.priceYearly > 0 ? Math.round((1 - p.priceYearly / (p.priceMonthly * 12)) * 100) : 0;
   return (
-    <article className={cn('relative flex flex-col overflow-hidden rounded-2xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition ', popular ? 'ring-2 ring-slate-900' : 'ring-1 ring-slate-200')}>
+    <article className={cn('relative flex flex-col overflow-hidden rounded-2xl bg-surface shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition ', popular ? 'ring-2 ring-slate-900' : 'ring-1 ring-slate-200')}>
       {popular && <span className="absolute top-4 right-4 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-medium text-white">Most popular</span>}
       <div className="p-5 pb-4">
         <h3 className="pr-24 text-base font-semibold text-ink">{p.name}</h3>
@@ -795,7 +795,7 @@ function Attention({ title, rows, date }: { title: string; rows: OpsRow[]; date:
 
 export function Metric({ label, value, tone }: { label: string; value: ReactNode; tone: string }) {
   return (
-    <div className="rounded-xl bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200">
+    <div className="rounded-xl bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200">
       <p className="text-xs text-slate-500">{label}</p>
       <p className={cn('mt-1.5 text-xl font-semibold tabular-nums', tone)}>{value}</p>
     </div>
@@ -804,9 +804,9 @@ export function Metric({ label, value, tone }: { label: string; value: ReactNode
 
 export function StatCard({ label, value, accent = false }: { label: string; value: ReactNode | undefined; accent?: boolean }) {
   return (
-    <div className={cn('rounded-xl p-4 ring-1', 'bg-white ring-slate-200')}>
-      <p className={cn('text-xs font-medium', accent ? 'text-slate-400' : 'text-slate-500')}>{label}</p>
-      <p className={cn('mt-1.5 text-2xl font-semibold tabular-nums', accent ? 'text-white' : 'text-ink')}>{value ?? '—'}</p>
+    <div className={cn('rounded-xl p-4 ring-1', 'bg-surface ring-slate-200')}>
+      <p className={cn('text-xs font-medium', 'text-slate-500')}>{label}</p>
+      <p className={cn('mt-1.5 text-2xl font-semibold tabular-nums', accent ? 'text-brand-700' : 'text-ink')}>{value ?? '—'}</p>
     </div>
   );
 }

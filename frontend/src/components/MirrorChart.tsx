@@ -116,7 +116,7 @@ export function MirrorChart({ days }: { days: MirrorDay[] }) {
             ))}
           </svg>
           {h && hover !== null && (
-            <div className="pointer-events-none absolute top-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs whitespace-nowrap shadow-md" style={cx(hover) > width / 2 ? { right: width - cx(hover) + slot / 2 + 4 } : { left: cx(hover) + slot / 2 + 4 }}>
+            <div className="pointer-events-none absolute top-0 rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-md" style={cx(hover) > width / 2 ? { right: width - cx(hover) + slot / 2 + 4 } : { left: cx(hover) + slot / 2 + 4 }}>
               <p className="font-medium text-ink">{label(h.day, true)}</p>
               <p className="mt-1 text-slate-600 tabular-nums">{h.sent.toLocaleString('en-IN')} sent</p>
               <p className="text-slate-600 tabular-nums">{h.received.toLocaleString('en-IN')} received</p>

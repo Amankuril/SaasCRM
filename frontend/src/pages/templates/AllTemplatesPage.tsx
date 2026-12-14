@@ -131,7 +131,7 @@ export function AllTemplatesPage() {
               onClick={() => setTab(t.key)}
               className={cn(
                 'h-8 shrink-0 rounded-lg px-3 text-sm transition-colors',
-                tab === t.key ? 'bg-white font-medium text-ink ring-1 ring-slate-300' : 'text-slate-600 hover:bg-slate-200/50',
+                tab === t.key ? 'bg-surface font-medium text-ink ring-1 ring-slate-300' : 'text-slate-600 hover:bg-slate-200/50',
               )}
             >
               {t.label}
@@ -162,7 +162,7 @@ export function AllTemplatesPage() {
           </Select>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {list.isPending ? (
             <SkeletonRows />
           ) : list.error ? (
@@ -365,7 +365,7 @@ function RowMenu({ template, onDuplicate, onContribute, onDelete }: { template: 
         <MoreHorizontal className="size-4" />
       </IconButton>
       {pos && (
-        <div ref={menu} role="menu" style={{ top: pos.top, right: pos.right }} className="fixed z-40 w-52 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        <div ref={menu} role="menu" style={{ top: pos.top, right: pos.right }} className="fixed z-40 w-52 rounded-lg border border-slate-200 bg-surface p-1 shadow-lg">
           {item('Duplicate', Copy, onDuplicate)}
           {item('Contribute to library', Share2, onContribute, { disabled: template.status === 'APPROVED' ? undefined : 'Only approved templates can be shared' })}
           {item('Delete', Trash2, onDelete, { danger: true })}
@@ -500,7 +500,7 @@ function CodeModal({ template: t, onClose }: { template: MessageTemplate; onClos
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm">
           {(['api', 'json'] as const).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={cn('rounded-md px-3 py-1', view === v ? 'bg-white font-medium shadow-sm' : 'text-slate-600')}>
+            <button key={v} onClick={() => setView(v)} className={cn('rounded-md px-3 py-1', view === v ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}>
               {v === 'api' ? 'Send via API' : 'Template JSON'}
             </button>
           ))}

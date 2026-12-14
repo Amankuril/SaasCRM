@@ -7,7 +7,7 @@ import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 
 const textarea =
-  'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm  focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none disabled:bg-slate-100';
+  'block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm  focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none disabled:bg-slate-100';
 
 type Tab = 'settings' | 'knowledge' | 'test';
 
@@ -265,7 +265,7 @@ function KnowledgeTab() {
                 ['url', 'Web page'],
               ] as const
             ).map(([k, l]) => (
-              <button key={k} type="button" onClick={() => setKind(k)} className={cn('flex-1 rounded-md px-2 py-1.5 font-medium', kind === k ? 'bg-white shadow-sm' : 'text-slate-500')}>
+              <button key={k} type="button" onClick={() => setKind(k)} className={cn('flex-1 rounded-md px-2 py-1.5 font-medium', kind === k ? 'bg-surface shadow-sm' : 'text-slate-500')}>
                 {l}
               </button>
             ))}
@@ -364,7 +364,7 @@ function TestTab() {
         {history.map(({ q, d }, i) => (
           <div key={i} className="space-y-1.5">
             <div className="flex justify-end">
-              <p className="max-w-[80%] rounded-xl rounded-tr-sm bg-white px-3 py-2 text-sm shadow-sm">{q}</p>
+              <p className="max-w-[80%] rounded-xl rounded-tr-sm bg-surface px-3 py-2 text-sm shadow-sm">{q}</p>
             </div>
             <div className="flex justify-start">
               <div className={cn('max-w-[80%] rounded-xl rounded-tl-sm px-3 py-2 text-sm shadow-sm', d.outcome === 'answered' ? 'bg-brand-100' : 'border border-amber-200 bg-amber-50')}>
@@ -411,7 +411,7 @@ function Toggle({ label, description, checked, disabled, onChange }: { label: st
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
+    <div className="rounded-xl border border-slate-200 bg-surface p-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-lg font-semibold text-ink">{value}</p>
     </div>

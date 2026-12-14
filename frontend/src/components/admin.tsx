@@ -10,10 +10,10 @@ type Size = 'sm' | 'md';
 
 const VARIANT: Record<Variant, string> = {
   primary: 'bg-brand-600 text-white hover:bg-brand-700',
-  outline: 'bg-white text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:ring-slate-300',
+  outline: 'bg-surface text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:ring-slate-300',
   subtle: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
   danger: 'bg-red-600 text-white shadow-sm hover:bg-red-700',
-  'danger-outline': 'bg-white text-red-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-red-200 hover:bg-red-50',
+  'danger-outline': 'bg-surface text-red-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-red-200 hover:bg-red-50',
 };
 const SIZE: Record<Size, string> = { sm: 'h-8 gap-1.5 px-2.5 text-[13px]', md: 'h-9 gap-2 px-3.5 text-sm' };
 
@@ -108,7 +108,7 @@ export function ActionMenu({ items, label = 'More actions' }: { items: MenuItem[
     <div ref={ref} className="inline-block text-left">
       <IconButton icon={MoreHorizontal} label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle} className={open ? 'bg-slate-100 text-slate-900' : undefined} />
       {pos && (
-        <div ref={menuRef} role="menu" style={{ top: pos.top, bottom: pos.bottom, right: pos.right }} className="fixed z-50 w-56 rounded-xl border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/10">
+        <div ref={menuRef} role="menu" style={{ top: pos.top, bottom: pos.bottom, right: pos.right }} className="fixed z-50 w-56 rounded-xl border border-slate-200 bg-surface p-1 shadow-lg shadow-slate-900/10">
           {items.map((item, i) =>
             item === 'separator' ? (
               <div key={i} className="my-1 border-t border-slate-100" />
@@ -157,7 +157,7 @@ export function AdminHeader({ title, description, eyebrow, actions }: { title: R
 
 export function Panel({ title, description, actions, children, className, flush = false }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn('overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]', className)}>
+    <section className={cn('overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
           <div className="min-w-0">
@@ -182,7 +182,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn('rounded-md px-3 py-1.5 font-medium transition-colors', value === o.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}
+          className={cn('rounded-md px-3 py-1.5 font-medium transition-colors', value === o.value ? 'bg-surface text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}
         >
           {o.label}
         </button>
@@ -202,7 +202,7 @@ export function Switch({ checked, onChange, label, disabled, tone = 'emerald' }:
       onClick={() => onChange(!checked)}
       className={cn('relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50', checked ? (tone === 'red' ? 'bg-red-600' : 'bg-brand-600') : 'bg-slate-300')}
     >
-      <span className={cn('inline-block size-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+      <span className={cn('inline-block size-4 rounded-full bg-surface shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
     </button>
   );
 }
@@ -265,7 +265,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             role="alertdialog"
             aria-modal="true"
             aria-label={pending.title}
-            className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl"
+            className="w-full max-w-md overflow-hidden rounded-2xl bg-surface shadow-xl"
             onMouseDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.key === 'Escape' && close(null)}
             onSubmit={(e) => {

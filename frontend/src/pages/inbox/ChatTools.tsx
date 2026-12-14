@@ -274,7 +274,7 @@ function QrDialog({ onClose }: { onClose: () => void }) {
           {link && <p className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-600">{link}</p>}
         </div>
         <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          {png ? <img src={png} alt="WhatsApp QR code" className="w-full rounded-xl bg-white" /> : <p className="py-16 text-center text-sm text-slate-500">Enter a number to see the QR code</p>}
+          {png ? <img src={png} alt="WhatsApp QR code" className="w-full rounded-xl bg-surface" /> : <p className="py-16 text-center text-sm text-slate-500">Enter a number to see the QR code</p>}
           {png && <p className="mt-3 text-center text-xs text-slate-500">Print it on menus, receipts, packaging or your shop counter.</p>}
         </div>
       </div>
@@ -295,7 +295,7 @@ interface WidgetConfig {
 /** A dependency-free snippet: a floating button with a small greeting card that opens WhatsApp. */
 export function widgetSnippet(c: WidgetConfig): string {
   const cfg = JSON.stringify({ n: c.number, t: c.title, g: c.greeting, m: c.message, b: c.button, c: c.color, p: c.position }).replace(/</g, '\\u003c');
-  return `<!-- Zeta Connect WhatsApp chat widget -->
+  return `<!-- WhatsApp chat widget -->
 <script>
 (function () {
   var c = ${cfg};
@@ -382,12 +382,12 @@ function WidgetDialog({ onClose }: { onClose: () => void }) {
         <div className="relative flex min-h-96 flex-col justify-end rounded-2xl border border-slate-200 bg-[repeating-linear-gradient(45deg,#f8fafc,#f8fafc_10px,#f1f5f9_10px,#f1f5f9_20px)] p-4" aria-label="Widget preview">
           <p className="absolute top-3 left-4 text-xs font-medium text-slate-400">Preview on your site</p>
           <div className={cn('flex flex-col gap-3', cfg.position === 'left' ? 'items-start' : 'items-end')}>
-            <div className="w-64 overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="w-64 overflow-hidden rounded-2xl bg-surface shadow-xl">
               <div className="px-4 py-3 text-sm font-semibold text-white" style={{ background: cfg.color }}>
                 {cfg.title || 'Your business'}
               </div>
               <div className="bg-[#efe7de] p-4">
-                <p className="rounded-xl rounded-tl-none bg-white px-3 py-2 text-sm whitespace-pre-line text-slate-800 shadow-sm">{cfg.greeting}</p>
+                <p className="rounded-xl rounded-tl-none bg-surface px-3 py-2 text-sm whitespace-pre-line text-slate-800 shadow-sm">{cfg.greeting}</p>
               </div>
               <div className="px-4 pb-4">
                 <span className="block rounded-full bg-[#25D366] py-2 text-center text-sm font-semibold text-white">{cfg.button || 'Start chat'}</span>

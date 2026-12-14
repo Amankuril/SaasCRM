@@ -65,7 +65,7 @@ export function SheetDataPage() {
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Link to={`/w/${workspace.id}/integrations/google-sheets`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+        <Link to={`/w/${workspace.id}/integrations/google-sheets`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
           <ArrowLeft className="size-4" /> Back to Campaigns
         </Link>
         <div className="min-w-0 flex-1 text-center">
@@ -103,7 +103,7 @@ export function SheetDataPage() {
         )}
       </div>
 
-      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-3 xl:grid-cols-6 xl:divide-x xl:divide-slate-200">
+      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface sm:grid-cols-3 xl:grid-cols-6 xl:divide-x xl:divide-slate-200">
         <Stat icon={<Database className="size-5" />} tone="bg-sky-50 text-sky-600" label="Total leads" value={c.rowCount} hint="From spreadsheet" />
         <Stat icon={<Clock className="size-5" />} tone="bg-amber-50 text-amber-600" label="Queued" value={n.queued} hint={n.queued ? 'Waiting for the send delay' : 'All processed'} />
         <Stat icon={<Send className="size-5" />} tone="bg-slate-100 text-slate-600" label="Sent" value={n.sent} hint={n.sent ? 'Awaiting delivery receipt' : 'No messages awaiting receipt'} />
@@ -146,7 +146,7 @@ export function SheetDataPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
         {rows.isPending ? (
           <Spinner />
         ) : rows.error ? (

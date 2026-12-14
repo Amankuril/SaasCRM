@@ -227,7 +227,7 @@ export function AudiencePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-slate-200 bg-white px-4 pt-4 pb-3 sm:px-6">
+      <div className="border-b border-slate-200 bg-surface px-4 pt-4 pb-3 sm:px-6">
         <h1 className="text-2xl leading-8 font-medium text-ink">Audience</h1>
         <p className="mt-0.5 text-sm text-slate-500">List view of all customers across lifecycle stages — search, filter &amp; export</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -318,7 +318,7 @@ export function AudiencePage() {
       {selected.size > 0 && editable && <BulkBar count={selected.size} busy={bulk.isPending} onAction={(body) => bulk.mutate(body)} onClear={() => setSelected(new Set())} />}
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-6">
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {audience.isPending ? (
             <Spinner />
           ) : rows.length === 0 ? (
@@ -392,7 +392,7 @@ export function AudiencePage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-surface px-4 py-3 text-sm text-slate-600 sm:px-6">
         <div className="flex items-center gap-3">
           <span>{total ? `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total} customers` : '0 customers'}</span>
           <div className="w-28">
@@ -534,7 +534,7 @@ export function ContactPanel({ contactId, onClose }: { contactId: string; onClos
   });
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/20" onClick={onClose}>
-      <aside className="animate-slide-in-right flex h-full w-full max-w-md flex-col bg-white shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Customer">
+      <aside className="animate-slide-in-right flex h-full w-full max-w-md flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Customer">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <p className="font-semibold text-ink">{contact.data?.contact.displayName ?? 'Customer'}</p>
           <div className="flex items-center gap-1">

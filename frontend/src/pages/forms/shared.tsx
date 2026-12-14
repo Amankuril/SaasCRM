@@ -83,7 +83,7 @@ export function FlowJsonDialog({ form, onClose }: { form: Pick<WaForm, 'id' | 'n
             {query.data.published != null && (
               <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
                 {(['draft', 'published'] as const).map((w) => (
-                  <button key={w} type="button" onClick={() => setWhich(w)} className={`rounded-md px-2.5 py-1 font-medium capitalize ${which === w ? 'bg-white text-ink shadow-sm' : ''}`}>
+                  <button key={w} type="button" onClick={() => setWhich(w)} className={`rounded-md px-2.5 py-1 font-medium capitalize ${which === w ? 'bg-surface text-ink shadow-sm' : ''}`}>
                     {w === 'draft' ? 'Current draft' : 'Live on WhatsApp'}
                   </button>
                 ))}

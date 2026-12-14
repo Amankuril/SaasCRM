@@ -61,7 +61,7 @@ export function FlowSelect({ value, onChange }: { value: string; onChange: (v: s
 
 export function StatCard({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: string; icon?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className="rounded-xl border border-slate-200 bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-slate-500">{label}</p>
         {icon && <span className="rounded-lg bg-brand-50 p-1.5 text-brand-700">{icon}</span>}

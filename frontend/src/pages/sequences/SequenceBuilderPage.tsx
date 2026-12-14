@@ -146,7 +146,7 @@ export function SequenceBuilderPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Top bar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-surface px-4 py-3 sm:px-6">
         <Link to={`/w/${workspace.id}/sequences`} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Back to sequences">
           <ArrowLeft className="size-4" />
         </Link>
@@ -222,7 +222,7 @@ function ThingsLeft({ items, dirty, onSave, saving, readOnly }: { items: Checkli
     window.setTimeout(() => el?.classList.remove('ring-2', 'ring-amber-300'), 1600);
   };
   return (
-    <aside className="shrink-0 border-t border-slate-200 bg-white p-4 lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+    <aside className="shrink-0 border-t border-slate-200 bg-surface p-4 lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
       <h2 className={cn('flex items-center gap-2 text-sm font-semibold', ready ? 'text-brand-700' : 'text-ink')}>
         {ready ? <CheckCircle2 className="size-4" /> : <Circle className="size-4 text-amber-500" />}
         {ready ? 'Ready to publish' : `Things left (${items.length})`}
@@ -389,7 +389,7 @@ function MultiPick({ options, value, onChange, placeholder, disabled }: { option
         </span>
       ))}
       {!disabled && rest.length > 0 && (
-        <select aria-label={placeholder} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])} className="zc-select min-h-8 rounded-md border border-dashed border-slate-300 bg-white px-2 py-1 text-xs text-slate-600">
+        <select aria-label={placeholder} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])} className="zc-select min-h-8 rounded-md border border-dashed border-slate-300 bg-surface px-2 py-1 text-xs text-slate-600">
           <option value="">{placeholder}</option>
           {rest.map((o) => (
             <option key={o.value} value={o.value}>
@@ -415,7 +415,7 @@ function TriggerEditor({ t, setT, refs, readOnly }: { t: SequenceTrigger; setT: 
             type="button"
             disabled={readOnly}
             onClick={() => setT({ type: o.value })}
-            className={cn('rounded-lg border px-3 py-2 text-left transition-colors', t.type === o.value ? 'border-brand-500 bg-brand-50/70' : 'border-slate-200 bg-white hover:border-slate-300')}
+            className={cn('rounded-lg border px-3 py-2 text-left transition-colors', t.type === o.value ? 'border-brand-500 bg-brand-50/70' : 'border-slate-200 bg-surface hover:border-slate-300')}
           >
             <span className="block text-sm font-medium text-ink">{o.label}</span>
             <span className="block text-xs text-slate-500">{o.hint}</span>
@@ -679,7 +679,7 @@ function RulesEditor({ rules, onChange, readOnly }: { rules: SequenceRules; onCh
                 type="button"
                 disabled={readOnly || (on && rules.days.length === 1)}
                 onClick={() => set({ days: on ? rules.days.filter((x) => x !== day) : [...rules.days, day].sort() })}
-                className={cn('rounded-md px-2 py-1 text-xs font-medium ring-1', on ? 'bg-brand-50 text-brand-800 ring-brand-200' : 'bg-white text-slate-500 ring-slate-200')}
+                className={cn('rounded-md px-2 py-1 text-xs font-medium ring-1', on ? 'bg-brand-50 text-brand-800 ring-brand-200' : 'bg-surface text-slate-500 ring-slate-200')}
               >
                 {label}
               </button>
@@ -846,7 +846,7 @@ function AddStep({ onAdd, first, firstLabel = 'Add the first step', allowBranch 
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className={cn('flex items-center gap-1 rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm hover:border-brand-500 hover:text-brand-700', first ? 'px-3 py-1.5 text-sm font-medium' : 'p-1')}
+        className={cn('flex items-center gap-1 rounded-full border border-slate-300 bg-surface text-slate-500 shadow-sm hover:border-brand-500 hover:text-brand-700', first ? 'px-3 py-1.5 text-sm font-medium' : 'p-1')}
         aria-label="Add a step"
       >
         <Plus className="size-4" />
@@ -854,7 +854,7 @@ function AddStep({ onAdd, first, firstLabel = 'Add the first step', allowBranch 
       </button>
       <div className="h-3 w-px bg-slate-300" />
       {open && (
-        <div className="absolute top-9 z-20 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+        <div className="absolute top-9 z-20 w-52 rounded-xl border border-slate-200 bg-surface p-1 shadow-lg">
           {ADD_OPTIONS.filter((o) => allowBranch || o.type !== 'branch').map((o) => (
             <button
               key={o.type}
@@ -1014,7 +1014,7 @@ function BranchEditor({ step, onChange, ctx, depth }: { step: Extract<SeqStep, {
         return (
           <div key={way.id} className={cn('rounded-lg border-l-4 bg-slate-50/70 py-3 pr-3 pl-4', WAY_COLORS[i % WAY_COLORS.length])}>
             <div className="mb-2 flex items-center gap-2">
-              <Input aria-label="Way name" className="h-8 max-w-56 bg-white text-sm font-medium" maxLength={60} disabled={readOnly} value={way.label} onChange={(e) => setWay(i, { label: e.target.value })} />
+              <Input aria-label="Way name" className="h-8 max-w-56 bg-surface text-sm font-medium" maxLength={60} disabled={readOnly} value={way.label} onChange={(e) => setWay(i, { label: e.target.value })} />
               {!last && !readOnly && ways.length > 2 && <RemoveButton onClick={() => removeWay(i)} label="Remove way" />}
             </div>
             {last ? (

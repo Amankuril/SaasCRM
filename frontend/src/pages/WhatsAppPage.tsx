@@ -400,7 +400,7 @@ function SendTestCard() {
               rows={3}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none"
+              className="block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none"
             />
           </Field>
         ) : templates.data?.templates.length === 0 ? (

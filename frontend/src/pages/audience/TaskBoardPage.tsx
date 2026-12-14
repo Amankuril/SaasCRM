@@ -129,7 +129,7 @@ export function TaskBoardPage() {
               </button>
             ))}
           </Popover>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5">
             {(
               [
                 ['board', LayoutGrid],
@@ -200,7 +200,7 @@ export function TaskBoardPage() {
                       <span className={cn('size-2 rounded-full', tone.dot)} />
                       <h2 className="flex-1 truncate text-sm font-semibold text-ink">{col.name}</h2>
                       {col.isDone && <Check className="size-3.5 text-brand-600" aria-label="Counts as done" />}
-                      <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">{items.length}</span>
+                      <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">{items.length}</span>
                     </header>
                     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
                       {items.map((t) => (
@@ -219,9 +219,9 @@ export function TaskBoardPage() {
                         <button
                           type="button"
                           onClick={() => (setNewIn(col.key), setEditing('new'))}
-                          className={cn('flex w-full flex-col items-center justify-center gap-1 rounded-lg text-sm text-slate-400 hover:bg-white/70 hover:text-slate-600', items.length ? 'py-2' : 'py-8')}
+                          className={cn('flex w-full flex-col items-center justify-center gap-1 rounded-lg text-sm text-slate-400 hover:bg-surface/70 hover:text-slate-600', items.length ? 'py-2' : 'py-8')}
                         >
-                          <span className="flex size-7 items-center justify-center rounded-full border border-slate-200 bg-white">
+                          <span className="flex size-7 items-center justify-center rounded-full border border-slate-200 bg-surface">
                             <Plus className="size-4" />
                           </span>
                           {items.length === 0 && 'No items'}
@@ -238,7 +238,7 @@ export function TaskBoardPage() {
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
             {all.length === 0 ? (
               <p className="py-12 text-center text-sm text-slate-500">No tickets or tasks yet.</p>
             ) : (
@@ -340,7 +340,7 @@ function TaskCard({
           onDragOverCard();
         }}
         onClick={onOpen}
-        className="cursor-pointer rounded-xl border border-slate-200 bg-white p-3 transition hover:border-slate-300 hover:shadow"
+        className="cursor-pointer rounded-xl border border-slate-200 bg-surface p-3 transition hover:border-slate-300 hover:shadow"
       >
         <div className="flex items-center gap-1.5 text-xs text-slate-500">
           <span>#{t.number}</span>
@@ -455,7 +455,7 @@ function TaskDialog({ task, defaultStatus, columns, onClose }: { task: BoardTask
         {err != null && <Alert>{fieldError(err, 'title') ?? errorMessage(err)}</Alert>}
         <div className="inline-flex rounded-lg bg-slate-100 p-1 text-sm">
           {(['task', 'ticket'] as const).map((t) => (
-            <button key={t} type="button" disabled={!editable} onClick={() => set({ type: t })} className={cn('rounded-md px-3 py-1', form.type === t ? 'bg-white font-medium shadow-sm' : 'text-slate-600')}>
+            <button key={t} type="button" disabled={!editable} onClick={() => set({ type: t })} className={cn('rounded-md px-3 py-1', form.type === t ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}>
               {t === 'task' ? 'Task' : 'Customer ticket'}
             </button>
           ))}

@@ -142,7 +142,7 @@ export function ImportDialog({ setup, category, url, onClose }: { setup: Reminde
       ) : (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 focus-within:ring-3 focus-within:ring-brand-600/15 hover:bg-slate-100">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-medium text-slate-700 focus-within:ring-3 focus-within:ring-brand-600/15 hover:bg-slate-100">
               <FileSpreadsheet className="size-4" strokeWidth={1.5} /> {file ? 'Choose another file' : 'Choose file'}
               <input
                 type="file"

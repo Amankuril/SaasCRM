@@ -36,7 +36,7 @@ export function AnalyticsPage() {
         actions={
           <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Date range">
             {[7, 30, 90].map((d) => (
-              <button key={d} onClick={() => setDays(d)} className={cn('rounded-md px-3 py-1.5 font-medium', days === d ? 'bg-white shadow-sm' : 'text-slate-500')}>
+              <button key={d} onClick={() => setDays(d)} className={cn('rounded-md px-3 py-1.5 font-medium', days === d ? 'bg-surface shadow-sm' : 'text-slate-500')}>
                 {d} days
               </button>
             ))}
@@ -188,7 +188,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
+    <div className="rounded-xl border border-slate-200 bg-surface p-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-xl font-semibold text-ink tabular-nums">{value}</p>
       {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}

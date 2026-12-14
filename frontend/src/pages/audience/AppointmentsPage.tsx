@@ -100,7 +100,7 @@ export function AppointmentsPage() {
         )}
       </div>
 
-      <div className="mt-5 grid overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-3">
+      <div className="mt-5 grid overflow-hidden rounded-xl border border-slate-200 bg-surface sm:grid-cols-3">
         <Stat icon={<CalendarDays className="size-5" />} tone="bg-sky-50 text-sky-600" label="Coming up" value={stats?.upcoming} />
         <Stat icon={<CheckCircle2 className="size-5" />} tone="bg-brand-50 text-brand-600" label="Done this month" value={stats?.doneThisMonth} />
         <Stat icon={<XCircle className="size-5" />} tone="bg-red-50 text-red-500" label="Cancelled" value={stats?.cancelled} />
@@ -139,7 +139,7 @@ export function AppointmentsPage() {
           </>
         )}
         <div className="ml-auto flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5">
             {(
               [
                 ['table', 'Table', Table2],
@@ -169,7 +169,7 @@ export function AppointmentsPage() {
       {view === 'calendar' ? (
         <MonthCalendar month={month} onMonth={setMonth} items={items} onOpen={(a) => setEditing(a)} onDay={editable ? (d) => (setNewAt(d), setEditing('new')) : undefined} />
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-slate-50 text-left text-slate-600">
@@ -286,7 +286,7 @@ export function MonthCalendar({ month, onMonth, items, onOpen, onDay }: { month:
     byDay.set(key, [...(byDay.get(key) ?? []), a]);
   }
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-surface">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
         <Button variant="ghost" onClick={() => onMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month">
           <ChevronLeft className="size-4" />
@@ -417,7 +417,7 @@ function AppointmentDialog({ appointment, defaultAt, onClose }: { appointment: A
                   ['new', 'New number'],
                 ] as const
               ).map(([m, l]) => (
-                <button key={m} type="button" onClick={() => setMode(m)} className={cn('rounded-md px-3 py-1', mode === m ? 'bg-white font-medium shadow-sm' : 'text-slate-600')}>
+                <button key={m} type="button" onClick={() => setMode(m)} className={cn('rounded-md px-3 py-1', mode === m ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}>
                   {l}
                 </button>
               ))}

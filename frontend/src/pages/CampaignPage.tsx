@@ -435,7 +435,7 @@ function BackLink() {
 
 export function Stat({ label, value, sub, strong }: { label: string; value: number; sub?: string; strong?: boolean }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
+    <div className="rounded-xl border border-slate-200 bg-surface p-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className={cn('mt-1 text-xl font-semibold', strong ? 'text-brand-700' : 'text-ink')}>{value}</p>
       {sub && <p className="text-xs text-slate-400">{sub}</p>}

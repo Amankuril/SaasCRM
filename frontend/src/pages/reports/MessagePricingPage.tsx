@@ -201,7 +201,7 @@ function Report({ data, group, onGroup, onRefresh, refreshing }: { data: Message
           <div className="flex items-center gap-2">
             <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Group by">
               {(['daily', 'weekly', 'monthly'] as const).map((g) => (
-                <button key={g} onClick={() => onGroup(g)} aria-pressed={group === g} className={cn('rounded-md px-3 py-1 font-medium capitalize', group === g ? 'bg-white shadow-sm' : 'text-slate-500')}>
+                <button key={g} onClick={() => onGroup(g)} aria-pressed={group === g} className={cn('rounded-md px-3 py-1 font-medium capitalize', group === g ? 'bg-surface shadow-sm' : 'text-slate-500')}>
                   {g}
                 </button>
               ))}
@@ -278,7 +278,7 @@ function Report({ data, group, onGroup, onRefresh, refreshing }: { data: Message
 
 function Kpi({ label, value, hint, accent, className }: { label: string; value: ReactNode; hint?: string; accent?: boolean; className?: string }) {
   return (
-    <div className={cn('rounded-xl border bg-white p-3.5', accent ? 'border-brand-200' : 'border-slate-200', className)}>
+    <div className={cn('rounded-xl border bg-surface p-3.5', accent ? 'border-brand-200' : 'border-slate-200', className)}>
       <p className="text-xs text-slate-500">{label}</p>
       <p className={cn('mt-1 text-xl font-semibold tabular-nums', accent ? 'text-brand-700' : 'text-ink')}>{value}</p>
       {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}

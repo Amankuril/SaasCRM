@@ -12,7 +12,7 @@ type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 
 const uid = () => Math.random().toString(36).slice(2, 8);
 const textarea =
-  'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm  focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none disabled:bg-slate-100';
+  'block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm  focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none disabled:bg-slate-100';
 
 const PLACEHOLDERS = ['{{contact.first_name}}', '{{contact.name}}', '{{contact.phone}}', '{{last_reply}}'];
 

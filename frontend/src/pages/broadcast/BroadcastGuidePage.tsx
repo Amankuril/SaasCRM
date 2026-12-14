@@ -14,7 +14,7 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
 
 function Section({ id, title, intro, children }: { id: string; title: string; intro: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+    <section id={id} className="scroll-mt-6 rounded-2xl border border-slate-200 bg-surface p-6 sm:p-8">
       <h2 className="text-xl font-medium text-ink">{title}</h2>
       <p className="mt-3 text-slate-600">{intro}</p>
       <div className="mt-6 space-y-6">{children}</div>
@@ -94,7 +94,7 @@ export function BroadcastGuidePage() {
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav className="space-y-1 rounded-2xl border border-slate-200 bg-white p-3 lg:sticky lg:top-0" aria-label="Guide sections">
+      <nav className="space-y-1 rounded-2xl border border-slate-200 bg-surface p-3 lg:sticky lg:top-0" aria-label="Guide sections">
         {SECTIONS.map((s) => (
           <a
             key={s.id}

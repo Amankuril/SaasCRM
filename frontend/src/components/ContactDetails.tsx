@@ -98,7 +98,7 @@ export function ContactDetails({ contact, compact = false }: { contact: Contact;
               aria-label="Add tag"
               value=""
               onChange={(e) => e.target.value && save.mutate({ tags: [...contact.tags, e.target.value] })}
-              className="rounded-full border border-dashed border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-600"
+              className="rounded-full border border-dashed border-slate-300 bg-surface px-2 py-0.5 text-xs text-slate-600"
             >
               <option value="">+ Add tag</option>
               {unusedTags.map((t) => (

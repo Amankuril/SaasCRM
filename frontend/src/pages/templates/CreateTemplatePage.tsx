@@ -91,7 +91,7 @@ export function CreateTemplatePage() {
 function BackToAll() {
   const { workspace } = useWorkspace();
   return (
-    <Link to={`/w/${workspace.id}/templates`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+    <Link to={`/w/${workspace.id}/templates`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
       <ChevronLeft className="size-4" /> All templates
     </Link>
   );
@@ -115,7 +115,7 @@ function TypePicker({ onPick }: { onPick: (type: TemplateType) => void }) {
               <button
                 key={t.type}
                 onClick={() => onPick(t.type)}
-                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-slate-400"
+                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-surface p-4 text-left transition-colors hover:border-slate-400"
               >
                 <t.icon className="mt-0.5 size-[18px] shrink-0 text-slate-500" strokeWidth={1.5} />
                 <span>
@@ -141,7 +141,7 @@ function TypePicker({ onPick }: { onPick: (type: TemplateType) => void }) {
 
 function PreviewPanel({ children }: { children: ReactNode }) {
   return (
-    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 lg:block xl:w-80">
+    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-surface p-4 lg:block xl:w-80">
       <p className="mb-3 text-center text-xs font-semibold text-slate-500">Preview</p>
       {children}
       <p className="mt-3 text-center text-xs text-slate-500">This needs to be approved by WhatsApp before sending.</p>
@@ -155,7 +155,7 @@ function StepNumber({ n }: { n: number }) {
 
 function Section({ n, title, optional, children }: { n: number; title: string; optional?: boolean; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+    <section className="rounded-xl border border-slate-200 bg-surface p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex size-6 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{n}</span>
@@ -457,7 +457,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
           </div>
 
           {canManage && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-surface px-4 py-3 sm:px-6">
               {isDraft && (
                 <Button variant="secondary" onClick={() => saveDraft.mutate()} loading={saveDraft.isPending} disabled={submit.isPending}>
                   Save as Draft
@@ -764,7 +764,7 @@ function CardsSection({ n, form, set, err, disabled }: { n: number; form: Templa
               key={f}
               type="button"
               onClick={() => setFormat(f)}
-              className={cn('rounded-full border px-3 py-0.5 text-xs', cards[0]?.format === f ? 'border-slate-600 bg-slate-600 text-white' : 'border-slate-200 bg-white text-slate-600')}
+              className={cn('rounded-full border px-3 py-0.5 text-xs', cards[0]?.format === f ? 'border-slate-600 bg-slate-600 text-white' : 'border-slate-200 bg-surface text-slate-600')}
             >
               {f === 'IMAGE' ? 'Images' : 'Videos'}
             </button>
@@ -786,7 +786,7 @@ function CardsSection({ n, form, set, err, disabled }: { n: number; form: Templa
             (['QUICK_REPLY', 'URL', 'PHONE_NUMBER'] as const)
               .filter((t) => !(t === 'PHONE_NUMBER' && layout.includes(t)))
               .map((t) => (
-                <button key={t} type="button" onClick={() => addButton(t)} className="rounded-full border border-dashed border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50">
+                <button key={t} type="button" onClick={() => addButton(t)} className="rounded-full border border-dashed border-slate-300 bg-surface px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50">
                   + {BUTTON_CHIPS[t].label}
                 </button>
               ))}

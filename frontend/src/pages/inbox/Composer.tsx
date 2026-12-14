@@ -229,7 +229,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
         </p>
       )}
 
-      <div className={cn('relative rounded-2xl border bg-white shadow-sm transition focus-within:shadow-md', note ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 focus-within:border-slate-300')}>
+      <div className={cn('relative rounded-2xl border bg-surface shadow-sm transition focus-within:shadow-md', note ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 focus-within:border-slate-300')}>
         <div className="flex items-center gap-2 px-4 pt-3">
           <button type="button" onClick={(e) => setAnchor({ el: e.currentTarget, kind: 'mode' })} className="inline-flex items-center gap-1.5 rounded-md text-sm font-semibold text-ink hover:text-slate-600">
             {note ? <StickyNote className="size-4 text-amber-600" /> : <WhatsAppGlyph />}
@@ -289,7 +289,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
         ) : (
           <>
             {picker && (
-              <div className="absolute right-0 bottom-full left-0 z-20 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg" role="listbox" aria-label={picker.kind === 'canned' ? 'Canned replies' : 'Teammates'}>
+              <div className="absolute right-0 bottom-full left-0 z-20 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-lg" role="listbox" aria-label={picker.kind === 'canned' ? 'Canned replies' : 'Teammates'}>
                 <div className="flex items-center justify-between border-b border-slate-100 px-3 py-1.5 text-xs text-slate-500">
                   <span>{picker.kind === 'canned' ? 'Canned replies' : 'Mention a teammate'} · ↑↓ to move, Enter to insert</span>
                   {picker.kind === 'canned' && (

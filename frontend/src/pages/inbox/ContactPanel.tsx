@@ -70,7 +70,7 @@ export function ContactPanel({ conv, contact, writable, onUpdate, onClose }: { c
       </div>
       <div className="mx-4 mb-3 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm">
         {(['actions', 'details'] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-lg py-1.5 font-medium capitalize', tab === t ? 'bg-white text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+          <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-lg py-1.5 font-medium capitalize', tab === t ? 'bg-surface text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
             {t}
           </button>
         ))}
@@ -252,7 +252,7 @@ function AiCard({ conv, writable, onUpdate }: { conv: ConversationSummary; writa
       </div>
       <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-sm">
         {AI_MODES.map((m) => (
-          <button key={m.key} type="button" disabled={!writable} onClick={() => onUpdate({ aiMode: m.key })} className={cn('rounded-lg py-1.5 font-medium', conv.aiMode === m.key ? 'bg-white text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700 disabled:hover:text-slate-500')}>
+          <button key={m.key} type="button" disabled={!writable} onClick={() => onUpdate({ aiMode: m.key })} className={cn('rounded-lg py-1.5 font-medium', conv.aiMode === m.key ? 'bg-surface text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700 disabled:hover:text-slate-500')}>
             {m.label}
           </button>
         ))}
@@ -583,7 +583,7 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
           }}
           className={cn('relative h-6 w-11 rounded-full transition', contact.blocked ? 'bg-red-500' : 'bg-slate-200')}
         >
-          <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', contact.blocked ? 'left-[22px]' : 'left-0.5')} />
+          <span className={cn('absolute top-0.5 size-5 rounded-full bg-surface shadow transition-transform', contact.blocked ? 'left-[22px]' : 'left-0.5')} />
         </button>
       </div>
       {save.error != null && (

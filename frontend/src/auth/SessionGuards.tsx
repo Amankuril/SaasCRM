@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/ui';
 import { useAuth } from './AuthContext';
+import { brandName } from '../lib/branding';
 
 type TabMessage = { type: 'ping'; from: string } | { type: 'pong'; from: string } | { type: 'takeover'; from: string };
 
@@ -62,8 +63,8 @@ export function SingleTabGuard() {
       title={state === 'taken' ? 'Opened in another tab' : 'Already open in another tab'}
       body={
         state === 'taken'
-          ? 'Zeta Connect is now being used in another tab. Only one tab can be used at a time.'
-          : 'Zeta Connect is already open in another tab of this browser. Only one tab can be used at a time, so the other tab will be paused.'
+          ? `${brandName()} is now being used in another tab. Only one tab can be used at a time.`
+          : `${brandName()} is already open in another tab of this browser. Only one tab can be used at a time, so the other tab will be paused.`
       }
       action={
         <Button className="w-full rounded-xl py-2.5" onClick={useHere}>
@@ -102,7 +103,7 @@ export function SessionReplacedDialog() {
 function BlockingDialog({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action: ReactNode }) {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4 " role="alertdialog" aria-modal="true" aria-labelledby="guard-title">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl">
+      <div className="w-full max-w-sm rounded-2xl bg-surface p-6 text-center shadow-xl">
         <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">{icon}</span>
         <h2 id="guard-title" className="mt-4 text-lg font-semibold text-ink">
           {title}

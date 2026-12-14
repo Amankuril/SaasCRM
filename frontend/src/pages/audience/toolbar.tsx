@@ -54,7 +54,7 @@ export function FiltersDrawer({ value, onChange, onClose }: { value: AudienceFil
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/20" onClick={onClose}>
-      <aside className="animate-slide-in-right flex h-full w-full max-w-sm flex-col bg-white shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Filters">
+      <aside className="animate-slide-in-right flex h-full w-full max-w-sm flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Filters">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <p className="flex items-center gap-2 font-semibold text-ink">
             <SlidersHorizontal className="size-4" /> Filters

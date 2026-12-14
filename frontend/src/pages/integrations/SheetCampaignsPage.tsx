@@ -37,7 +37,7 @@ export function SheetCampaignsPage() {
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Link to={`/w/${workspace.id}/integrations`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+        <Link to={`/w/${workspace.id}/integrations`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
           <ArrowLeft className="size-4" /> Integrations
         </Link>
         <SheetsLogo />
@@ -52,7 +52,7 @@ export function SheetCampaignsPage() {
         )}
       </div>
 
-      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-slate-200">
+      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-slate-200">
         <Stat label="Total campaigns" value={stats?.total} hint="Google Sheets connected" />
         <Stat label="Active" value={stats?.active} hint="Currently syncing" />
         <Stat label="Paused" value={stats?.paused} hint="Temporarily stopped" />
@@ -81,7 +81,7 @@ export function SheetCampaignsPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
         {list.isPending ? (
           <Spinner />
         ) : list.error ? (

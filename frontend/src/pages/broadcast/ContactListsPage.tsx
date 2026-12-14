@@ -76,7 +76,7 @@ export function ContactListsPage() {
   const fetching = tab === 'lists' ? lists.isFetching : contacts.isFetching;
 
   const TabButton = ({ value, icon: Icon, label }: { value: Tab; icon: typeof Users; label: string }) => (
-    <button type="button" onClick={() => setTab(value)} className={cn('inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium', tab === value ? 'bg-white text-ink shadow-sm' : 'text-slate-600 hover:text-ink')}>
+    <button type="button" onClick={() => setTab(value)} className={cn('inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium', tab === value ? 'bg-surface text-ink shadow-sm' : 'text-slate-600 hover:text-ink')}>
       <Icon className="size-4" /> {label}
     </button>
   );
@@ -93,7 +93,7 @@ export function ContactListsPage() {
           </h1>
           <p className="text-sm text-slate-500">Groups of people you send broadcasts to</p>
           {howOpen && (
-            <div className="absolute top-full left-0 z-20 mt-2 w-96 max-w-[90vw] rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-lg">
+            <div className="absolute top-full left-0 z-20 mt-2 w-96 max-w-[90vw] rounded-xl border border-slate-200 bg-surface p-4 text-sm text-slate-600 shadow-lg">
               <ol className="list-decimal space-y-1.5 pl-4">
                 <li>Create a list for each audience, e.g. “Diwali Leads”.</li>
                 <li>Add people with the add-contact icon: one by one, or upload a CSV (optionally with tags).</li>
@@ -173,7 +173,7 @@ export function ContactListsPage() {
           </div>
         )}
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {tab === 'lists' ? (
             lists.isPending ? (
               <Spinner />

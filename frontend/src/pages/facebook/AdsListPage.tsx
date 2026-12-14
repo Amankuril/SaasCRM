@@ -11,6 +11,7 @@ import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { NewAdDialog, NewAudienceDialog, NewPixelDialog } from './AdsDialogs';
 import { ENTITY_PAGES, FbStatus, adsManagerUrl, money, objectiveLabel, useAdsHome, words } from './shared';
+import { brandName } from '../../lib/branding';
 
 const STATUSES = [
   { value: 'all', label: 'All statuses' },
@@ -263,7 +264,7 @@ function EntityList({ kind, title, singular, icon: Icon }: { kind: FbKind; title
       {pixel && <PixelDialog row={pixel} onClose={() => setPixel(null)} />}
       {deleting && (
         <ConfirmDialog title={`Delete "${deleting.name}"?`} confirmLabel="Delete on Facebook" loading={act.isPending} onConfirm={() => act.mutate({ row: deleting, action: 'delete' })} onClose={() => setDeleting(null)}>
-          It is deleted in your Meta ad account and stops running. Zeta Connect keeps a record of it under "Deleted".
+          It is deleted in your Meta ad account and stops running. {brandName()} keeps a record of it under "Deleted".
         </ConfirmDialog>
       )}
     </>

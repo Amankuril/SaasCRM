@@ -10,6 +10,7 @@ import { api, type ContactList, type EnrollmentStatus, type SequenceContactRow, 
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { ENROLLMENT_BADGE, OUTCOME_LABEL, StatusBadge } from './shared';
+import { brandName } from '../../lib/branding';
 
 type Filter = EnrollmentStatus | 'all';
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '—');
@@ -228,7 +229,7 @@ function HistoryDrawer({ sequenceId, enrollmentId, onClose }: { sequenceId: stri
   const d = query.data;
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={onClose}>
-      <aside className="flex h-full w-full max-w-md flex-col bg-white shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Contact history">
+      <aside className="flex h-full w-full max-w-md flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Contact history">
         <div className="flex items-start gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0 flex-1">
             <h2 className="font-semibold text-ink">{d?.contact?.name ?? d?.contact?.phone ?? 'Contact'}</h2>
@@ -413,7 +414,7 @@ function ApiDialog({ seq, onClose }: { seq: SequenceDetail; onClose: () => void 
     { title: 'Where is a contact?', code: `curl ${origin}/api/v1/sequences/${seq.id}/contacts/+919876543210 \\\n  -H "X-API-Key: ${key}"` },
   ];
   return (
-    <Dialog icon={<Code2 className="size-5" strokeWidth={1.5} />} title="Use this sequence from your systems" subtitle="Same API keys as the rest of Zeta Connect (scope: sequences:run)." width="max-w-2xl" onClose={onClose}>
+    <Dialog icon={<Code2 className="size-5" strokeWidth={1.5} />} title="Use this sequence from your systems" subtitle={`Same API keys as the rest of ${brandName()} (scope: sequences:run).`} width="max-w-2xl" onClose={onClose}>
       <div className="space-y-4">
         {seq.trigger.type !== 'manual' && <Alert tone="info">This sequence also adds people by its own trigger. API enrolls work for any live sequence.</Alert>}
         {commands.map((c) => (

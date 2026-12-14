@@ -2,7 +2,7 @@
 @import '@fontsource-variable/figtree';
 
 /*
- * Zeta Connect visual system
+ * Visual system
  * Neutral graphite surfaces, one green accent, message ticks as the signature detail.
  * Every page takes its greys, radii, weights and shadows from here.
  */
@@ -10,9 +10,9 @@
   --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Graphite ramp. `slate-*` keeps its name so every page follows this one definition. */
-  --color-slate-50: #fafafa;
-  --color-slate-100: #f4f4f5;
-  --color-slate-200: #e8e8ea;
+  --color-slate-50: #eef0f2;
+  --color-slate-100: #e6e8eb;
+  --color-slate-200: #d9dce0;
   --color-slate-300: #d4d4d8;
   --color-slate-400: #74747b;
   --color-slate-500: #62626a;
@@ -23,13 +23,24 @@
   --color-slate-950: #0f0f10;
   --color-ink: #171719;
 
-  /* Brand green: 600 carries white text at 5:1. */
+  /*
+   * Surfaces. `surface`: cards, inputs, menus. `canvas`: the page behind them.
+   * Defaults are the "soft" tone; Admin → Branding can switch to warm or bright at runtime.
+   */
+  --color-surface: #f5f6f7;
+  --color-canvas: #e8eaed;
+
+  /* Brand accent (600 carries white text). Overridden at runtime from Admin → Branding. */
   --color-brand-50: #eef8f3;
   --color-brand-100: #d8efe4;
   --color-brand-200: #b5dfcb;
+  --color-brand-300: #85c9aa;
+  --color-brand-400: #4fb187;
   --color-brand-500: #16a06f;
   --color-brand-600: #0a7d55;
   --color-brand-700: #07654a;
+  --color-brand-800: #06503b;
+  --color-brand-900: #053d2e;
 
   /* The read tick. */
   --color-read: #1f8fd6;
@@ -59,7 +70,7 @@ body,
 }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-canvas text-slate-800 antialiased;
 }
 
 @layer base {

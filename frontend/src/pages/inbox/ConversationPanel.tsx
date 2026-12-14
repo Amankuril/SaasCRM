@@ -153,7 +153,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unread, id, markRead]);
 
-  const card = 'min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white';
+  const card = 'min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface';
   if (detail.isPending || detail.error) {
     return (
       <section className={cn(card, 'flex flex-1')}>
@@ -276,7 +276,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
           <PanelResizeHandle side="right" width={layout.contactWidth} min={300} max={520} fallback={360} onChange={layout.onContactWidth} label="Resize contact info" />
           <aside
             aria-label="Contact info"
-            className="fixed inset-y-3 right-3 z-40 flex w-[min(360px,calc(100vw-1.5rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl xl:static xl:z-auto xl:w-(--contact-w) xl:min-w-[260px] xl:shrink xl:shadow-none"
+            className="fixed inset-y-3 right-3 z-40 flex w-[min(360px,calc(100vw-1.5rem))] shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xl xl:static xl:z-auto xl:w-(--contact-w) xl:min-w-[260px] xl:shrink xl:shadow-none"
             style={{ '--contact-w': `${layout.contactWidth ?? 360}px` } as CSSProperties}
           >
             <ContactPanel conv={conv} contact={contact} writable={writable} onUpdate={(b) => update.mutate(b)} onClose={layout.onToggleContact} />
@@ -358,7 +358,7 @@ function ActionsPalette({ actions, onClose }: { actions: PaletteAction[]; onClos
   useEffect(() => input.current?.focus(), []);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 pt-[15vh]" onClick={onClose}>
-      <div role="dialog" aria-label="Chat actions" className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-label="Chat actions" className="w-full max-w-md overflow-hidden rounded-2xl bg-surface shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-100 px-4">
           <Search className="size-4 text-slate-400" />
           <input

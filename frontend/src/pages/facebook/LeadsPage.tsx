@@ -61,7 +61,7 @@ export function LeadsPage() {
         title="Leads"
         description={list.data ? `${list.data.total.toLocaleString('en-IN')} Instant Form lead${list.data.total === 1 ? '' : 's'}, cleaned up and scored by AI` : 'Instant Form leads, cleaned up and scored by AI'}
         actions={
-          <Link to="../../lead-forms" relative="path" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <Link to="../../lead-forms" relative="path" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Settings2 className="size-4" /> Lead form settings
           </Link>
         }
@@ -313,14 +313,14 @@ function SendLead({ lead }: { lead: LeadDetail }) {
       {spam && <p className="mb-2 text-xs text-amber-800">The AI marked this lead as spam. Check it before you send.</p>}
       {lead.canSendText ? (
         <Field label="Message" htmlFor="lead-text" hint="This lead has messaged you in the last 24 hours, so you can send the AI draft as it is or edit it." error={fieldError(send.error, 'text')}>
-          <textarea id="lead-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none" />
+          <textarea id="lead-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className="block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none" />
         </Field>
       ) : (
         <>
           {lead.aiDraft && (
             <div className="mb-3">
               <p className="text-xs font-medium text-slate-500">AI draft, in the lead's language</p>
-              <p className="mt-1 rounded-lg bg-white px-3 py-2 text-sm whitespace-pre-wrap text-slate-700 ring-1 ring-slate-200">{lead.aiDraft}</p>
+              <p className="mt-1 rounded-lg bg-surface px-3 py-2 text-sm whitespace-pre-wrap text-slate-700 ring-1 ring-slate-200">{lead.aiDraft}</p>
               <p className="mt-1 text-xs text-slate-500">This lead hasn't messaged you yet, so WhatsApp only allows an approved template first. Use the draft once they reply.</p>
             </div>
           )}

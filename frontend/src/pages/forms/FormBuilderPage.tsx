@@ -200,7 +200,7 @@ function Builder({ initial }: { initial: WaForm }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50">
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2.5">
+      <div className="flex items-center gap-3 border-b border-slate-200 bg-surface px-4 py-2.5">
         <Link
           to={`/w/${workspace.id}/forms`}
           onClick={(e) => {
@@ -220,7 +220,7 @@ function Builder({ initial }: { initial: WaForm }) {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         {/* ---- Palette ---- */}
-        <aside className="shrink-0 border-b border-slate-200 bg-white lg:w-60 lg:overflow-y-auto lg:border-r lg:border-b-0">
+        <aside className="shrink-0 border-b border-slate-200 bg-surface lg:w-60 lg:overflow-y-auto lg:border-r lg:border-b-0">
           {rawText !== null ? (
             <p className="p-4 text-xs text-slate-500">This form is edited as Flow JSON. Start over in the builder to use elements.</p>
           ) : (
@@ -325,7 +325,7 @@ function Builder({ initial }: { initial: WaForm }) {
                   <section
                     key={s.id}
                     onClick={() => setSelected({ screen: s.id })}
-                    className={cn('rounded-xl border bg-white shadow-sm transition', selected?.screen === s.id && !selected.component ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200')}
+                    className={cn('rounded-xl border bg-surface shadow-sm transition', selected?.screen === s.id && !selected.component ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200')}
                   >
                     <header className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
                       <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700">SCREEN {si + 1}</span>
@@ -372,7 +372,7 @@ function Builder({ initial }: { initial: WaForm }) {
                                 <ElementView c={c} />
                               </div>
                               {editable && (
-                                <div className={cn('absolute -top-3 right-2 items-center rounded-md border border-slate-200 bg-white shadow-sm', active ? 'flex' : 'hidden group-hover:flex')} onClick={(e) => e.stopPropagation()}>
+                                <div className={cn('absolute -top-3 right-2 items-center rounded-md border border-slate-200 bg-surface shadow-sm', active ? 'flex' : 'hidden group-hover:flex')} onClick={(e) => e.stopPropagation()}>
                                   <span className="px-1.5 text-[11px] font-medium text-slate-500">{ELEMENT[c.type].label}</span>
                                   <MiniButton label="Duplicate" onClick={() => duplicateComponent(s.id, c.id)}>
                                     <Copy className="size-3.5" />
@@ -409,7 +409,7 @@ function Builder({ initial }: { initial: WaForm }) {
         </main>
 
         {/* ---- Properties ---- */}
-        <aside className="shrink-0 border-t border-slate-200 bg-white lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+        <aside className="shrink-0 border-t border-slate-200 bg-surface lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
           <div className="border-b border-slate-100 px-4 py-3">
             <h2 className="text-sm font-semibold text-ink">Edit properties</h2>
           </div>
@@ -468,7 +468,7 @@ function PaletteButton({ icon, label, disabled, onClick, onDragStart, onDragEnd 
       onDragEnd={onDragEnd}
       onClick={onClick}
       disabled={disabled}
-      className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left text-sm text-slate-700 transition hover:border-emerald-300 hover:bg-brand-50/50 hover:text-emerald-800 disabled:opacity-40"
+      className="flex items-center gap-2 rounded-lg border border-slate-200 bg-surface px-2.5 py-2 text-left text-sm text-slate-700 transition hover:border-emerald-300 hover:bg-brand-50/50 hover:text-emerald-800 disabled:opacity-40"
     >
       <span className="text-slate-400">{icon}</span>
       {label}
@@ -700,7 +700,7 @@ function ComponentProps({ c, screens, onChange, onRemove }: { c: FormComponent; 
 
 function RawJsonEditor({ value, error, editable, onChange, onStartOver }: { value: string; error?: string; editable: boolean; onChange: (v: string) => void; onStartOver: () => void }) {
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-surface p-4 shadow-sm">
       <div className="flex items-start gap-3">
         <span className="rounded-lg bg-slate-100 p-2 text-slate-600">
           <FileJson className="size-5" />

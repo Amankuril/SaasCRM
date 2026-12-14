@@ -81,7 +81,7 @@ export function Timeline({ id, contactName }: { id: string; contactName: string 
                 <Fragment key={item.id}>
                   {newDay && (
                     <li className="flex justify-center py-2" aria-label={dayLabel(item.createdAt)}>
-                      <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm">{dayLabel(item.createdAt)}</span>
+                      <span className="rounded-full border border-slate-200 bg-surface px-3 py-1 text-xs font-medium text-slate-600 shadow-sm">{dayLabel(item.createdAt)}</span>
                     </li>
                   )}
                   <li>{item.kind === 'note' ? <NoteBubble item={item} /> : <MessageBubble item={item} contactName={contactName} showAvatar={runEnd} />}</li>
@@ -96,7 +96,7 @@ export function Timeline({ id, contactName }: { id: string; contactName: string 
         <button
           type="button"
           onClick={() => bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })}
-          className="absolute right-5 bottom-4 flex size-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-md hover:bg-slate-50"
+          className="absolute right-5 bottom-4 flex size-10 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-600 shadow-md hover:bg-slate-50"
           aria-label="Jump to latest message"
         >
           <ChevronDown className="size-5" />
@@ -121,7 +121,7 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
         </span>
       )}
       <div className={cn('flex max-w-[75%] flex-col', out ? 'items-end' : 'items-start')}>
-        <div className={cn('rounded-2xl px-3.5 py-2.5 text-sm shadow-sm', out ? 'rounded-br-md bg-[#d9fdd3] text-slate-900' : 'rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-100')}>
+        <div className={cn('rounded-2xl px-3.5 py-2.5 text-sm shadow-sm', out ? 'rounded-br-md bg-[#d9fdd3] text-slate-900' : 'rounded-bl-md bg-surface text-slate-800 ring-1 ring-slate-100')}>
           {item.type === 'template' && <p className="mb-0.5 text-[11px] font-medium text-emerald-800">Template · {c.template?.name}</p>}
           {isMedia && (
             <p className="mb-1 inline-flex items-center gap-1.5 rounded-lg bg-black/5 px-2 py-1 text-xs text-slate-700">
@@ -132,19 +132,19 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
           {item.type === 'buttons' && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {((item.content.buttons as { id: string; title: string }[]) ?? []).map((b) => (
-                <span key={b.id} className="rounded-md border border-emerald-300 bg-white/70 px-2 py-0.5 text-xs text-sky-700">
+                <span key={b.id} className="rounded-md border border-emerald-300 bg-surface/70 px-2 py-0.5 text-xs text-sky-700">
                   {b.title}
                 </span>
               ))}
             </div>
           )}
           {item.type === 'flow' && (
-            <span className="mt-1.5 inline-block rounded-md border border-emerald-300 bg-white/70 px-2 py-0.5 text-xs text-sky-700">
+            <span className="mt-1.5 inline-block rounded-md border border-emerald-300 bg-surface/70 px-2 py-0.5 text-xs text-sky-700">
               {String(item.content.formName ?? 'Form')} · {String(item.content.ctaText ?? 'Open form')}
             </span>
           )}
           {item.type === 'cta_url' && (
-            <a href={String(item.content.url)} target="_blank" rel="noreferrer" className="mt-1.5 inline-block rounded-md border border-emerald-300 bg-white/70 px-2 py-0.5 text-xs text-sky-700">
+            <a href={String(item.content.url)} target="_blank" rel="noreferrer" className="mt-1.5 inline-block rounded-md border border-emerald-300 bg-surface/70 px-2 py-0.5 text-xs text-sky-700">
               {String(item.content.buttonText)} ↗
             </a>
           )}

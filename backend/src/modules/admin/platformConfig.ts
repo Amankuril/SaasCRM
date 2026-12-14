@@ -48,7 +48,7 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'SMTP_SECURE', group: 'email', label: 'Implicit TLS (port 465)', kind: 'boolean', hint: 'Off uses STARTTLS when the server offers it (port 587).' },
   { key: 'SMTP_USER', group: 'email', label: 'SMTP username', kind: 'text' },
   { key: 'SMTP_PASS', group: 'email', label: 'SMTP password', kind: 'text', secret: true, hint: 'For Gmail, an App Password, not your account password.' },
-  { key: 'MAIL_FROM', group: 'email', label: 'From address', kind: 'text', placeholder: 'Zeta Connect <no-reply@yourdomain.com>' },
+  { key: 'MAIL_FROM', group: 'email', label: 'From address', kind: 'text', placeholder: 'Your Brand <no-reply@yourdomain.com>', hint: 'Optional. Empty: the app name and the SMTP username are used.' },
   { key: 'OTP_BYPASS_EMAILS', group: 'email', label: 'Skip login code for', kind: 'list', hint: 'Comma-separated emails that log in with the password only.' },
 
   { key: 'ANTHROPIC_API_KEY', group: 'ai', label: 'Anthropic API key', kind: 'text', secret: true, hint: 'Platform key for the AI agent. A business can still add its own key in AI settings.' },

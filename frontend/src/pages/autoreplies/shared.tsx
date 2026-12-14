@@ -95,7 +95,7 @@ function ButtonRow({ icon: Icon, children }: { icon: LucideIcon; children: React
 }
 
 function SystemChip({ children }: { children: ReactNode }) {
-  return <div className="mx-auto rounded-md bg-white/80 px-2.5 py-1 text-center text-xs text-slate-600 shadow-sm">{children}</div>;
+  return <div className="mx-auto rounded-md bg-surface/80 px-2.5 py-1 text-center text-xs text-slate-600 shadow-sm">{children}</div>;
 }
 
 const time = <p className="mt-0.5 text-right text-[11px] text-slate-500">10:30 AM</p>;
@@ -121,7 +121,7 @@ export function ReplyPreview({ action, names }: { action: AutoReply['action']; n
           {c.mediaType === 'image' && c.link ? (
             <img src={c.link} alt="" className="mb-1 max-h-40 w-full rounded object-cover" />
           ) : (
-            <div className="mb-1 flex items-center gap-2 rounded bg-white/60 p-2 text-xs text-slate-600">
+            <div className="mb-1 flex items-center gap-2 rounded bg-surface/60 p-2 text-xs text-slate-600">
               <Icon className="size-5" /> {c.filename || `${c.mediaType ?? 'File'}`}
             </div>
           )}
@@ -140,7 +140,7 @@ export function ReplyPreview({ action, names }: { action: AutoReply['action']; n
             {time}
           </Bubble>
           {(c.buttons ?? []).map((b: { title: string }, i: number) => (
-            <div key={i} className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-1.5 text-sm font-medium text-sky-600 shadow-sm">
+            <div key={i} className="flex items-center justify-center gap-1.5 rounded-lg bg-surface py-1.5 text-sm font-medium text-sky-600 shadow-sm">
               <Reply className="size-3.5" /> {b.title || 'Button'}
             </div>
           ))}
@@ -203,7 +203,7 @@ export function PhonePreview({ customerText, trigger, action, names }: { custome
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
       <div className="flex items-center gap-2.5 bg-[#075e54] px-3 py-2.5 text-white">
-        <span className="flex size-8 items-center justify-center rounded-full bg-white/20">
+        <span className="flex size-8 items-center justify-center rounded-full bg-surface/20">
           <Bot className="size-4" />
         </span>
         <div className="flex-1">
@@ -214,11 +214,11 @@ export function PhonePreview({ customerText, trigger, action, names }: { custome
         <Wifi className="size-3.5 opacity-80" />
       </div>
       <div className="wa-wallpaper flex max-h-80 min-h-56 flex-col gap-2 overflow-y-auto p-3">
-        <span className="mx-auto rounded-md bg-white/80 px-2 py-0.5 text-[11px] text-slate-500 shadow-sm">Today</span>
+        <span className="mx-auto rounded-md bg-surface/80 px-2 py-0.5 text-[11px] text-slate-500 shadow-sm">Today</span>
         <span className="mx-auto inline-flex items-center gap-1 rounded-md bg-slate-500/70 px-2 py-0.5 text-[11px] text-white">
           <Zap className="size-3" /> Trigger: <strong>{trigger}</strong>
         </span>
-        <div className="max-w-[80%] rounded-lg rounded-tl-none bg-white px-2.5 py-1.5 text-sm text-slate-800 shadow-sm">
+        <div className="max-w-[80%] rounded-lg rounded-tl-none bg-surface px-2.5 py-1.5 text-sm text-slate-800 shadow-sm">
           {customerText}
           {time}
         </div>
@@ -227,7 +227,7 @@ export function PhonePreview({ customerText, trigger, action, names }: { custome
         </div>
       </div>
       <div className="flex items-center gap-2 bg-slate-100 px-3 py-2">
-        <span className="flex-1 rounded-full bg-white px-3 py-1.5 text-xs text-slate-400">Type a message</span>
+        <span className="flex-1 rounded-full bg-surface px-3 py-1.5 text-xs text-slate-400">Type a message</span>
         <span className="flex size-7 items-center justify-center rounded-full bg-[#075e54] text-white">
           <Send className="size-3.5" />
         </span>

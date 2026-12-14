@@ -45,7 +45,7 @@ export function SegmentsPage() {
           {segments.data.segments.map((s) => {
             const f = s.filter;
             return (
-              <div key={s.id} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4">
+              <div key={s.id} className="flex flex-col rounded-xl border border-slate-200 bg-surface p-4">
                 <div className="flex items-start gap-2">
                   <Bookmark className="mt-0.5 size-4 text-slate-600" />
                   <p className="flex-1 font-medium text-ink">{s.name}</p>

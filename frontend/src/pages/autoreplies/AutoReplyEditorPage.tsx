@@ -90,7 +90,7 @@ export function AutoReplyEditorPage() {
 
 function Card({ step, title, hint, children }: { step: number; title: string; hint: string; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
       <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
         <span className="flex size-7 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">{step}</span>
         <div>
@@ -166,7 +166,7 @@ function Editor({ rule }: { rule?: AutoReply }) {
   const sample = draft.match === 'event' ? (draft.event === 'first_message' ? 'Hi' : 'Hello') : (draft.keywords[0] ?? 'your keyword');
 
   return (
-    <div className="-mx-4 -my-6 min-h-full bg-white sm:-mx-6 lg:-mx-8">
+    <div className="-mx-4 -my-6 min-h-full bg-surface sm:-mx-6 lg:-mx-8">
       <div className="flex items-center gap-4 border-b border-slate-200 px-6 py-4">
         <Link to={listPath} className="inline-flex items-center gap-1 text-slate-500 hover:text-ink">
           <ChevronLeft className="size-4" /> Back
@@ -352,7 +352,7 @@ function Editor({ rule }: { rule?: AutoReply }) {
         </div>
       </div>
 
-      <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-white px-6 py-3">
+      <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-surface px-6 py-3">
         <Button variant="secondary" onClick={() => navigate(listPath)}>
           Cancel
         </Button>

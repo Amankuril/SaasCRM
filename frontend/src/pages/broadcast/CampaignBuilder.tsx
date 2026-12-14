@@ -155,7 +155,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
+      <div className="flex items-center gap-3 border-b border-slate-200 bg-surface px-4 py-4 sm:px-6">
         <div>
           <h1 className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xl leading-8 font-medium text-ink">
             {a.type === 'retarget' ? 'Retarget campaign' : 'Create campaign'}
@@ -172,7 +172,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
 
       {/* The step rail sits outside the scrolling form, so it never moves. */}
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-white px-5 py-6 lg:block" aria-label="Campaign steps">
+        <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-surface px-5 py-6 lg:block" aria-label="Campaign steps">
           <p className="mb-4 text-xs font-semibold text-slate-400">
             Steps · {STEPS.filter((x) => done[x.id]).length}/{STEPS.length} done
           </p>
@@ -184,7 +184,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
                   <span
                     className={cn(
                       'relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold',
-                      done[s.id] ? 'border-brand-500 bg-brand-500 text-white' : active === s.id ? 'border-brand-600 bg-white text-brand-700' : 'border-slate-200 bg-white text-slate-500',
+                      done[s.id] ? 'border-brand-500 bg-brand-500 text-white' : active === s.id ? 'border-brand-600 bg-surface text-brand-700' : 'border-slate-200 bg-surface text-slate-500',
                       active === s.id && 'ring-4 ring-brand-100',
                     )}
                   >
@@ -199,7 +199,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
 
       <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto bg-slate-50 px-4 pb-6 sm:px-6">
         {/* Smaller screens get the same steps as a bar pinned to the top of the form. */}
-        <ol className="sticky top-0 z-10 -mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 sm:-mx-6 sm:px-6 lg:hidden">
+        <ol className="sticky top-0 z-10 -mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-surface px-4 py-2 sm:-mx-6 sm:px-6 lg:hidden">
           {STEPS.map((s, i) => (
             <li key={s.id}>
               <button type="button" onClick={() => goTo(s.id)} className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap', active === s.id ? 'bg-brand-50 text-brand-800 ring-1 ring-brand-200' : 'text-slate-500')}>
@@ -402,13 +402,13 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
             </StepCard>
           </div>
 
-          <aside className="overflow-hidden rounded-xl border border-slate-200 bg-white xl:sticky xl:top-6">
+          <aside className="overflow-hidden rounded-xl border border-slate-200 bg-surface xl:sticky xl:top-6">
             <p className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-ink">Preview</p>
             {template ? (
               <TemplatePreview components={template.components} headerParams={draft.headerVariables.map(sampleValue)} bodyParams={draft.bodyVariables.map(sampleValue)} {...extrasPreview(draft.templateExtras ?? {})} />
             ) : (
               <div className="wa-wallpaper p-4">
-                <p className="rounded-xl bg-white/90 px-4 py-6 text-center text-sm text-slate-500">Choose a template to see the live preview.</p>
+                <p className="rounded-xl bg-surface/90 px-4 py-6 text-center text-sm text-slate-500">Choose a template to see the live preview.</p>
               </div>
             )}
           </aside>
@@ -446,7 +446,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
 
 function StepCard({ id, n, title, required, hint, children }: { id: StepId; n: number; title: string; required?: boolean; hint?: string; children: ReactNode }) {
   return (
-    <section id={`step-${id}`} className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section id={`step-${id}`} className="scroll-mt-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
       <h2 className="mb-4 text-base font-semibold text-ink">
         {n}. {title}
         {required && <span className="text-red-500"> *</span>}
@@ -504,7 +504,7 @@ function ListMultiSelect({ selected, onChange, disabled }: { selected: string[];
           setPending(selected);
           setOpen(!open);
         }}
-        className="flex w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left text-sm shadow-sm hover:bg-slate-50 disabled:opacity-60"
+        className="flex w-full items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3 py-2.5 text-left text-sm shadow-sm hover:bg-slate-50 disabled:opacity-60"
       >
         <Users className="size-4 text-slate-500" />
         <span className={cn('flex-1 truncate', !selected.length && 'text-slate-500')}>
@@ -513,7 +513,7 @@ function ListMultiSelect({ selected, onChange, disabled }: { selected: string[];
         <ChevronDown className="size-4 text-slate-400" />
       </button>
       {open && (
-        <div className="absolute z-30 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
+        <div className="absolute z-30 mt-1 w-full rounded-xl border border-slate-200 bg-surface shadow-lg">
           <div className="border-b border-slate-100 p-2">
             <div className="relative">
               <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />

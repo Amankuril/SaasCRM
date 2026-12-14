@@ -118,7 +118,7 @@ export function RemindersPage() {
                     to={`${base}/type/${c.key}`}
                     onMouseEnter={() => setHovered(c.key)}
                     onFocus={() => setHovered(c.key)}
-                    className={cn('flex gap-3 rounded-xl border bg-white p-4 transition-colors hover:border-slate-400', c.key === 'custom' ? 'border-dashed border-slate-300' : 'border-slate-200')}
+                    className={cn('flex gap-3 rounded-xl border bg-surface p-4 transition-colors hover:border-slate-400', c.key === 'custom' ? 'border-dashed border-slate-300' : 'border-slate-200')}
                   >
                     <CategoryIcon category={c.key} />
                     <span className="min-w-0 flex-1">

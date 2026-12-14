@@ -80,7 +80,8 @@ export const envSchema = z.object({
     .transform((v) => v === 'true'),
   SMTP_USER: optionalString,
   SMTP_PASS: optionalString,
-  MAIL_FROM: z.string().default('Zeta Connect <no-reply@zetaconnect.app>'),
+  // Empty: "<app name> <SMTP_USER>".
+  MAIL_FROM: optionalString,
   // Comma-separated business-login emails that skip the emailed code (password only).
   OTP_BYPASS_EMAILS: z
     .string()

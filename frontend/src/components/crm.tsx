@@ -62,7 +62,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:items-center" onClick={onClose}>
       <div
-        className={cn('w-full rounded-2xl bg-white p-5 shadow-xl sm:p-6', wide ? 'max-w-3xl' : 'max-w-md')}
+        className={cn('w-full rounded-2xl bg-surface p-5 shadow-xl sm:p-6', wide ? 'max-w-3xl' : 'max-w-md')}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

@@ -20,17 +20,17 @@ export function FormPreviewDialog({ form, screens, onClose }: { form: WaForm; sc
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={onClose}>
       <div className="relative" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Form preview">
-        <button onClick={onClose} className="absolute -top-2 -right-12 rounded-full bg-white p-1.5 text-slate-600 shadow hover:bg-slate-100" aria-label="Close preview">
+        <button onClick={onClose} className="absolute -top-2 -right-12 rounded-full bg-surface p-1.5 text-slate-600 shadow hover:bg-slate-100" aria-label="Close preview">
           <X className="size-4" />
         </button>
         <div className="flex h-[640px] max-h-[85vh] w-[340px] flex-col overflow-hidden rounded-[2.2rem] border-[10px] border-slate-900 bg-[#efe7de] shadow-xl">
           <div className="flex items-center gap-2 bg-[#075e54] px-4 py-3 text-white">
-            <span className="flex size-7 items-center justify-center rounded-full bg-white/20 text-xs font-semibold">Z</span>
+            <span className="flex size-7 items-center justify-center rounded-full bg-surface/20 text-xs font-semibold">Z</span>
             <span className="text-sm font-medium">Your business</span>
           </div>
           <div className="relative min-h-0 flex-1">
             <div className="h-full space-y-2 overflow-y-auto p-3">
-              <div className="max-w-[85%] rounded-lg rounded-tl-none bg-white p-2.5 text-sm shadow-sm">
+              <div className="max-w-[85%] rounded-lg rounded-tl-none bg-surface p-2.5 text-sm shadow-sm">
                 <p className="whitespace-pre-line text-slate-800">{form.intro || form.name}</p>
                 <button type="button" onClick={() => setStep(0)} disabled={!screens.length} className="mt-2 flex w-full items-center justify-center gap-1.5 border-t border-slate-100 pt-2 text-sm font-medium text-sky-600 disabled:text-slate-400">
                   <ExternalLink className="size-3.5" /> {form.ctaText || 'Open form'}
@@ -44,12 +44,12 @@ export function FormPreviewDialog({ form, screens, onClose }: { form: WaForm; sc
                 </div>
               )}
               {step === screens.length && reply && (
-                <div className="max-w-[85%] rounded-lg rounded-tl-none bg-white p-2.5 text-sm whitespace-pre-line text-slate-800 shadow-sm">{reply}</div>
+                <div className="max-w-[85%] rounded-lg rounded-tl-none bg-surface p-2.5 text-sm whitespace-pre-line text-slate-800 shadow-sm">{reply}</div>
               )}
               {step === -1 && !screens.length && <p className="pt-6 text-center text-xs text-slate-500">Add a screen to preview the form.</p>}
             </div>
             {screen && (
-              <div className="absolute inset-0 top-6 flex flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_-8px_24px_rgba(0,0,0,0.15)]">
+              <div className="absolute inset-0 top-6 flex flex-col overflow-hidden rounded-t-2xl bg-surface shadow-[0_-8px_24px_rgba(0,0,0,0.15)]">
                 <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-3">
                   <button type="button" onClick={() => setStep(step - 1)} className="rounded-full p-1 text-slate-600 hover:bg-slate-100" aria-label={step === 0 ? 'Close form' : 'Back'}>
                     {step === 0 ? <X className="size-4" /> : <ArrowLeft className="size-4" />}

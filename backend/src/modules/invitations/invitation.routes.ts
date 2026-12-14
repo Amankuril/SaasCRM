@@ -1,3 +1,4 @@
+import { appName } from '../admin/admin.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
@@ -77,7 +78,7 @@ invitationRouter.post('/', async (req, res) => {
 
   await mailer.send({
     to: email,
-    subject: `${req.user!.name} invited you to ${workspace.name} on Zeta Connect`,
+    subject: `${req.user!.name} invited you to ${workspace.name} on ${await appName()}`,
     text: `You have been invited to join ${workspace.name} as ${role}.\n\nAccept the invitation: ${acceptUrl(token)}\n\nThis link expires in ${INVITE_TTL_DAYS} days.`,
   });
   await audit(req, {
