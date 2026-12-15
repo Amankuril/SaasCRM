@@ -104,7 +104,7 @@ export function GroupsPanel() {
           <ul className="divide-y divide-slate-100">
             {rows.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-slate-50/60">
-                <button type="button" onClick={() => setViewing(g)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                <button type="button" onClick={() => setViewing(g)} className="flex min-w-[14rem] flex-1 items-center gap-3 text-left">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
                     <Users className="size-5" />
                   </span>

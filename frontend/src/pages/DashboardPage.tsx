@@ -257,8 +257,8 @@ export function DashboardPage() {
           <Widget title="Customers" action={<WidgetLink to={`${base}/audience`}>Open audience</WidgetLink>}>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <MiniStat label="Total contacts" value={num(o.customers.total)} />
-              <MiniStat label={`New ${r.period}`} value={num(o.customers.new)} hint={change(o.customers.new, o.customers.prevNew, range)} />
-              <MiniStat label={`Messaged you ${r.period}`} value={num(o.customers.active)} />
+              <MiniStat label="New contacts" value={num(o.customers.new)} hint={change(o.customers.new, o.customers.prevNew, range)} />
+              <MiniStat label="Messaged you" value={num(o.customers.active)} hint={r.period.replace(/^in the /, '').replace(/^./, (c) => c.toUpperCase())} />
               <MiniStat label="Opted out" value={num(o.customers.optedOut)} tone={o.customers.optedOut ? 'text-red-600' : undefined} />
             </div>
             {o.customers.total > 0 && <StageBars stages={o.customers.stages} total={o.customers.total} />}
@@ -368,9 +368,9 @@ const StatusCell = ({ label, children }: { label: string; children: ReactNode })
 function MiniStat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
     <div className="rounded-xl bg-slate-50 px-4 py-3">
-      <p className="truncate text-sm text-slate-500">{label}</p>
+      <p className="text-sm text-slate-500">{label}</p>
       <p className={cn('mt-1 text-2xl leading-8 font-medium text-ink tabular-nums', tone)}>{value}</p>
-      {hint && <p className="truncate text-xs text-slate-500">{hint}</p>}
+      {hint && <p className="text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

@@ -105,7 +105,7 @@ export function GoogleCalendarPage() {
         <img src="/integrations/googlecalendar.svg" alt="" className="size-12" />
         <div>
           <h1 className="text-2xl font-medium text-ink">Google Calendar</h1>
-          <p className="text-sm text-slate-500">Every appointment booked in the inbox, a flow, a form or a reminder becomes an event in your calendar.</p>
+          <p className="text-sm text-slate-500">Every appointment booked in the inbox, a flow or the Appointments page becomes an event in your calendar.</p>
         </div>
       </div>
 
