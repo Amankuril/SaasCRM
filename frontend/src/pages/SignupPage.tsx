@@ -2,7 +2,7 @@ import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { AuthInput, PasswordInput, PasswordStrength } from '../components/auth';
+import { AuthInput, GoogleSignInButton, PasswordInput, PasswordStrength } from '../components/auth';
 import { Alert, Button, cn, errorMessage, fieldError } from '../components/ui';
 import { ApiError, type LoginChallenge } from '../lib/api';
 import { CodeStep } from './LoginPage';
@@ -60,6 +60,7 @@ export function SignupPage() {
         </>
       }
     >
+      <GoogleSignInButton next={params.get('next')} label="Sign up with Google" />
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {error != null && !isFieldError && <Alert>{errorMessage(error)}</Alert>}
         <div className="space-y-1.5">

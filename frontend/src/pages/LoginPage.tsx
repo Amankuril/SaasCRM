@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Loader2, LogIn, Mail, MonitorSmartphone, Refresh
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { AuthInput, OtpInput, PasswordInput } from '../components/auth';
+import { AuthInput, GoogleSignInButton, OtpInput, PasswordInput } from '../components/auth';
 import { Alert, Button, errorMessage } from '../components/ui';
 import { ApiError, type LoginChallenge } from '../lib/api';
 import { AuthLayout } from '../layouts/AuthLayout';
@@ -27,6 +27,16 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
   const [submitting, setSubmitting] = useState(false);
   // Bypass emails (no code): the pre-verified challenge, kept for "log in here".
   const [direct, setDirect] = useState<{ token: string; elsewhere: { device: string; lastSeenAt: string } } | null>(null);
+  const googleError = GOOGLE_ERRORS[params.get('google') ?? ''];
+
+  // Back from "Continue with Google": the server left a ready login in the URL fragment.
+  useEffect(() => {
+    const token = /[#&]google=([\w-]+)/.exec(window.location.hash)?.[1];
+    if (!token) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setSubmitting(true);
+    void finish(token);
+  }, []);
 
   async function finish(challengeToken: string, force = false) {
     try {
@@ -71,6 +81,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
         </>
       }
     >
+      <GoogleSignInButton next={params.get('next')} />
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {endedReason === 'replaced' && (
           <Alert tone="info">
@@ -81,6 +92,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
           </Alert>
         )}
         {params.get('reset') === '1' && error == null && <Alert tone="success">Your password was changed. Log in with the new one.</Alert>}
+        {googleError && error == null && <Alert>{googleError}</Alert>}
         {endedReason === 'expired' && <Alert tone="info">Your session expired. Please log in again.</Alert>}
         {error != null && <Alert>{errorMessage(error)}</Alert>}
         <div className="space-y-1.5">
@@ -122,6 +134,17 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
     </AuthLayout>
   );
 }
+
+const GOOGLE_ERRORS: Record<string, string> = {
+  denied: 'Google sign-in was cancelled.',
+  expired: 'The Google sign-in took too long. Please try again.',
+  failed: 'Google sign-in did not work. Please try again or use your email.',
+  unverified: 'That Google account has no verified email. Please use your email and password.',
+  signups_off: 'No account uses that Google email, and new sign-ups are paused right now.',
+  disabled: 'Your account has been disabled.',
+  maintenance: 'The app is under maintenance. Please try again later.',
+  unavailable: 'Google sign-in is not set up yet. Please use your email and password.',
+};
 
 function useCountdown(seconds: number, key: unknown) {
   const [left, setLeft] = useState(seconds);

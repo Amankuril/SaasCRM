@@ -14,6 +14,7 @@ import { MessageTemplate } from '../templates/template.model.js';
 import { checkSendValues, sendRequirements, templateExtrasSchema, type TemplateExtras } from '../templates/templateSend.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
+import { googleLoginCallback } from '../auth/googleLogin.js';
 import {
   SheetAccessError,
   decodeState,
@@ -369,6 +370,7 @@ googleCallbackRouter.get('/google/callback', async (req, res) => {
   const back = (campaignId: string, workspaceId: string, result: string) =>
     res.redirect(`${env.APP_URL}/w/${workspaceId}/integrations/google-sheets/${campaignId}/setup?google=${encodeURIComponent(result)}`);
   if (!state) return res.redirect(`${env.APP_URL}/?google=expired`);
+  if (state.purpose === 'login') return googleLoginCallback(state, req, res);
   if (state.purpose === 'calendar') return calendarCallback(state, String(req.query.code ?? ''), !!req.query.error, res);
   if (req.query.error || !req.query.code) return back(state.campaignId, state.workspaceId, 'denied');
   try {

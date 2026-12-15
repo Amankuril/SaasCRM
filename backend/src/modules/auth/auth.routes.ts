@@ -33,6 +33,8 @@ import {
 } from './auth.service.js';
 import { LoginChallenge, PasswordReset, SignupChallenge, type LoginChallengeDoc, type SignupChallengeDoc } from './loginChallenge.model.js';
 import { Session } from './session.model.js';
+import { startGoogleLogin } from './googleLogin.js';
+import { googleOAuthConfigured } from '../integrations/googleSheets.js';
 import { User, toPublicUser, type UserDoc } from './user.model.js';
 
 export const REFRESH_COOKIE = 'zc_rt';
@@ -88,8 +90,11 @@ export const authRouter = Router();
 /** Public: what the login/sign-up pages need to know before the user tries. */
 authRouter.get('/status', async (_req, res) => {
   const s = await platformSettings();
-  res.json({ signupsEnabled: s.signupsEnabled, maintenance: { active: s.maintenanceMode, message: s.maintenanceMessage || null } });
+  res.json({ signupsEnabled: s.signupsEnabled, googleLogin: googleOAuthConfigured(), maintenance: { active: s.maintenanceMode, message: s.maintenanceMessage || null } });
 });
+
+/** "Continue with Google": off to Google's account picker. */
+authRouter.get('/google', authLimiter, startGoogleLogin);
 
 /** Signed-in: the platform-wide banner set from the Super Admin panel. */
 authRouter.get('/announcement', requireAuth, async (_req, res) => {

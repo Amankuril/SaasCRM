@@ -190,7 +190,11 @@ export interface OAuthState {
   userId: string;
   /** The Sheets campaign being set up; empty when connecting Google Calendar. */
   campaignId: string;
-  purpose?: 'sheets' | 'calendar';
+  purpose?: 'sheets' | 'calendar' | 'login';
+  /** Login only: matches a cookie set in the browser that started it (stops login CSRF). */
+  nonce?: string;
+  /** Login only: where to go after signing in (an app path). */
+  next?: string;
   exp: number;
 }
 
@@ -234,6 +238,19 @@ export function googleAuthUrl(state: string, extraScopes: string[] = []): string
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
 }
 
+/** "Continue with Google" on the login and sign-up pages: identity only, no offline access. */
+export function googleLoginUrl(state: string): string {
+  const params = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID ?? '',
+    redirect_uri: `${env.PUBLIC_API_URL}${GOOGLE_REDIRECT_PATH}`,
+    response_type: 'code',
+    scope: 'openid email profile',
+    prompt: 'select_account',
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+}
+
 interface TokenResponse {
   access_token: string;
   expires_in: number;
@@ -263,6 +280,26 @@ export async function exchangeCode(code: string): Promise<{ refreshToken: string
   // The id_token came straight from Google over TLS, so its payload is read without re-verifying.
   const payload = t.id_token ? (JSON.parse(Buffer.from(t.id_token.split('.')[1] ?? '', 'base64url').toString()) as { email?: string }) : {};
   return { refreshToken: t.refresh_token, email: payload.email ?? 'Google account', accessToken: t.access_token, expiresIn: t.expires_in };
+}
+
+export interface GoogleIdentity {
+  sub: string;
+  email: string;
+  emailVerified: boolean;
+  name: string | null;
+}
+
+/** Login callback: the signed-in Google account, from the id_token of the code exchange. */
+export async function exchangeLoginCode(code: string): Promise<GoogleIdentity> {
+  const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: `${env.PUBLIC_API_URL}${GOOGLE_REDIRECT_PATH}` });
+  // Received straight from Google's token endpoint over TLS (OpenID Connect allows skipping the
+  // signature check then); issuer and audience are still checked.
+  const p = t.id_token ? (JSON.parse(Buffer.from(t.id_token.split('.')[1] ?? '', 'base64url').toString()) as Record<string, unknown>) : {};
+  const issOk = p.iss === 'https://accounts.google.com' || p.iss === 'accounts.google.com';
+  if (!issOk || p.aud !== env.GOOGLE_CLIENT_ID || typeof p.sub !== 'string' || typeof p.email !== 'string') {
+    throw new SheetAccessError('GOOGLE_AUTH', 'Google did not return a usable account.');
+  }
+  return { sub: p.sub, email: p.email.toLowerCase(), emailVerified: p.email_verified === true || p.email_verified === 'true', name: typeof p.name === 'string' ? p.name : null };
 }
 
 export async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; expiresIn: number }> {
