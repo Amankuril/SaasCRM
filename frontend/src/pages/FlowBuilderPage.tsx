@@ -35,8 +35,11 @@ export function FlowBuilderPage() {
   const query = useQuery({
     queryKey: ['flow', workspace.id, flowId],
     queryFn: () => api.get<{ flow: FlowDetail }>(`/workspaces/${workspace.id}/flows/${flowId}`),
+    // The canvas is built once from this data: always start from the latest saved draft, never a cached copy.
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   });
-  if (query.isPending) return <Spinner />;
+  if (query.isPending || (!query.isFetchedAfterMount && !query.error)) return <Spinner />;
   if (query.error) {
     return (
       <div className="p-6">
@@ -80,6 +83,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
   const [tab, setTab] = useState<'build' | 'runs'>('build');
   const [modal, setModal] = useState<'test' | 'settings' | 'preview' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
 
   const tags = useTags(workspace.id);
   const members = useMembers(workspace.id, can('members:read'));
@@ -176,10 +180,27 @@ function Builder({ flow }: { flow: FlowDetail }) {
     },
     onSuccess: ({ flow: f, at }) => {
       if (at === changeSeq.current) setDirty(false);
-      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: { ...f, draftGraph: flow.draftGraph } });
+      setSavedAt(new Date());
+      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: f });
       void queryClient.invalidateQueries({ queryKey: ['flows', workspace.id] });
     },
   });
+  // Leaving the editor (another page in the app) before the auto-save timer fires: save right away.
+  const latest = useRef({ dirty, name, nodes, edges, editable });
+  latest.current = { dirty, name, nodes, edges, editable };
+  useEffect(
+    () => () => {
+      const l = latest.current;
+      if (!l.dirty || !l.editable) return;
+      void api
+        .patch<{ flow: FlowDetail }>(`/workspaces/${workspace.id}/flows/${flow.id}`, { name: l.name, draftGraph: fromRf(l.nodes, l.edges) })
+        .then(() => queryClient.invalidateQueries({ queryKey: ['flows', workspace.id] }))
+        .catch(() => undefined);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   // Auto-save: the draft is stored shortly after the last edit (the live version only changes on Publish).
   useEffect(() => {
     if (!dirty || !editable || save.isPending || failedSeq.current === changeSeq.current) return;
@@ -205,8 +226,8 @@ function Builder({ flow }: { flow: FlowDetail }) {
     },
     onSuccess: ({ flow: f }) => {
       setIssues(null);
-      setNotice(`Published version ${f.publishedVersion}. New conversations use it now; running ones finish on their version.`);
-      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: { ...f, draftGraph: flow.draftGraph } });
+      setNotice(`Published version ${f.publishedVersion}. It is live now: new conversations use it straight away; running ones finish on their version.`);
+      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: f });
       void queryClient.invalidateQueries({ queryKey: ['flows', workspace.id] });
     },
     onError: (err) => {
@@ -216,7 +237,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
   const toggle = useMutation({
     mutationFn: (action: 'activate' | 'deactivate') => api.post<{ flow: FlowDetail }>(`/workspaces/${workspace.id}/flows/${flow.id}/${action}`),
     onSuccess: ({ flow: f }) => {
-      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: { ...f, draftGraph: flow.draftGraph } });
+      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: f });
       void queryClient.invalidateQueries({ queryKey: ['flows', workspace.id] });
     },
   });
@@ -296,8 +317,20 @@ function Builder({ flow }: { flow: FlowDetail }) {
             {current.publishedVersion > 0 && ` · v${current.publishedVersion}`}
           </Badge>
           {editable && (
-            <span className={cn('text-xs', save.isError && dirty ? 'text-red-600' : 'text-slate-400')} aria-live="polite">
-              {save.isPending ? 'Saving…' : dirty ? (save.isError ? 'Not saved' : 'Unsaved changes') : current.hasUnpublishedChanges ? 'Draft saved' : 'All changes saved'}
+            <span
+              className={cn('text-xs', save.isError && dirty ? 'text-red-600' : current.hasUnpublishedChanges && current.publishedVersion > 0 && !dirty ? 'text-amber-700' : 'text-slate-400')}
+              aria-live="polite"
+              title={savedAt ? `Last saved ${savedAt.toLocaleTimeString()}` : undefined}
+            >
+              {save.isPending
+                ? 'Saving…'
+                : dirty
+                  ? save.isError
+                    ? 'Not saved — click Save to retry'
+                    : 'Unsaved changes'
+                  : current.hasUnpublishedChanges && current.publishedVersion > 0
+                    ? 'All changes saved · Publish to make them live'
+                    : 'All changes saved'}
             </span>
           )}
 
@@ -646,7 +679,7 @@ function SettingsModal({ flow, onClose }: { flow: FlowDetail; onClose: () => voi
   const save = useMutation({
     mutationFn: () => api.patch<{ flow: FlowDetail }>(`/workspaces/${workspace.id}/flows/${flow.id}`, { settings }),
     onSuccess: ({ flow: f }) => {
-      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: { ...f, draftGraph: flow.draftGraph } });
+      queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: f });
       onClose();
     },
   });

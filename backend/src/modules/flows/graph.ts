@@ -43,6 +43,10 @@ export const NODE_TYPES = [
   'send_location',
   'send_contacts',
   'send_catalog',
+  'send_image',
+  'send_document',
+  'send_file',
+  'send_products',
   'rating',
   'ask_address',
   'wait_reply',
@@ -102,6 +106,22 @@ const variableSpec = z.object({
 const timeoutMinutes = z.number().int().min(1).max(7 * 24 * 60).default(24 * 60);
 const varName = z.string().regex(/^[a-z0-9_]{1,40}$/, 'Variable names use lowercase letters, numbers and underscores.');
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time like 09:30.');
+
+/** Send image / PDF / Excel steps: a file uploaded once to the workspace (or any https link). */
+function fileStep(kind: 'image' | 'document') {
+  return z.object({
+    fileId: z.string().trim().max(40).optional(),
+    link: z
+      .string({ message: kind === 'image' ? 'Upload an image.' : 'Upload a file.' })
+      .trim()
+      .url(kind === 'image' ? 'Upload an image.' : 'Upload a file.')
+      .refine((u) => u.startsWith('https://') || /^http:\/\/localhost[:/]/.test(u), 'The file link must start with https://.'),
+    fileName: z.string().trim().max(240).optional(),
+    size: z.number().int().min(0).optional(),
+    mimeType: z.string().trim().max(120).optional(),
+    caption: z.string().trim().max(1024).default(''),
+  });
+}
 
 export const nodeConfigSchemas = {
   trigger: z
@@ -282,6 +302,26 @@ export const nodeConfigSchemas = {
     // Product shown as the thumbnail; WhatsApp picks the first catalogue item when empty.
     thumbnailProductId: z.string().trim().max(100).optional(),
   }),
+  send_image: fileStep('image'),
+  send_document: fileStep('document'),
+  send_file: fileStep('document'),
+  send_products: z
+    .object({
+      header: z.string().trim().min(1, 'Write a short header.').max(60),
+      text: z.string().trim().min(1, 'Write the message.').max(1024),
+      footer: z.string().trim().max(60).optional(),
+      catalogId: z.string().trim().regex(/^\d{5,30}$/, 'Enter your catalogue ID (numbers only, from Commerce Manager).'),
+      sections: z
+        .array(
+          z.object({
+            title: z.string().trim().min(1, 'Name every section.').max(24),
+            productIds: z.array(z.string().trim().min(1).max(100)).min(1, 'Add at least one product SKU to every section.'),
+          }),
+        )
+        .min(1, 'Add at least one section of products.')
+        .max(10, 'At most 10 sections.'),
+    })
+    .refine((d) => d.sections.reduce((n, sec) => n + sec.productIds.length, 0) <= 30, 'WhatsApp shows at most 30 products in one message.'),
   rating: z.object({
     question: z.string().trim().min(1, 'Write the question.').max(1024),
     saveAs: varName.default('rating'),

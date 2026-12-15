@@ -20,6 +20,7 @@ import { publicApiRouter } from './modules/developer/publicApi.routes.js';
 import { publicInvitationRouter } from './modules/invitations/invitation.routes.js';
 import { webhookRouter } from './modules/whatsapp/webhook.routes.js';
 import { googleCallbackRouter } from './modules/integrations/sheets.routes.js';
+import { publicFileRouter } from './modules/files/file.routes.js';
 import { workspacesRouter } from './modules/workspaces/workspace.routes.js';
 import './jobs/index.js';
 
@@ -60,6 +61,8 @@ export function createApp() {
   app.use('/api/v1', publicApiRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/pages', publicPagesRouter);
+  // Uploaded automation files, fetched by WhatsApp when it delivers them.
+  app.use('/api/files', publicFileRouter);
   app.use('/api/branding', publicBrandingRouter);
   app.use('/api/integrations', googleCallbackRouter);
   app.use('/api/facebook-ads', fbOAuthRouter);

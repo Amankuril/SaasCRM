@@ -398,6 +398,18 @@ export interface MessageTemplate {
   updatedAt: string;
 }
 
+/** A file uploaded once to the workspace and reused in automations. */
+export interface StoredFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  kind: 'image' | 'video' | 'document';
+  /** Public https link WhatsApp downloads it from. */
+  url: string;
+  createdAt: string;
+}
+
 /** What a template needs at send time beyond header/body text variables. */
 export interface SendRequirements {
   header: number;
@@ -645,6 +657,10 @@ export type FlowNodeType =
   | 'send_location'
   | 'send_contacts'
   | 'send_catalog'
+  | 'send_image'
+  | 'send_document'
+  | 'send_file'
+  | 'send_products'
   | 'rating'
   | 'ask_address'
   | 'wait_reply'

@@ -1,4 +1,7 @@
 import {
+  FileSpreadsheet,
+  Image as ImageIcon,
+  PackageOpen,
   Bot,
   CalendarCheck,
   CalendarClock,
@@ -114,6 +117,38 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     accent: 'bg-slate-50 text-slate-600 ring-slate-200',
     group: 'Messages',
     defaults: () => ({ text: 'Have a look at our catalogue.' }),
+  },
+  send_image: {
+    label: 'Send image',
+    description: 'One uploaded image with a caption',
+    icon: ImageIcon,
+    accent: SKY,
+    group: 'Messages',
+    defaults: () => ({ caption: '' }),
+  },
+  send_document: {
+    label: 'Send PDF / document',
+    description: 'Upload a PDF (or other document) once, send it with a caption',
+    icon: FileText,
+    accent: SKY,
+    group: 'Messages',
+    defaults: () => ({ caption: '' }),
+  },
+  send_file: {
+    label: 'Send Excel / file',
+    description: 'Send an .xlsx, .csv or .doc file as a document',
+    icon: FileSpreadsheet,
+    accent: SKY,
+    group: 'Messages',
+    defaults: () => ({ caption: '' }),
+  },
+  send_products: {
+    label: 'Send multiple products',
+    description: 'Pick 2 or more catalogue items and send them together',
+    icon: PackageOpen,
+    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    group: 'Messages',
+    defaults: () => ({ header: 'Our picks for you', text: 'Tap a product to see details and order.', catalogId: '', sections: [{ title: 'Products', productIds: [] }] }),
   },
   send_list: {
     label: 'Interactive list',
@@ -439,6 +474,14 @@ export function nodeSummary(
       return d.formId ? names.form(d.formId) : 'Choose a form…';
     case 'send_media':
       return `${d.items?.length ?? 0} media item(s)`;
+    case 'send_image':
+    case 'send_document':
+    case 'send_file':
+      return d.fileName ? `${d.fileName}${d.size ? ` · ${formatBytes(d.size)}` : ''}${d.caption ? `\n${d.caption}` : ''}` : 'Upload a file…';
+    case 'send_products': {
+      const n = (d.sections ?? []).reduce((sum: number, s: { productIds?: string[] }) => sum + (s.productIds?.length ?? 0), 0);
+      return n ? `${n} product(s): ${d.header || ''}` : 'Add product SKUs…';
+    }
     case 'send_location':
       return d.name || (d.latitude != null && d.longitude != null ? `${d.latitude}, ${d.longitude}` : 'Set the location…');
     case 'send_contacts':
@@ -478,4 +521,9 @@ export function nodeSummary(
     case 'exit':
       return d.goal ? `Goal: ${d.goal}` : 'End of flow';
   }
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }

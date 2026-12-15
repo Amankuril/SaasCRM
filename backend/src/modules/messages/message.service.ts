@@ -34,7 +34,8 @@ export type SendInput =
   | { to: string; type: 'address_request'; text: string; country: 'IN' | 'SG' }
   | { to: string; type: 'list'; text: string; header?: string; footer?: string; buttonText: string; rows: { id: string; title: string; description?: string }[] }
   | { to: string; type: 'contacts'; contacts: { name: string; phone: string; organization?: string }[] }
-  | { to: string; type: 'catalog'; text: string; footer?: string; thumbnailProductId?: string };
+  | { to: string; type: 'catalog'; text: string; footer?: string; thumbnailProductId?: string }
+  | { to: string; type: 'products'; header: string; text: string; footer?: string; catalogId: string; sections: { title: string; productIds: string[] }[] };
 
 export interface SendOptions {
   flowExecutionId?: Types.ObjectId;
@@ -96,6 +97,7 @@ export async function queueOutboundMessage(
     } else if (input.type === 'list') content = { text: input.text, header: input.header, footer: input.footer, buttonText: input.buttonText, rows: input.rows };
     else if (input.type === 'contacts') content = { contacts: input.contacts, text: `👤 ${input.contacts.map((c) => c.name).join(', ')}` };
     else if (input.type === 'catalog') content = { text: input.text, footer: input.footer, thumbnailProductId: input.thumbnailProductId };
+    else if (input.type === 'products') content = { header: input.header, text: input.text, footer: input.footer, catalogId: input.catalogId, sections: input.sections };
     else content = { text: input.text, country: input.country };
   } else {
     const template = Types.ObjectId.isValid(input.templateId)
@@ -292,6 +294,16 @@ export async function processSendJob(data: { workspaceId: string; messageId: str
             ? { type: 'contacts', to: contact.phoneE164, contacts: content.contacts as { name: string; phone: string; organization?: string }[] }
           : message.type === 'catalog'
             ? { type: 'catalog', to: contact.phoneE164, body: String(content.text), ...(content.footer ? { footer: String(content.footer) } : {}), ...(content.thumbnailProductId ? { thumbnailProductId: String(content.thumbnailProductId) } : {}) }
+          : message.type === 'products'
+            ? {
+                type: 'products',
+                to: contact.phoneE164,
+                header: String(content.header),
+                body: String(content.text),
+                ...(content.footer ? { footer: String(content.footer) } : {}),
+                catalogId: String(content.catalogId),
+                sections: content.sections as { title: string; productIds: string[] }[],
+              }
           : message.type === 'flow'
             ? {
                 type: 'flow',

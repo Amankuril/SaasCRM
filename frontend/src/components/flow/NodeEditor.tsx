@@ -1,12 +1,14 @@
-import { Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import type { FlowGraphNode, Member, MessageTemplate, Tag, TemplateExtras, VariableSpec, WaForm } from '../../lib/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, type FlowGraphNode, type Member, type MessageTemplate, type StoredFile, type Tag, type TemplateExtras, type VariableSpec, type WaForm } from '../../lib/api';
+import { useWorkspace } from '../../layouts/workspaceContext';
 import { useStageOptions } from '../crm';
 import { TemplatePreview } from '../TemplatePreview';
 import { TemplateExtrasFields, emptyExtras, extrasPreview } from '../TemplateSendFields';
-import { Button, Field, Input, Select } from '../ui';
+import { Button, Field, Input, Select, errorMessage } from '../ui';
 import { VariableRow } from '../VariableRow';
-import { NODE_META, WEEKDAYS } from './meta';
+import { NODE_META, WEEKDAYS, formatBytes } from './meta';
 
 type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -150,6 +152,8 @@ export function NodeEditor({
         )}
         {node.type === 'send_list' && <ListForm d={d} set={set} />}
         {node.type === 'send_media' && <MediaForm d={d} set={set} />}
+        {(node.type === 'send_image' || node.type === 'send_document' || node.type === 'send_file') && <FileStepForm kind={node.type} d={d} set={set} disabled={disabled} />}
+        {node.type === 'send_products' && <ProductsForm d={d} set={set} />}
         {node.type === 'send_location' && (
           <>
             <div className="flex gap-2">
@@ -415,6 +419,210 @@ function MediaForm({ d, set }: { d: Data; set: (p: Data) => void }) {
         </button>
       )}
       <p className="text-xs text-slate-500">Items are sent one after another, in this order. Links must be public https:// files.</p>
+    </>
+  );
+}
+
+const FILE_STEP: Record<'send_image' | 'send_document' | 'send_file', { accept: string; maxMb: number; label: string; types: string; kinds: string[] }> = {
+  send_image: { accept: 'image/jpeg,image/png', maxMb: 5, label: 'image', types: 'a JPG or PNG image (up to 5 MB)', kinds: ['image'] },
+  send_document: {
+    accept: 'application/pdf,.doc,.docx,.ppt,.pptx,.txt',
+    maxMb: 40,
+    label: 'document',
+    types: 'a PDF, Word, PowerPoint or text file (up to 40 MB)',
+    kinds: ['document'],
+  },
+  send_file: {
+    accept: '.xlsx,.xls,.csv,.doc,.docx,application/pdf',
+    maxMb: 40,
+    label: 'file',
+    types: 'an Excel (.xlsx/.xls), CSV, Word or PDF file (up to 40 MB)',
+    kinds: ['document'],
+  },
+};
+
+/** Browsers report some office types as empty or generic; WhatsApp needs the real one. */
+function fileMime(file: File): string {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const byExt: Record<string, string> = {
+    pdf: 'application/pdf',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    xls: 'application/vnd.ms-excel',
+    csv: 'text/csv',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    txt: 'text/plain',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+  };
+  return byExt[ext] ?? file.type;
+}
+
+/** Send image / PDF / Excel steps: upload once (stored in the workspace), or reuse an earlier upload. */
+function FileStepForm({ kind, d, set, disabled }: { kind: 'send_image' | 'send_document' | 'send_file'; d: Data; set: (p: Data) => void; disabled: boolean }) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
+  const spec = FILE_STEP[kind];
+  const input = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<File | null>(null);
+  const library = useQuery({
+    queryKey: ['files', workspace.id],
+    queryFn: () => api.get<{ files: StoredFile[] }>(`/workspaces/${workspace.id}/files`),
+    select: (r) => r.files.filter((f) => spec.kinds.includes(f.kind)),
+  });
+  const use = (f: StoredFile) => set({ fileId: f.id, link: f.url, fileName: f.name, size: f.size, mimeType: f.mimeType });
+
+  const upload = async (file: File) => {
+    setError(null);
+    setFailed(null);
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const okExt = spec.accept.split(',').some((a) => (a.startsWith('.') ? a === `.${ext}` : a === fileMime(file)));
+    if (!okExt) return setError(`Wrong file type (.${ext || '?'}). Upload ${spec.types}.`);
+    if (file.size > spec.maxMb * 1024 * 1024) return setError(`The file is ${formatBytes(file.size)}. WhatsApp allows up to ${spec.maxMb} MB for this step.`);
+    setProgress(0);
+    try {
+      const typed = file.type === fileMime(file) ? file : new File([file], file.name, { type: fileMime(file) });
+      const { file: stored } = await api.uploadWithProgress<{ file: StoredFile }>(`/workspaces/${workspace.id}/files`, typed, setProgress);
+      use(stored);
+      void queryClient.invalidateQueries({ queryKey: ['files', workspace.id] });
+    } catch (e) {
+      setError(errorMessage(e));
+      setFailed(file);
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const hasFile = typeof d.link === 'string' && d.link.startsWith('http');
+  return (
+    <>
+      <input ref={input} type="file" accept={spec.accept} className="hidden" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+      {hasFile ? (
+        <div className="flex items-center gap-3 rounded-lg border border-slate-200 p-2">
+          {kind === 'send_image' ? (
+            <img src={d.link} alt="" className="size-14 shrink-0 rounded-md bg-slate-100 object-cover" />
+          ) : (
+            <span className="flex size-14 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold uppercase text-slate-500">
+              {(d.fileName as string | undefined)?.split('.').pop() ?? 'file'}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-slate-800">{d.fileName ?? 'File'}</p>
+            <p className="text-xs text-slate-500">{d.size ? formatBytes(d.size) : ''}</p>
+            <a href={d.link} target="_blank" rel="noreferrer" className="text-xs text-brand-700 hover:underline">
+              Open
+            </a>
+          </div>
+          {!disabled && (
+            <Button type="button" variant="secondary" onClick={() => input.current?.click()} disabled={progress !== null}>
+              Replace
+            </Button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled || progress !== null}
+          onClick={() => input.current?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (!disabled && e.dataTransfer.files[0]) void upload(e.dataTransfer.files[0]);
+          }}
+          className="flex w-full flex-col items-center gap-1 rounded-lg border-2 border-dashed border-slate-300 py-5 text-xs text-slate-500 hover:border-slate-400 disabled:opacity-60"
+        >
+          <Upload className="size-5" />
+          <span className="font-medium text-slate-700">Upload {spec.label}</span>
+          <span>{spec.types}</span>
+        </button>
+      )}
+      {progress !== null && (
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+            <span className="block h-full rounded-full bg-brand-600" style={{ width: `${Math.round(progress * 100)}%` }} />
+          </span>
+          {Math.round(progress * 100)}%
+        </div>
+      )}
+      {error && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-red-600" role="alert">
+          <span>{error}</span>
+          {failed && (
+            <button type="button" className="rounded border border-red-200 px-2 py-0.5 font-medium hover:bg-red-50" onClick={() => void upload(failed)}>
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+      {(library.data?.length ?? 0) > 0 && (
+        <Field label="Or reuse an uploaded file" htmlFor="file-lib">
+          <Select
+            id="file-lib"
+            value={(d.fileId as string | undefined) ?? ''}
+            disabled={disabled}
+            onChange={(e) => {
+              const f = library.data?.find((x) => x.id === e.target.value);
+              if (f) use(f);
+            }}
+          >
+            <option value="">Choose a file…</option>
+            {library.data!.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({formatBytes(f.size)})
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <MessageText label="Caption (optional)" value={d.caption ?? ''} onChange={(caption) => set({ caption })} />
+      <p className="text-xs text-slate-500">The file is stored once and reused every time this step runs.</p>
+    </>
+  );
+}
+
+/** Multi-product message: sections of product SKUs from the WhatsApp catalogue. */
+function ProductsForm({ d, set }: { d: Data; set: (p: Data) => void }) {
+  const sections: { title: string; productIds: string[] }[] = d.sections ?? [{ title: 'Products', productIds: [] }];
+  const update = (i: number, patch: Partial<(typeof sections)[number]>) => set({ sections: sections.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const total = sections.reduce((n, sec) => n + sec.productIds.length, 0);
+  return (
+    <>
+      <Field label="Header" htmlFor="mp-h">
+        <Input id="mp-h" maxLength={60} value={d.header ?? ''} onChange={(e) => set({ header: e.target.value })} />
+      </Field>
+      <MessageText label="Message" value={d.text ?? ''} onChange={(text) => set({ text })} />
+      <Field label="Footer (optional)" htmlFor="mp-f">
+        <Input id="mp-f" maxLength={60} value={d.footer ?? ''} onChange={(e) => set({ footer: e.target.value })} />
+      </Field>
+      <Field label="Catalogue ID" htmlFor="mp-c" hint="Meta Commerce Manager → your catalogue → Settings. Numbers only.">
+        <Input id="mp-c" inputMode="numeric" value={d.catalogId ?? ''} onChange={(e) => set({ catalogId: e.target.value.replace(/\D/g, '') })} />
+      </Field>
+      {sections.map((sec, i) => (
+        <RuleBox key={i} onRemove={sections.length > 1 ? () => set({ sections: sections.filter((_, j) => j !== i) }) : undefined}>
+          <Input aria-label="Section title" placeholder="Section title, e.g. Best sellers" maxLength={24} value={sec.title} onChange={(e) => update(i, { title: e.target.value })} />
+          <textarea
+            aria-label="Product SKUs"
+            rows={3}
+            className={textarea}
+            placeholder={'Product retailer IDs (SKUs), one per line or comma-separated\nSKU-101\nSKU-102'}
+            value={sec.productIds.join('\n')}
+            onChange={(e) => update(i, { productIds: e.target.value.split(/[\n,]/).map((x) => x.trim()).filter((x, k, all) => x !== '' || k === all.length - 1) })}
+            onBlur={(e) => update(i, { productIds: [...new Set(e.target.value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean))] })}
+          />
+        </RuleBox>
+      ))}
+      {sections.length < 10 && (
+        <button type="button" onClick={() => set({ sections: [...sections, { title: '', productIds: [] }] })} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+          <Plus className="size-3" /> Add section
+        </button>
+      )}
+      <p className={total > 30 ? 'text-xs text-red-600' : 'text-xs text-slate-500'}>{total} of max 30 products. Customers can browse them and add to cart inside WhatsApp.</p>
+      <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Needs a catalogue connected to your WhatsApp number in Meta Commerce Manager. Use each product's retailer ID (SKU).</p>
     </>
   );
 }

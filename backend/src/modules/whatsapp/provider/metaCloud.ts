@@ -204,6 +204,21 @@ export class MetaCloudProvider implements WhatsAppProvider {
                   action: { name: 'catalog_message', ...(message.thumbnailProductId ? { parameters: { thumbnail_product_retailer_id: message.thumbnailProductId } } : {}) },
                 },
               }
+          : message.type === 'products'
+            ? {
+                ...base,
+                type: 'interactive',
+                interactive: {
+                  type: 'product_list',
+                  header: { type: 'text', text: message.header },
+                  body: { text: message.body },
+                  ...(message.footer ? { footer: { text: message.footer } } : {}),
+                  action: {
+                    catalog_id: message.catalogId,
+                    sections: message.sections.map((s) => ({ title: s.title, product_items: s.productIds.map((id) => ({ product_retailer_id: id })) })),
+                  },
+                },
+              }
           : message.type === 'cta_url'
             ? {
                 ...base,

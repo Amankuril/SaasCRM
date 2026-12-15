@@ -103,7 +103,9 @@ export type OutboundMessage =
   // Contact cards the customer can save.
   | { type: 'contacts'; to: string; contacts: { name: string; phone: string; organization?: string }[] }
   // Opens the catalogue connected to the WhatsApp Business account.
-  | { type: 'catalog'; to: string; body: string; footer?: string; thumbnailProductId?: string };
+  | { type: 'catalog'; to: string; body: string; footer?: string; thumbnailProductId?: string }
+  // Several products from a catalogue in one message (multi-product message).
+  | { type: 'products'; to: string; header: string; body: string; footer?: string; catalogId: string; sections: { title: string; productIds: string[] }[] };
 
 export interface PublishedFlow {
   providerFlowId: string;

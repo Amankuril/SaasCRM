@@ -600,6 +600,34 @@ async function executeNode(rawNode: GraphNode, ctx: RunContext): Promise<StepRes
       return { kind: 'next', handle: 'next', detail: `${cfg.items.length} item(s)` };
     }
 
+    case 'send_image':
+    case 'send_document':
+    case 'send_file': {
+      const cfg = node.data as NodeConfig<'send_image'>;
+      const mediaType = node.type === 'send_image' ? 'image' : 'document';
+      const caption = cfg.caption ? render(cfg.caption, ctx) : '';
+      await send(
+        ctx.workspace,
+        contact,
+        exec,
+        { type: 'media', mediaType, link: cfg.link, ...(caption ? { caption } : {}), ...(mediaType === 'document' && cfg.fileName ? { filename: cfg.fileName } : {}) },
+        node.id,
+      );
+      return { kind: 'next', handle: 'next', detail: cfg.fileName ?? mediaType };
+    }
+
+    case 'send_products': {
+      const cfg = node.data as NodeConfig<'send_products'>;
+      await send(
+        ctx.workspace,
+        contact,
+        exec,
+        { type: 'products', header: render(cfg.header, ctx), text: render(cfg.text, ctx), footer: cfg.footer || undefined, catalogId: cfg.catalogId, sections: cfg.sections },
+        node.id,
+      );
+      return { kind: 'next', handle: 'next', detail: `${cfg.sections.reduce((n, sec) => n + sec.productIds.length, 0)} product(s)` };
+    }
+
     case 'send_location': {
       const cfg = node.data as NodeConfig<'send_location'>;
       await send(ctx.workspace, contact, exec, { type: 'location', latitude: cfg.latitude, longitude: cfg.longitude, name: cfg.name || undefined, address: cfg.address || undefined }, node.id);
