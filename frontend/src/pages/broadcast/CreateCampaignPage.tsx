@@ -8,16 +8,26 @@ import { CampaignBuilder } from './CampaignBuilder';
 
 /**
  * Broadcast › Create Campaign. The builder always edits a saved draft: `?draft=<id>` opens that
- * one, and a bare /new picks up the untouched blank draft or starts a fresh one.
+ * one, `?list=<id>` starts a draft aimed at that contact list, and a bare /new picks up the untouched blank draft or starts a fresh one.
  */
 export function CreateCampaignPage() {
   const { workspace, can } = useWorkspace();
   const [params, setParams] = useSearchParams();
   const draftId = params.get('draft');
+  // "Broadcast to this group" from the inbox opens a new draft with that group as the audience.
+  const groupId = params.get('list');
+  const groupName = params.get('listName');
   const canCreate = can('campaigns:manage') && workspace.status !== 'suspended';
 
   const start = useMutation({
     mutationFn: async () => {
+      if (groupId)
+        return (
+          await api.post<{ campaign: Campaign }>(`/workspaces/${workspace.id}/campaigns`, {
+            name: groupName ? `Broadcast to ${groupName}`.slice(0, 120) : 'Untitled campaign',
+            audience: { type: 'list', filter: { listsAny: [groupId] } },
+          })
+        ).campaign;
       const { campaigns } = await api.get<{ campaigns: Campaign[] }>(`/workspaces/${workspace.id}/campaigns`);
       const blank = campaigns.find((c) => c.status === 'draft' && c.name === 'Untitled campaign' && !c.templateId && c.audience.type !== 'retarget');
       return blank ?? (await api.post<{ campaign: Campaign }>(`/workspaces/${workspace.id}/campaigns`, { name: 'Untitled campaign' })).campaign;

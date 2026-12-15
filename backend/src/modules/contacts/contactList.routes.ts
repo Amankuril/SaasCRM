@@ -17,6 +17,7 @@ const nameSchema = z.object({ name: z.string().trim().min(1, 'Name the list.').m
 const idList = z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(1000);
 const membersSchema = z.object({
   q: z.string().trim().max(100).optional(),
+  tag: z.string().regex(/^[a-f0-9]{24}$/).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   sort: z.enum(['name', 'phone', 'createdAt']).default('createdAt'),
@@ -39,11 +40,11 @@ async function load(req: Request) {
 /** Member counts and the most common member tags, per list. */
 async function listStats(workspaceId: Types.ObjectId, lists: ContactListDoc[]) {
   const ids = lists.map((l) => l._id);
-  const counts = await Contact.aggregate<{ _id: Types.ObjectId; count: number }>([
+  const counts = await Contact.aggregate<{ _id: Types.ObjectId; count: number; lastIn: Date | null; lastOut: Date | null }>([
     { $match: { workspaceId, lists: { $in: ids } } },
     { $unwind: '$lists' },
     { $match: { lists: { $in: ids } } },
-    { $group: { _id: '$lists', count: { $sum: 1 } } },
+    { $group: { _id: '$lists', count: { $sum: 1 }, lastIn: { $max: '$lastInboundAt' }, lastOut: { $max: '$lastOutboundAt' } } },
   ]);
   const topTags = await Contact.aggregate<{ _id: { list: Types.ObjectId; tag: Types.ObjectId }; n: number }>([
     { $match: { workspaceId, lists: { $in: ids }, 'tags.0': { $exists: true } } },
@@ -54,10 +55,16 @@ async function listStats(workspaceId: Types.ObjectId, lists: ContactListDoc[]) {
     { $sort: { n: -1 } },
   ]);
   const tagNames = new Map((await Tag.find({ workspaceId, _id: { $in: topTags.map((t) => t._id.tag) } }).lean()).map((t) => [t._id.toString(), { id: t._id.toString(), name: t.name, color: t.color }]));
+  const lastOf = (c: (typeof counts)[number] | undefined) => {
+    const times = [c?.lastIn, c?.lastOut].filter((d): d is Date => !!d).map((d) => d.getTime());
+    return times.length ? new Date(Math.max(...times)) : null;
+  };
   return (l: ContactListDoc) => ({
     id: l.id as string,
     name: l.name,
     count: counts.find((c) => c._id.equals(l._id))?.count ?? 0,
+    // The latest message to or from anyone in the list.
+    lastActivityAt: lastOf(counts.find((c) => c._id.equals(l._id))),
     tags: topTags
       .filter((t) => t._id.list.equals(l._id))
       .slice(0, 3)
@@ -110,6 +117,26 @@ contactListRouter.patch('/:listId', requirePermission('contacts:manage'), async 
   res.json({ list: (await listStats(req.workspace!._id, [list]))(list) });
 });
 
+/** Copies a list: a new list "<name> (copy)" with the same members. */
+contactListRouter.post('/:listId/duplicate', requirePermission('contacts:manage'), async (req, res) => {
+  const source = await load(req);
+  const workspaceId = req.workspace!._id;
+  let copy: ContactListDoc | null = null;
+  for (let n = 1; !copy && n <= 20; n++) {
+    const name = `${source.name} (copy${n > 1 ? ` ${n}` : ''})`.slice(0, 255);
+    try {
+      copy = await ContactList.create({ workspaceId, name, createdBy: req.user!._id });
+    } catch (err) {
+      if ((err as { code?: number }).code !== 11000) throw err;
+    }
+  }
+  if (!copy) throw conflict('LIST_EXISTS', 'Too many copies of this list already exist. Rename one first.');
+  await Contact.updateMany({ workspaceId, lists: source._id }, { $addToSet: { lists: copy._id } });
+  await audit(req, { workspaceId, action: 'contact_list.created', targetType: 'contact_list', targetId: copy.id, metadata: { name: copy.name, duplicatedFrom: source.id } });
+  publish(req.workspace!.id as string, { type: 'contacts.changed' });
+  res.status(201).json({ list: (await listStats(workspaceId, [copy]))(copy) });
+});
+
 /** Deletes the list only; its contacts stay in Contacts. */
 contactListRouter.delete('/:listId', requirePermission('contacts:manage'), async (req, res) => {
   const list = await load(req);
@@ -122,8 +149,9 @@ contactListRouter.delete('/:listId', requirePermission('contacts:manage'), async
 
 contactListRouter.get('/:listId/contacts', requirePermission('workspace:read'), async (req, res) => {
   const list = await load(req);
-  const { q, page, limit, sort, dir } = parse(membersSchema, req.query);
+  const { q, tag, page, limit, sort, dir } = parse(membersSchema, req.query);
   const filter: Record<string, unknown> = { workspaceId: req.workspace!._id, lists: list._id };
+  if (tag) filter.tags = new Types.ObjectId(tag);
   if (q) {
     const rx = { $regex: escapeRegex(q), $options: 'i' };
     const digits = q.replace(/\D/g, '');

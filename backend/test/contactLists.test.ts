@@ -144,4 +144,23 @@ describe('contact lists', () => {
     expect(edited.body.contact).toMatchObject({ name: 'Zara Khan', phone: '+919844444444', lists: [list.id] });
     expect((await api().patch(`${ctx.base}/contacts/${zara.id}`).set(ctx.as).send({ phone: '+919833333333' }).expect(409)).body.error.code).toBe('CONTACT_EXISTS');
   });
+
+  it('duplicates a group with its members, filters members by tag and reports last activity', async () => {
+    const ctx = await setup();
+    const list = await ctx.newList('VIP');
+    const add = (phone: string, name: string) => api().post(`${ctx.base}/contact-lists/${list.id}/contacts`).set(ctx.as).send({ country: 'IN', phone, name }).expect(201);
+    const a = (await add('9811111111', 'Asha')).body.contact as { id: string };
+    await add('9822222222', 'Ben');
+    const at = new Date('2026-12-01T10:00:00Z');
+    await Contact.updateOne({ _id: a.id }, { lastInboundAt: at }).setOptions({ skipTenantScope: true });
+
+    const tag = (await api().post(`${ctx.base}/tags`).set(ctx.as).send({ name: 'Gold' }).expect(201)).body.tag as { id: string };
+    await api().patch(`${ctx.base}/contacts/${a.id}`).set(ctx.as).send({ tags: [tag.id] }).expect(200);
+    const tagged = await api().get(`${ctx.base}/contact-lists/${list.id}/contacts?tag=${tag.id}`).set(ctx.as).expect(200);
+    expect(tagged.body.contacts.map((c: { name: string }) => c.name)).toEqual(['Asha']);
+
+    const copy = (await api().post(`${ctx.base}/contact-lists/${list.id}/duplicate`).set(ctx.as).expect(201)).body.list;
+    expect(copy).toMatchObject({ name: 'VIP (copy)', count: 2, lastActivityAt: at.toISOString() });
+    expect((await api().post(`${ctx.base}/contact-lists/${list.id}/duplicate`).set(ctx.as).expect(201)).body.list.name).toBe('VIP (copy 2)');
+  });
 });

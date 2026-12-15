@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { cn } from '../../components/ui';
 import { CallLogsDialog, ComingSoonPanel, InstagramIcon } from './ComingSoon';
+import { GroupsPanel } from './GroupsPanel';
 import { ChatList } from './ChatList';
 import { ChatTools } from './ChatTools';
 import { ConversationPanel } from './ConversationPanel';
@@ -150,9 +151,13 @@ export function InboxPage() {
         <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
           <ChatTools />
         </section>
+      ) : section === 'groups' ? (
+        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
+          <GroupsPanel />
+        </section>
       ) : (
         <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
-          <ComingSoonPanel kind={section === 'instagram' ? 'instagram' : 'groups'} />
+          <ComingSoonPanel kind="instagram" />
         </section>
       )}
 
@@ -166,7 +171,7 @@ function InboxNav({ section, collapsed, onToggle, onGo, onCallLogs }: { section:
   const counts = useInboxCounts();
   const [inboxOpen, setInboxOpen] = useState(true);
   const n = counts.data;
-  const count: Partial<Record<NavList, number | undefined>> = { open: n?.all, mine: n?.mine, mentions: n?.mentions, unassigned: n?.unassigned, starred: n?.starred, waiting: n?.waiting, ai: n?.ai.active };
+  const count: Partial<Record<NavList, number | undefined>> = { open: n?.windowOpen, mine: n?.mine, mentions: n?.mentions, unassigned: n?.unassigned, starred: n?.starred, waiting: n?.waiting, ai: n?.ai.active };
 
   const item = (key: Section, label: string, Icon: typeof Inbox, opts: { sub?: boolean; badge?: ReactNode; onClick?: () => void } = {}) => (
     <button
@@ -187,7 +192,7 @@ function InboxNav({ section, collapsed, onToggle, onGo, onCallLogs }: { section:
     </button>
   );
   // Lists with unread chats show that number, highlighted; it drops as soon as the chats are opened.
-  const unread: Partial<Record<NavList, number | undefined>> = { open: n?.unread.open, all: n?.unread.chats, mine: n?.unread.mine, unassigned: n?.unread.unassigned };
+  const unread: Partial<Record<NavList, number | undefined>> = { open: n?.unread.windowOpen, mine: n?.unread.mine, unassigned: n?.unread.unassigned };
   const countBadge = (k: NavList) => {
     if (unread[k]) return <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white" title={`${unread[k]} unread`}>{unread[k]}</span>;
     const v = count[k];
@@ -218,7 +223,7 @@ function InboxNav({ section, collapsed, onToggle, onGo, onCallLogs }: { section:
           (['open', 'all', 'mine', 'mentions', 'unassigned', 'starred', 'waiting'] as const).map((k) => item(k, NAV_LISTS[k].label, NAV_LISTS[k].icon, { sub: !collapsed, badge: countBadge(k) }))}
       </div>
       <div className="my-2 border-t border-slate-100" />
-      {item('groups', 'Groups', Users, { badge: soon })}
+      {item('groups', 'Groups', Users)}
       <div className="my-2 border-t border-slate-100" />
       {item('instagram', 'Instagram chats', InstagramIcon as typeof Inbox, { badge: soon })}
       {item('ai', NAV_LISTS.ai.label, Bot, { badge: countBadge('ai') })}

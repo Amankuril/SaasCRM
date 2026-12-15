@@ -1083,6 +1083,8 @@ export interface ContactList {
   id: string;
   name: string;
   count: number;
+  /** Latest message to or from any member. */
+  lastActivityAt: string | null;
   tags: { id: string; name: string; color: TagColor }[];
   createdAt: string;
 }
@@ -1256,6 +1258,8 @@ export type InboxView = 'all' | 'mine' | 'mentions' | 'unassigned' | 'starred' |
 
 export interface InboxCounts {
   all: number;
+  /** Chats inside the 24-hour service window ("Open chats"). */
+  windowOpen: number;
   mine: number;
   unassigned: number;
   mentions: number;
@@ -1264,7 +1268,7 @@ export interface InboxCounts {
   snoozed: number;
   ai: { all: number; active: number; escalated: number };
   /** Chats with unread messages (overall and per list) and the total of unread messages. */
-  unread: { chats: number; messages: number; open: number; mine: number; unassigned: number };
+  unread: { chats: number; messages: number; open: number; windowOpen: number; mine: number; unassigned: number };
 }
 
 export interface TeamMate {

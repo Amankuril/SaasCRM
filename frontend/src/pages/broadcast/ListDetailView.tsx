@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, MoreVertical, Pencil, RefreshCw, Search, Trash2, UserMinus, UserPen, UserPlus, Users } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TagChip } from '../../components/crm';
 import { Dialog } from '../../components/Dialog';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError, LoadError } from '../../components/ui';
@@ -14,7 +14,7 @@ type SortKey = 'name' | 'phone' | 'createdAt';
 const PAGE_SIZE = 25;
 
 /** One contact list opened in place of the lists table ("👁" in Contacts List). */
-export function ListDetailView({ list, onBack }: { list: ContactList; onBack: () => void }) {
+export function ListDetailView({ list, onBack, actions }: { list: ContactList; onBack: () => void; actions?: ReactNode }) {
   const { workspace, can } = useWorkspace();
   const queryClient = useQueryClient();
   const canManage = can('contacts:manage') && workspace.status !== 'suspended';
@@ -22,6 +22,7 @@ export function ListDetailView({ list, onBack }: { list: ContactList; onBack: ()
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'createdAt', dir: 'desc' });
   const [page, setPage] = useState(1);
+  const [tag, setTag] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [assigning, setAssigning] = useState(false);
@@ -31,13 +32,13 @@ export function ListDetailView({ list, onBack }: { list: ContactList; onBack: ()
   const tags = useTags(workspace.id);
   const tagById = new Map((tags.data ?? []).map((t) => [t.id, t]));
 
-  useEffect(() => setPage(1), [q, sort]);
+  useEffect(() => setPage(1), [q, sort, tag]);
 
   const members = useQuery({
-    queryKey: ['contacts', workspace.id, 'list', list.id, q.trim(), sort, page],
+    queryKey: ['contacts', workspace.id, 'list', list.id, q.trim(), tag, sort, page],
     queryFn: () =>
       api.get<{ contacts: Contact[]; total: number; pages: number }>(
-        `/workspaces/${workspace.id}/contact-lists/${list.id}/contacts?${new URLSearchParams({ q: q.trim(), page: String(page), limit: String(PAGE_SIZE), sort: sort.key, dir: sort.dir })}`,
+        `/workspaces/${workspace.id}/contact-lists/${list.id}/contacts?${new URLSearchParams({ q: q.trim(), ...(tag ? { tag } : {}), page: String(page), limit: String(PAGE_SIZE), sort: sort.key, dir: sort.dir })}`,
       ),
     placeholderData: keepPreviousData,
   });
@@ -124,6 +125,17 @@ export function ListDetailView({ list, onBack }: { list: ContactList; onBack: ()
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+        {actions}
+        {(tags.data?.length ?? 0) > 0 && (
+          <Select aria-label="Filter by tag" value={tag} onChange={(e) => setTag(e.target.value)} className="w-full sm:w-44">
+            <option value="">All tags</option>
+            {tags.data?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        )}
         <div className="relative w-full sm:w-56">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
           <Input aria-label="Search this list" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
@@ -179,8 +191,8 @@ export function ListDetailView({ list, onBack }: { list: ContactList; onBack: ()
             <span className="mb-3 rounded-full bg-slate-100 p-3 text-slate-500">
               <Users className="size-5" />
             </span>
-            <p className="text-sm font-medium text-slate-800">{q ? 'No contacts match' : 'This list is empty'}</p>
-            <p className="mt-1 text-sm text-slate-500">{q ? 'Try another name or number.' : 'Add contacts one by one or upload a CSV.'}</p>
+            <p className="text-sm font-medium text-slate-800">{q || tag ? 'No contacts match' : 'This list is empty'}</p>
+            <p className="mt-1 text-sm text-slate-500">{q || tag ? 'Try another name, number or tag.' : 'Add contacts one by one or upload a CSV.'}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">

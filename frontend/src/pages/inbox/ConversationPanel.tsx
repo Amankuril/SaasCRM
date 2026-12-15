@@ -11,7 +11,7 @@ import { Popover } from '../audience/shared';
 import { CANNED_EVENT, COMPOSE_EVENT, Composer } from './Composer';
 import { ContactPanel, StatusPill } from './ContactPanel';
 import { PanelResizeHandle } from './PanelResizeHandle';
-import { snoozeLabel, snoozeOptions, useInboxRefresh, useMarkRead } from './shared';
+import { snoozeLabel, snoozeOptions, useInboxRefresh, useMarkRead, useNow, windowLeftLabel, windowUrgent } from './shared';
 import { Timeline } from './Timeline';
 
 interface ConversationDetail {
@@ -69,17 +69,8 @@ export function NewChatModal({ onClose, onStarted }: { onClose: () => void; onSt
 
 /** "15h 58m" left in the 24-hour window, refreshed every minute. */
 function useWindowLeft(endsAt: string | null) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
-  }, []);
-  if (!endsAt) return null;
-  const ms = new Date(endsAt).getTime() - now;
-  if (ms <= 0) return null;
-  const h = Math.floor(ms / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  return h ? `${h}h ${m}m` : `${m}m`;
+  const now = useNow(30_000);
+  return windowLeftLabel(endsAt, now);
 }
 
 export interface ChatLayout {
@@ -211,11 +202,11 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
             )}
           </div>
           <span
-            className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold @sm:px-2.5', windowLeft ? 'border-emerald-200 bg-brand-50 text-brand-700' : 'border-amber-200 bg-amber-50 text-amber-700')}
+            className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold @sm:px-2.5', windowLeft ? (windowUrgent(conversation?.serviceWindowEndsAt ?? null) ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-emerald-200 bg-brand-50 text-brand-700') : 'border-amber-200 bg-amber-50 text-amber-700')}
             title={windowLeft ? 'Time left to reply freely (24-hour customer service window)' : 'The 24-hour window has closed: only approved templates can be sent'}
           >
             {windowLeft ? <Clock className="size-3.5" /> : <Lock className="size-3.5" />}
-            <span className={cn('hidden', windowLeft ? '@sm:inline' : '@md:inline')}>{windowLeft ?? 'Templates only'}</span>
+            <span className={cn('hidden', windowLeft ? '@sm:inline' : '@md:inline')}>{windowLeft ? `${windowLeft} left` : 'Templates only'}</span>
           </span>
           <button type="button" onClick={(e) => setMenuAnchor(e.currentTarget)} className={iconBtn} aria-label="More actions" title="More actions">
             <EllipsisVertical className="size-5" />
@@ -236,7 +227,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
 
         <Timeline id={id} contactName={name} />
         {writable ? (
-          <Composer id={id} windowOpen={conv.serviceWindowOpen} contactName={name} aiMode={conv.aiMode} onOpenActions={() => setPalette(true)} />
+          <Composer id={id} windowOpen={!!windowLeft} contactName={name} aiMode={conv.aiMode} onOpenActions={() => setPalette(true)} />
         ) : (
           <div className="m-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
             <Lock className="size-4" />

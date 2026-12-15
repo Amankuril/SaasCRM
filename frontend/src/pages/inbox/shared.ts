@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { api, type CannedReply, type ConversationSummary, type InboxCounts, type TeamMate } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -19,7 +19,7 @@ export function useMarkRead() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   return useCallback(
-    (c: Pick<ConversationSummary, 'id' | 'unreadCount' | 'status' | 'assignee' | 'snoozedUntil'>) => {
+    (c: Pick<ConversationSummary, 'id' | 'unreadCount' | 'status' | 'assignee' | 'snoozedUntil'> & { serviceWindowEndsAt?: string | null }) => {
       const n = c.unreadCount;
       if (n <= 0) return;
       const less = (v: number, by = 1) => Math.max(0, v - by);
@@ -31,6 +31,7 @@ export function useMarkRead() {
             chats: less(old.unread.chats),
             messages: less(old.unread.messages, n),
             open: working ? less(old.unread.open) : old.unread.open,
+            windowOpen: c.serviceWindowEndsAt && new Date(c.serviceWindowEndsAt) > new Date() ? less(old.unread.windowOpen) : old.unread.windowOpen,
             mine: working && c.assignee?.id === user?.id ? less(old.unread.mine) : old.unread.mine,
             unassigned: working && !c.assignee ? less(old.unread.unassigned) : old.unread.unassigned,
           },
@@ -106,3 +107,26 @@ export const snoozeLabel = (iso: string) =>
 
 /** Inserts a canned reply, filling {{name}} with the customer's first name. */
 export const fillCanned = (body: string, contactName?: string | null) => body.replace(/\{\{\s*(first_?name|name)\s*\}\}/gi, contactName?.split(/\s+/)[0] ?? '');
+
+/** The current time, refreshed every `everyMs`, so countdowns tick. */
+export function useNow(everyMs = 60_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return now;
+}
+
+/** Time left in the 24-hour service window, e.g. "18h 5m", or null once it has closed. */
+export function windowLeftLabel(endsAt: string | null, now = Date.now()) {
+  if (!endsAt) return null;
+  const ms = new Date(endsAt).getTime() - now;
+  if (ms <= 0) return null;
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return h ? `${h}h ${m}m` : `${Math.max(1, m)}m`;
+}
+
+/** Under two hours left: the badge turns orange. */
+export const windowUrgent = (endsAt: string | null, now = Date.now()) => !!endsAt && new Date(endsAt).getTime() - now < 2 * 3_600_000;

@@ -232,6 +232,9 @@ conversationRouter.get('/counts', async (req, res) => {
   const aiBase = { workspaceId, ...visibilityFilter(req.membership!), aiTouchedAt: { $ne: null } };
   const visibleUnread = { workspaceId, ...visibilityFilter(req.membership!), unreadCount: { $gt: 0 } };
   const hasUnread = { unreadCount: { $gt: 0 } };
+  // "Open chats": customers who wrote in the last 24 hours (the WhatsApp service window).
+  const inWindow = { workspaceId, ...visibilityFilter(req.membership!), lastInboundAt: { $gte: new Date(now.getTime() - SERVICE_WINDOW_MS) } };
+  const [windowOpen, unreadWindow] = await Promise.all([Conversation.countDocuments(inWindow), Conversation.countDocuments({ ...inWindow, ...hasUnread })]);
   const [all, mine, unassigned, mentions, starred, waiting, snoozed, aiAll, aiActive, aiEscalated, unreadChats, unreadOpen, unreadMine, unreadUnassigned, unreadDocs] = await Promise.all([
     Conversation.countDocuments(base),
     Conversation.countDocuments({ ...base, assigneeId: userId }),
@@ -251,6 +254,7 @@ conversationRouter.get('/counts', async (req, res) => {
   ]);
   res.json({
     all,
+    windowOpen,
     mine,
     unassigned,
     mentions,
@@ -259,7 +263,7 @@ conversationRouter.get('/counts', async (req, res) => {
     snoozed,
     ai: { all: aiAll, active: aiActive, escalated: aiEscalated },
     // Chats with unread messages (per list) and the total of unread messages.
-    unread: { chats: unreadChats, messages: unreadDocs.reduce((n, c) => n + c.unreadCount, 0), open: unreadOpen, mine: unreadMine, unassigned: unreadUnassigned },
+    unread: { chats: unreadChats, messages: unreadDocs.reduce((n, c) => n + c.unreadCount, 0), open: unreadOpen, windowOpen: unreadWindow, mine: unreadMine, unassigned: unreadUnassigned },
   });
 });
 

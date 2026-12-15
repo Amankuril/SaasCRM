@@ -20,6 +20,7 @@ import {
   UserPlus,
   UserRound,
   UserRoundCog,
+  Users,
   X,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -27,7 +28,7 @@ import { ContactDetails } from '../../components/ContactDetails';
 import { Dialog } from '../../components/Dialog';
 import { STAGE_TONE, TagChip, initials } from '../../components/crm';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage } from '../../components/ui';
-import { api, type BoardTask, type Contact, type ContactJourney, type ConversationSummary, type FollowUp, type TimelineItem } from '../../lib/api';
+import { api, type BoardTask, type Contact, type ContactJourney, type ContactList, type ConversationSummary, type FollowUp, type TimelineItem } from '../../lib/api';
 import { useStages, useTags } from '../../lib/hooks';
 import { useAuth } from '../../auth/AuthContext';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -96,6 +97,52 @@ function useContactSave(contactId: string) {
       void queryClient.invalidateQueries({ queryKey: ['contacts', workspace.id] });
     },
   });
+}
+
+/** The groups (contact lists) this contact belongs to; add or remove them in place. */
+function GroupsSection({ contact, canEdit }: { contact: Contact; canEdit: boolean }) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
+  const groups = useQuery({ queryKey: ['contact-lists', workspace.id, ''], queryFn: () => api.get<{ lists: ContactList[] }>(`/workspaces/${workspace.id}/contact-lists`) });
+  const done = () => {
+    void queryClient.invalidateQueries({ queryKey: ['conversation', workspace.id] });
+    void queryClient.invalidateQueries({ queryKey: ['contact-lists', workspace.id] });
+    void queryClient.invalidateQueries({ queryKey: ['contacts', workspace.id] });
+  };
+  const add = useMutation({ mutationFn: (listId: string) => api.post(`/workspaces/${workspace.id}/contact-lists/assign`, { contactIds: [contact.id], listIds: [listId] }), onSuccess: done });
+  const remove = useMutation({ mutationFn: (listId: string) => api.post(`/workspaces/${workspace.id}/contact-lists/${listId}/remove`, { contactIds: [contact.id] }), onSuccess: done });
+  const mine = (groups.data?.lists ?? []).filter((g) => contact.lists.includes(g.id));
+  const others = (groups.data?.lists ?? []).filter((g) => !contact.lists.includes(g.id));
+  const error = add.error ?? remove.error;
+  return (
+    <Section icon={<Users className="size-4" />} title="Groups" count={contact.lists.length}>
+      <div className="flex flex-wrap gap-1.5">
+        {mine.length === 0 && <span className="text-sm text-slate-500">Not in any group.</span>}
+        {mine.map((g) => (
+          <span key={g.id} className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+            {g.name}
+            {canEdit && (
+              <button type="button" onClick={() => remove.mutate(g.id)} className="rounded p-0.5 text-slate-400 hover:text-red-600" aria-label={`Remove from ${g.name}`}>
+                <X className="size-3" />
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+      {canEdit && others.length > 0 && (
+        <Select aria-label="Add to a group" className="mt-2" value="" disabled={add.isPending} onChange={(e) => e.target.value && add.mutate(e.target.value)}>
+          <option value="">+ Add to a group</option>
+          {others.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      {canEdit && groups.data && groups.data.lists.length === 0 && <p className="text-xs text-slate-500">Create a group under Inbox › Groups first.</p>}
+      {error != null && <p className="mt-1 text-xs text-red-600">{errorMessage(error)}</p>}
+    </Section>
+  );
 }
 
 function StageSelect({ contact, disabled, className }: { contact: Contact; disabled: boolean; className?: string }) {
@@ -529,6 +576,8 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
           </Select>
         )}
       </Section>
+
+      <GroupsSection contact={contact} canEdit={canEdit} />
 
       <Section icon={<UserRound className="size-4" />} title="Customer details">
         <ContactDetails contact={contact} compact />

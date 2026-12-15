@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
-import { AlarmClock, Bot, Check, CheckCheck, Filter, Hourglass, Plus, Search, Star, UserPlus, X } from 'lucide-react';
+import { AlarmClock, Bot, Check, CheckCheck, Clock, Filter, Hourglass, Plus, Search, Star, UserPlus, Users, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { initials, relativeTime } from '../../components/crm';
+import { TagChip, initials, relativeTime } from '../../components/crm';
 import { Alert, Button, EmptyState, Select, Spinner, cn, errorMessage } from '../../components/ui';
 import { api, type ConversationStatus, type ConversationSummary } from '../../lib/api';
 import { useTags } from '../../lib/hooks';
@@ -10,7 +10,8 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover } from '../audience/shared';
 import { NewChatModal } from './ConversationPanel';
 import { NAV_LISTS, type NavList } from './navLists';
-import { snoozeLabel, snoozeOptions, useInboxCounts, useInboxRefresh, useTeam } from './shared';
+import { AssignListsDialog } from '../broadcast/ListDialogs';
+import { snoozeLabel, snoozeOptions, useInboxCounts, useInboxRefresh, useNow, useTeam, windowLeftLabel, windowUrgent } from './shared';
 
 type WindowTab = 'active' | 'rolling';
 /** Quick filter tabs above the general chat lists. */
@@ -44,8 +45,12 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
   const [q, setQ] = useState('');
   const term = useDeferredValue(q.trim());
   // The general lists get the quick tabs; the focused lists (mentions, starred…) are already one filter.
-  const quickOn = list === 'open' || list === 'all';
-  const [quick, setQuick] = useState<QuickTab>(list === 'all' ? 'all' : 'open');
+  // Open chats: only customers inside the 24-hour window. All: every lead, as a plain list.
+  const windowOnly = list === 'open';
+  const leads = list === 'all';
+  const quickOn = windowOnly;
+  const [quick, setQuick] = useState<QuickTab>('all');
+  const now = useNow(60_000);
   const [aiTab, setAiTab] = useState<AiTab>('all');
   const defaults: Filters = { status: nav.status, assignee: '', priority: '', unread: false, tag: '', window: '' };
   const [filters, setFilters] = useState<Filters>(defaults);
@@ -64,6 +69,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ view: (quickOn && QUICK[quick].view) || nav.view, status });
       if (isAi) p.set('ai', aiTab);
+      else if (windowOnly) p.set('window', 'active');
       else if (filters.window) p.set('window', filters.window);
       if (term) p.set('q', term);
       if (filters.assignee) p.set('assignee', filters.assignee);
@@ -74,8 +80,11 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
       return api.get<{ conversations: ConversationSummary[]; nextBefore: string | null }>(`/workspaces/${workspace.id}/conversations?${p}`);
     },
     getNextPageParam: (last) => last.nextBefore,
+    // Chats leave Open chats as their window closes.
+    refetchInterval: windowOnly ? 5 * 60_000 : false,
   });
-  const conversations = query.data?.pages.flatMap((p) => p.conversations) ?? [];
+  const fetched = query.data?.pages.flatMap((p) => p.conversations) ?? [];
+  const conversations = windowOnly ? fetched.filter((c) => windowLeftLabel(c.serviceWindowEndsAt, now)) : fetched;
   const canStart = can('contacts:manage') && can('messages:send') && workspace.status !== 'suspended';
 
   // j / k move through the list.
@@ -109,8 +118,8 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
         <div className="flex items-center gap-2">
           <MobileViewPicker list={list} />
           <h1 className="hidden flex-1 text-lg font-semibold text-ink md:block">
-            {isAi ? nav.label : 'Chats'}
-            {!isAi && !!counts.data?.unread.messages && (
+            {isAi ? nav.label : leads ? 'All leads' : 'Open chats'}
+            {windowOnly && !!counts.data?.unread.messages && (
               <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 align-middle text-[11px] font-semibold text-white" title={`${counts.data.unread.messages} unread messages in ${counts.data.unread.chats} chats`}>
                 {counts.data.unread.messages} unread
               </span>
@@ -144,7 +153,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
             <Filter className="size-4" />
             {filtered && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-brand-600 ring-2 ring-white" />}
           </button>
-          <FilterPopover anchor={filterAnchor} onClose={() => setFilterAnchor(null)} value={filters} defaults={defaults} onChange={setFilters} showStatus={!isAi && !quickOn} showWindow={!isAi} />
+          <FilterPopover anchor={filterAnchor} onClose={() => setFilterAnchor(null)} value={filters} defaults={defaults} onChange={setFilters} showStatus={!isAi && !quickOn} showWindow={!isAi && !windowOnly} />
         </div>
         {isAi ? (
           <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-sm">
@@ -177,7 +186,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
         ) : null}
       </div>
 
-      {checked.size > 0 && <BulkBar ids={[...checked]} onDone={() => (setChecked(new Set()), refresh())} onClear={() => setChecked(new Set())} />}
+      {checked.size > 0 && <BulkBar ids={[...checked]} contactIds={conversations.filter((c) => checked.has(c.id) && c.contact).map((c) => c.contact!.id)} onDone={() => (setChecked(new Set()), refresh())} onClear={() => setChecked(new Set())} />}
 
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {query.isPending ? (
@@ -190,10 +199,16 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
           <EmptyState icon={<CheckCheck className="size-5" />} title={term || filtered ? 'No chats match' : emptyTitle(list, tab)}>
             {term || filtered ? 'Try another search or clear the filters.' : emptyHint(list, tab)}
           </EmptyState>
+        ) : leads ? (
+          <ul className="space-y-0.5">
+            {conversations.map((c) => (
+              <LeadRow key={c.id} c={c} active={selected === c.id} checked={checked.has(c.id)} selecting={checked.size > 0} onToggle={() => toggle(c.id)} onOpen={() => onSelect(c.id)} />
+            ))}
+          </ul>
         ) : (
           <ul className="space-y-0.5">
             {conversations.map((c) => (
-              <ChatRow key={c.id} c={c} active={selected === c.id} checked={checked.has(c.id)} selecting={checked.size > 0} onToggle={() => toggle(c.id)} onOpen={() => onSelect(c.id)} ai={isAi} />
+              <ChatRow key={c.id} c={c} now={now} countdown={windowOnly} active={selected === c.id} checked={checked.has(c.id)} selecting={checked.size > 0} onToggle={() => toggle(c.id)} onOpen={() => onSelect(c.id)} ai={isAi} />
             ))}
           </ul>
         )}
@@ -220,7 +235,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
 }
 
 const emptyTitle = (list: NavList, tab: WindowTab | 'any') =>
-  list === 'mentions' ? 'No mentions' : list === 'starred' ? 'Nothing starred' : list === 'waiting' ? 'Nobody is waiting' : list === 'ai' ? 'No AI chats yet' : tab === 'rolling' ? 'No rolled-over chats' : 'All caught up';
+  list === 'mentions' ? 'No mentions' : list === 'starred' ? 'Nothing starred' : list === 'waiting' ? 'Nobody is waiting' : list === 'ai' ? 'No AI chats yet' : list === 'all' ? 'No leads yet' : list === 'open' ? 'No open chats' : tab === 'rolling' ? 'No rolled-over chats' : 'All caught up';
 const emptyHint = (list: NavList, tab: WindowTab | 'any') =>
   list === 'mentions'
     ? 'When a teammate @mentions you in an internal note, the chat shows up here.'
@@ -230,12 +245,17 @@ const emptyHint = (list: NavList, tab: WindowTab | 'any') =>
         ? 'Chats the AI agent or a flow hands to your team wait here until someone replies.'
         : list === 'ai'
           ? 'Chats the AI agent answers appear here. Turn it on in AI Agent.'
+          : list === 'all'
+            ? 'Everyone who has chatted with you appears here.'
+            : list === 'open'
+              ? 'Customers who messaged you in the last 24 hours appear here. Older chats are under All.'
           : tab === 'rolling'
             ? 'Chats whose 24-hour window has closed appear here; reopen them with a template.'
             : 'New customer messages appear here in real time.';
 
-function ChatRow({ c, active, checked, selecting, onToggle, onOpen, ai }: { c: ConversationSummary; active: boolean; checked: boolean; selecting: boolean; onToggle: () => void; onOpen: () => void; ai: boolean }) {
+function ChatRow({ c, now, countdown, active, checked, selecting, onToggle, onOpen, ai }: { c: ConversationSummary; now: number; countdown: boolean; active: boolean; checked: boolean; selecting: boolean; onToggle: () => void; onOpen: () => void; ai: boolean }) {
   const name = c.contact?.name ?? '?';
+  const left = countdown ? windowLeftLabel(c.serviceWindowEndsAt, now) : null;
   return (
     <li className={cn('group relative flex gap-3 rounded-xl px-2.5 py-3 transition', active ? 'bg-slate-100' : 'hover:bg-slate-50', checked && 'bg-brand-50/60')}>
       <button
@@ -272,6 +292,11 @@ function ChatRow({ c, active, checked, selecting, onToggle, onOpen, ai }: { c: C
           ) : (
             <Chip tone="slate">{c.assignee ? c.assignee.name : 'Unassigned'}</Chip>
           )}
+          {left && (
+            <Chip tone={windowUrgent(c.serviceWindowEndsAt, now) ? 'orange' : 'emerald'} title="Time left to reply freely in the 24-hour window">
+              <Clock className="size-3" /> {left.replace(/ \d+m$/, '')} left
+            </Chip>
+          )}
           {c.awaitingHuman && (
             <Chip tone="amber">
               <Hourglass className="size-3" /> Waiting
@@ -297,9 +322,52 @@ const CHIP: Record<string, string> = {
   amber: 'bg-amber-50 text-amber-700',
   violet: 'bg-slate-100 text-slate-600',
   red: 'bg-red-50 text-red-600',
+  orange: 'bg-orange-50 text-orange-700 ring-1 ring-orange-200',
 };
-function Chip({ tone, children }: { tone: keyof typeof CHIP; children: React.ReactNode }) {
-  return <span className={cn('inline-flex max-w-36 items-center gap-1 truncate rounded-md px-2 py-0.5 text-[11px] font-medium', CHIP[tone])}>{children}</span>;
+function Chip({ tone, title, children }: { tone: keyof typeof CHIP; title?: string; children: React.ReactNode }) {
+  return (
+    <span title={title} className={cn('inline-flex max-w-36 items-center gap-1 truncate rounded-md px-2 py-0.5 text-[11px] font-medium', CHIP[tone])}>
+      {children}
+    </span>
+  );
+}
+
+/** "All": one line per lead (name, number, last activity, tags), no chat or unread counts. */
+function LeadRow({ c, active, checked, selecting, onToggle, onOpen }: { c: ConversationSummary; active: boolean; checked: boolean; selecting: boolean; onToggle: () => void; onOpen: () => void }) {
+  const { workspace } = useWorkspace();
+  const tags = useTags(workspace.id);
+  const name = c.contact?.name ?? '?';
+  const tagList = (c.contact?.tags ?? []).flatMap((id) => tags.data?.find((t) => t.id === id) ?? []);
+  return (
+    <li className={cn('group flex gap-3 rounded-xl px-2.5 py-2.5 transition', active ? 'bg-slate-100' : 'hover:bg-slate-50', checked && 'bg-brand-50/60')}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={checked ? `Unselect ${name}` : `Select ${name}`}
+        className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold', checked ? 'bg-brand-600 text-white' : toneOf(name))}
+      >
+        {checked ? <Check className="size-5" /> : <span className={cn(selecting ? 'hidden' : 'group-hover:hidden')}>{initials(name)}</span>}
+        {!checked && <span className={cn('size-5 rounded-md border-2 border-slate-300 bg-surface', selecting ? 'block' : 'hidden group-hover:block')} />}
+      </button>
+      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="truncate text-sm font-semibold text-slate-800">{name}</span>
+          <span className="shrink-0 text-xs text-slate-400" title="Last activity">
+            {c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate font-mono text-xs text-slate-500">{c.contact?.phone}</span>
+        {tagList.length > 0 && (
+          <span className="mt-1.5 flex flex-wrap gap-1">
+            {tagList.slice(0, 3).map((t) => (
+              <TagChip key={t.id} tag={t} />
+            ))}
+            {tagList.length > 3 && <span className="text-xs text-slate-400">+{tagList.length - 3}</span>}
+          </span>
+        )}
+      </button>
+    </li>
+  );
 }
 
 function FilterPopover({ anchor, onClose, value, defaults, onChange, showStatus, showWindow }: { anchor: HTMLElement | null; onClose: () => void; value: Filters; defaults: Filters; onChange: (f: Filters) => void; showStatus: boolean; showWindow: boolean }) {
@@ -376,9 +444,10 @@ function FilterPopover({ anchor, onClose, value, defaults, onChange, showStatus,
   );
 }
 
-function BulkBar({ ids, onDone, onClear }: { ids: string[]; onDone: () => void; onClear: () => void }) {
+function BulkBar({ ids, contactIds, onDone, onClear }: { ids: string[]; contactIds: string[]; onDone: () => void; onClear: () => void }) {
   const { workspace, can } = useWorkspace();
   const team = useTeam();
+  const [grouping, setGrouping] = useState(false);
   const [snoozeAnchor, setSnoozeAnchor] = useState<HTMLElement | null>(null);
   const [assignAnchor, setAssignAnchor] = useState<HTMLElement | null>(null);
   const run = useMutation({
@@ -404,11 +473,17 @@ function BulkBar({ ids, onDone, onClear }: { ids: string[]; onDone: () => void; 
         <button type="button" className={btn} onClick={() => run.mutate({ action: 'star' })}>
           <Star className="size-3.5" /> Star
         </button>
+        {can('contacts:manage') && contactIds.length > 0 && (
+          <button type="button" className={btn} onClick={() => setGrouping(true)}>
+            <Users className="size-3.5" /> Add to group
+          </button>
+        )}
         <button type="button" onClick={onClear} className="ml-auto rounded-md p-1 text-slate-500 hover:bg-surface" aria-label="Clear selection">
           <X className="size-3.5" />
         </button>
       </div>
       {run.error != null && <p className="px-1 pt-1 text-xs text-red-600">{errorMessage(run.error)}</p>}
+      {grouping && <AssignListsDialog contactIds={contactIds} onClose={() => setGrouping(false)} onDone={() => (setGrouping(false), onDone())} />}
       <Popover anchor={assignAnchor} open={!!assignAnchor} onClose={() => setAssignAnchor(null)} width={220}>
         <div className="max-h-64 overflow-y-auto p-1 text-sm">
           <button type="button" className="block w-full rounded-md px-3 py-2 text-left hover:bg-slate-50" onClick={() => (setAssignAnchor(null), run.mutate({ action: 'assign', assigneeId: null }))}>
@@ -456,6 +531,7 @@ function MobileViewPicker({ list }: { list: NavList }) {
             {NAV_LISTS[k].label}
           </option>
         ))}
+        <option value="groups">Groups</option>
         <option value="tools">Chat tools</option>
       </Select>
     </div>
