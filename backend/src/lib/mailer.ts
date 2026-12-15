@@ -58,18 +58,22 @@ export function setMailer(m: Mailer | undefined) {
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** The login code email: plain text plus a simple, client-safe HTML version. */
-export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string, brand: { appName: string; brandColor: string }): MailMessage {
+export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string, brand: { appName: string; brandColor: string }, purpose: 'login' | 'signup' = 'login'): MailMessage {
   const app = escapeHtml(brand.appName);
-  const text = `Hi ${name},\n\nYour ${brand.appName} login code is ${code}.\nIt expires in ${minutes} minutes.\n\nRequested from: ${device}\n\nIf this wasn't you, change your password; someone knows it.`;
+  const signup = purpose === 'signup';
+  const what = signup ? 'verification code' : 'login code';
+  const lead = signup ? `Use this code to verify your email and create your ${app} account:` : 'Use this code to finish logging in:';
+  const notYou = signup ? "If you didn't sign up, you can ignore this email." : "If this wasn't you, change your password; someone knows it.";
+  const text = `Hi ${name},\n\nYour ${brand.appName} ${what} is ${code}.\nIt expires in ${minutes} minutes.\n\nRequested from: ${device}\n\n${notYou}`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#ffffff;border-radius:16px;padding:32px">
 <tr><td style="font-size:18px;font-weight:bold;color:${brand.brandColor}">${app}</td></tr>
 <tr><td style="padding-top:20px;font-size:15px">Hi ${escapeHtml(name)},</td></tr>
-<tr><td style="padding-top:8px;font-size:15px;color:#475569">Use this code to finish logging in:</td></tr>
+<tr><td style="padding-top:8px;font-size:15px;color:#475569">${lead}</td></tr>
 <tr><td align="center" style="padding:24px 0"><div style="display:inline-block;font-size:32px;letter-spacing:10px;font-weight:bold;background:#f1f5f9;color:${brand.brandColor};border-radius:12px;padding:14px 22px">${code}</div></td></tr>
 <tr><td style="font-size:13px;color:#64748b">It expires in ${minutes} minutes. Requested from ${escapeHtml(device)}.</td></tr>
-<tr><td style="padding-top:16px;font-size:13px;color:#64748b">If this wasn't you, change your password; someone knows it.</td></tr>
+<tr><td style="padding-top:16px;font-size:13px;color:#64748b">${escapeHtml(notYou)}</td></tr>
 </table></td></tr></table></body></html>`;
-  return { to, subject: `${code} is your ${brand.appName} login code`, text, html };
+  return { to, subject: `${code} is your ${brand.appName} ${what}`, text, html };
 }

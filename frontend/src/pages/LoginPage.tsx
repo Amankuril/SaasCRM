@@ -129,8 +129,10 @@ function useCountdown(seconds: number, key: unknown) {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function CodeStep({ challenge, onRestart, onResent }: { challenge: LoginChallenge; onRestart: () => void; onResent: (c: LoginChallenge) => void }) {
-  const { verifyLogin, resendCode } = useAuth();
+/** The emailed 6-digit code, for login and for sign-up. */
+export function CodeStep({ challenge, onRestart, onResent, mode = 'login' }: { challenge: LoginChallenge; onRestart: () => void; onResent: (c: LoginChallenge) => void; mode?: 'login' | 'signup' }) {
+  const { verifyLogin, resendCode, verifySignup, resendSignupCode } = useAuth();
+  const signup = mode === 'signup';
   const [code, setCode] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -147,7 +149,8 @@ function CodeStep({ challenge, onRestart, onResent }: { challenge: LoginChalleng
     setError(null);
     try {
       // GuestOnly redirects to ?next once the user is authenticated.
-      await verifyLogin(challenge.challengeToken, force ? undefined : value, force);
+      if (signup) await verifySignup(challenge.challengeToken, value);
+      else await verifyLogin(challenge.challengeToken, force ? undefined : value, force);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SESSION_ACTIVE') setElsewhere(err.details as unknown as { device: string; lastSeenAt: string });
       else {
@@ -162,7 +165,7 @@ function CodeStep({ challenge, onRestart, onResent }: { challenge: LoginChalleng
     setResending(true);
     setError(null);
     try {
-      const r = await resendCode(challenge.challengeToken);
+      const r = await (signup ? resendSignupCode : resendCode)(challenge.challengeToken);
       onResent({ ...challenge, ...r });
       setCode('');
       setResent(true);
@@ -174,15 +177,15 @@ function CodeStep({ challenge, onRestart, onResent }: { challenge: LoginChalleng
 
   return (
     <AuthLayout
-      title="Check your email"
+      title={signup ? 'Verify your email' : 'Check your email'}
       subtitle={
         <>
-          We sent a 6-digit code to <b className="text-slate-700">{challenge.email}</b>.
+          We sent a 6-digit code to <b className="text-slate-700">{challenge.email}</b>.{signup && ' Enter it to create your account.'}
         </>
       }
       footer={
         <button type="button" onClick={onRestart} className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-ink">
-          <ArrowLeft className="size-4" /> Use a different account
+          <ArrowLeft className="size-4" /> {signup ? 'Change email' : 'Use a different account'}
         </button>
       }
     >
@@ -201,11 +204,11 @@ function CodeStep({ challenge, onRestart, onResent }: { challenge: LoginChalleng
         <OtpInput value={code} onChange={setCode} onComplete={(v) => void submit(v)} disabled={busy || expired} invalid={error instanceof ApiError && error.code === 'INVALID_CODE'} />
         {expired ? (
           <Button type="button" className="w-full rounded-xl py-3" onClick={onRestart}>
-            Log in again
+            {signup ? 'Start again' : 'Log in again'}
           </Button>
         ) : (
           <Button type="submit" className="w-full rounded-xl py-3 text-base" loading={busy} disabled={code.length !== 6}>
-            Verify &amp; log in
+            {signup ? 'Verify & create account' : 'Verify & log in'}
           </Button>
         )}
         <div className="flex items-center justify-between text-sm">

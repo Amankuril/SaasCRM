@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Session } from '../src/modules/auth/session.model.js';
-import { api, refreshCookie, signup } from './helpers.js';
+import { api, refreshCookie, signup, signupVerified } from './helpers.js';
 
 describe('auth', () => {
   it('signs up, returns an access token and sets an httpOnly refresh cookie', async () => {
-    const res = await api()
-      .post('/api/auth/signup')
-      .send({ name: 'Asha', email: 'Asha@Example.com', password: 'password123' })
-      .expect(201);
+    const res = await signupVerified({ name: 'Asha', email: 'Asha@Example.com', password: 'password123' });
 
     expect(res.body.user).toMatchObject({ name: 'Asha', email: 'asha@example.com', isPlatformAdmin: false });
     expect(res.body.user.passwordHash).toBeUndefined();

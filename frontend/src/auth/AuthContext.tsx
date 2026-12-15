@@ -27,7 +27,11 @@ interface AuthContextValue {
   /** Why the last session ended on its own (shown once on the login page). */
   endedReason: SessionEndReason | null;
   clearEndedReason: () => void;
-  signup: (name: string, email: string, password: string) => Promise<void>;
+  /** Sign-up, step 1: emails a code (null when the account was created straight away). */
+  signup: (name: string, email: string, password: string) => Promise<LoginChallenge | null>;
+  /** Step 2: the emailed code creates the account and logs in. */
+  verifySignup: (challengeToken: string, code: string) => Promise<void>;
+  resendSignupCode: (challengeToken: string) => Promise<Omit<LoginChallenge, 'otpRequired' | 'challengeToken'>>;
   /** Logs out and goes to `redirectTo` (default: the login page). */
   logout: (redirectTo?: string) => Promise<void>;
   reload: () => Promise<WorkspaceSummary[]>;
@@ -114,10 +118,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await reload();
       },
       signup: async (name, email, password) => {
-        const res = await api.post<AuthPayload>('/auth/signup', { name, email, password });
+        const res = await api.post<AuthPayload | LoginChallenge>('/auth/signup', { name, email, password });
+        if ('otpRequired' in res) return res;
+        setAccessToken(res.accessToken);
+        await reload();
+        return null;
+      },
+      verifySignup: async (challengeToken, code) => {
+        const res = await api.post<AuthPayload>('/auth/signup/verify', { challengeToken, code });
         setAccessToken(res.accessToken);
         await reload();
       },
+      resendSignupCode: (challengeToken) => api.post('/auth/signup/resend', { challengeToken }),
       logout: async (redirectTo = '/login') => {
         await api.post('/auth/logout').catch(() => undefined);
         setAccessToken(null);

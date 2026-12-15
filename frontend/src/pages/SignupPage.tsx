@@ -1,10 +1,11 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthInput, PasswordInput, PasswordStrength } from '../components/auth';
 import { Alert, Button, cn, errorMessage, fieldError } from '../components/ui';
-import { ApiError } from '../lib/api';
+import { ApiError, type LoginChallenge } from '../lib/api';
+import { CodeStep } from './LoginPage';
 import { AuthLayout } from '../layouts/AuthLayout';
 
 const RULES = [
@@ -21,18 +22,26 @@ export function SignupPage() {
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      await signup(name.trim(), email.trim(), password);
+      // GuestOnly redirects once the account exists; otherwise the code step comes next.
+      const next = await signup(name.trim(), email.trim(), password);
+      if (next) {
+        setChallenge(next);
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err);
       setSubmitting(false);
     }
   }
+
+  if (challenge) return <CodeStep mode="signup" challenge={challenge} onRestart={() => setChallenge(null)} onResent={setChallenge} />;
 
   const isFieldError = error instanceof ApiError && error.code === 'VALIDATION_ERROR';
   const rulesOk = RULES.every((r) => r.test(password));
@@ -92,6 +101,9 @@ export function SignupPage() {
         <Button type="submit" className="w-full rounded-xl py-3 text-base" loading={submitting} disabled={!name.trim() || !email.trim() || !rulesOk || !agreed}>
           Create account <ArrowRight className="size-4" />
         </Button>
+        <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
+          <ShieldCheck className="size-3.5 text-brand-600" /> We'll email you a 6-digit code to verify your address.
+        </p>
       </form>
     </AuthLayout>
   );

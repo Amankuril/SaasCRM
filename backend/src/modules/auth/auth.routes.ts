@@ -31,7 +31,7 @@ import {
   verifyPassword,
   type IssuedTokens,
 } from './auth.service.js';
-import { LoginChallenge, type LoginChallengeDoc } from './loginChallenge.model.js';
+import { LoginChallenge, SignupChallenge, type LoginChallengeDoc, type SignupChallengeDoc } from './loginChallenge.model.js';
 import { Session } from './session.model.js';
 import { User, toPublicUser, type UserDoc } from './user.model.js';
 
@@ -97,20 +97,86 @@ authRouter.get('/announcement', requireAuth, async (_req, res) => {
   res.json({ announcement: a?.active && a.text ? { text: a.text, tone: a.tone } : null });
 });
 
+/**
+ * Sign-up, step 1: checks the details and emails a code. The account is created
+ * by /signup/verify once the code is right (OTP_BYPASS_EMAILS skip the code).
+ */
 authRouter.post('/signup', authLimiter, async (req, res) => {
   const body = parse(signupSchema, req.body);
   if (!(await platformSettings()).signupsEnabled) throw forbidden('New sign-ups are paused right now. Please try again later.', 'SIGNUPS_DISABLED');
   if (await User.exists({ email: body.email })) {
     throw conflict('EMAIL_TAKEN', 'An account with this email already exists.');
   }
-  const user = await User.create({
+  const passwordHash = await hashPassword(body.password);
+  if (env.OTP_BYPASS_EMAILS.has(body.email)) {
+    const user = await User.create({ name: body.name, email: body.email, passwordHash, lastLoginAt: new Date() });
+    return void sendTokens(res.status(201), await startSession(user, req), toPublicUser(user));
+  }
+
+  const challengeToken = generateOpaqueToken();
+  const tokenHash = hashToken(challengeToken);
+  const code = newLoginCode();
+  const challenge = await SignupChallenge.create({
+    tokenHash,
+    codeHash: hashLoginCode(code, tokenHash),
     name: body.name,
     email: body.email,
-    passwordHash: await hashPassword(body.password),
-    lastLoginAt: new Date(),
+    passwordHash,
+    expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
+    userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
+    ip: req.ip ?? null,
   });
-  const tokens = await startSession(user, req);
-  sendTokens(res.status(201), tokens, toPublicUser(user));
+  await sendSignupCode(challenge, code).catch(async (err) => {
+    await SignupChallenge.deleteOne({ _id: challenge._id });
+    throw err;
+  });
+  res.json({ otpRequired: true, challengeToken, email: maskEmail(body.email), expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
+});
+
+async function sendSignupCode(challenge: SignupChallengeDoc, code: string) {
+  await getMailer().send(loginCodeEmail(challenge.email, challenge.name, code, CODE_TTL_MINUTES, describeDevice(challenge.userAgent), await branding(), 'signup'));
+}
+
+async function findSignupChallenge(token: unknown) {
+  const challenge = typeof token === 'string' && token ? await SignupChallenge.findOne({ tokenHash: hashToken(token) }) : null;
+  if (!challenge || challenge.usedAt || challenge.expiresAt.getTime() <= Date.now() || challenge.attempts >= CODE_MAX_ATTEMPTS) {
+    throw unauthorized('This code has expired. Please sign up again.', 'CHALLENGE_EXPIRED');
+  }
+  return challenge;
+}
+
+authRouter.post('/signup/verify', authLimiter, async (req, res) => {
+  const body = parse(z.object({ challengeToken: z.string().min(1).max(200), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.') }), req.body);
+  const challenge = await findSignupChallenge(body.challengeToken);
+  if (!codeMatches(body.code, challenge.tokenHash, challenge.codeHash)) {
+    challenge.attempts += 1;
+    await challenge.save();
+    const left = CODE_MAX_ATTEMPTS - challenge.attempts;
+    if (left <= 0) throw unauthorized('Too many wrong codes. Please sign up again.', 'CHALLENGE_EXPIRED');
+    throw badRequest('INVALID_CODE', `That code is not right. ${left} attempt${left === 1 ? '' : 's'} left.`);
+  }
+  if (!(await platformSettings()).signupsEnabled) throw forbidden('New sign-ups are paused right now. Please try again later.', 'SIGNUPS_DISABLED');
+  // Two sign-ups for one email can both be waiting; the first one verified wins.
+  if (await User.exists({ email: challenge.email })) throw conflict('EMAIL_TAKEN', 'An account with this email already exists. Please log in.');
+  challenge.usedAt = new Date();
+  await challenge.save();
+  const now = new Date();
+  const user = await User.create({ name: challenge.name, email: challenge.email, passwordHash: challenge.passwordHash, emailVerifiedAt: now, lastLoginAt: now });
+  await SignupChallenge.deleteMany({ email: challenge.email, _id: { $ne: challenge._id } });
+  sendTokens(res.status(201), await startSession(user, req), toPublicUser(user));
+});
+
+authRouter.post('/signup/resend', authLimiter, async (req, res) => {
+  const { challengeToken } = parse(z.object({ challengeToken: z.string().min(1).max(200) }), req.body);
+  const challenge = await findSignupChallenge(challengeToken);
+  const wait = CODE_RESEND_SECONDS - Math.floor((Date.now() - challenge.lastSentAt.getTime()) / 1000);
+  if (wait > 0) throw new AppError(429, 'RESEND_TOO_SOON', `You can ask for a new code in ${wait} seconds.`);
+  if (challenge.sends >= CODE_MAX_SENDS) throw new AppError(429, 'TOO_MANY_CODES', 'Too many codes sent. Please try again later.');
+  const code = newLoginCode();
+  challenge.set({ codeHash: hashLoginCode(code, challenge.tokenHash), attempts: 0, sends: challenge.sends + 1, lastSentAt: new Date(), expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000) });
+  await challenge.save();
+  await sendSignupCode(challenge, code);
+  res.json({ email: maskEmail(challenge.email), expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
 });
 
 authRouter.post('/login', authLimiter, async (req, res, next) => {

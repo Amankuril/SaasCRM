@@ -36,3 +36,29 @@ const loginThrottleSchema = new Schema({
   lastFailureAt: { type: Date, default: () => new Date(), expires: 24 * 60 * 60 },
 });
 export const LoginThrottle = model('LoginThrottle', loginThrottleSchema);
+
+/**
+ * A sign-up waiting for its email code. The account is only created once the
+ * code is right, so nobody can register an email they don't own.
+ */
+const signupChallengeSchema = new Schema(
+  {
+    tokenHash: { type: String, required: true, unique: true },
+    codeHash: { type: String, required: true },
+    name: { type: String, required: true },
+    email: { type: String, required: true, index: true },
+    passwordHash: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
+    attempts: { type: Number, default: 0 },
+    sends: { type: Number, default: 1 },
+    lastSentAt: { type: Date, default: () => new Date() },
+    usedAt: { type: Date, default: null },
+    userAgent: { type: String, default: null },
+    ip: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+signupChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
+
+export type SignupChallengeDoc = HydratedDocument<InferSchemaType<typeof signupChallengeSchema>>;
+export const SignupChallenge = model('SignupChallenge', signupChallengeSchema);
