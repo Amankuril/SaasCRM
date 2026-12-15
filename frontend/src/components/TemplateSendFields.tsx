@@ -7,8 +7,9 @@ import { Field, Input, cn, errorMessage, fieldError } from './ui';
 
 /** Empty send values shaped like the template (one entry per carousel card). */
 export function emptyExtras(req: SendRequirements | undefined): TemplateExtras {
-  if (!req?.cards.length) return {};
-  return { cards: req.cards.map((c) => ({ media: {}, bodyParams: Array(c.body).fill(''), buttonParams: Array(c.buttons.length).fill('') })) };
+  const location = req?.headerLocation && req.defaultLocation ? { headerLocation: { ...req.defaultLocation } } : {};
+  if (!req?.cards.length) return location;
+  return { ...location, cards: req.cards.map((c) => ({ media: {}, bodyParams: Array(c.body).fill(''), buttonParams: Array(c.buttons.length).fill('') })) };
 }
 
 /** True when the template needs anything beyond header/body text variables. */

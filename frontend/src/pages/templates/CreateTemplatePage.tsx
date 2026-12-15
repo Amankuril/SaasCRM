@@ -38,8 +38,11 @@ import {
   componentsToForm,
   defaultButtonText,
   emptyCard,
+  coordsFromText,
   emptyForm,
+  emptyLocation,
   examplesFor,
+  parsedLocation,
   fixedCategory,
   headerFormatsFor,
   previewComponents,
@@ -51,6 +54,7 @@ import {
   type ButtonType,
   type CardDraft,
   type HeaderFormat,
+  type LocationDraft,
   type TemplateForm,
 } from './templateForm';
 import { NotConnectedAlert, StatusPill, TemplatesHeader, useConnection } from './shared';
@@ -231,6 +235,8 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
       headerParams={[form.headerExample]}
       bodyParams={examplesFor(form.body, form.bodyExamples)}
       mediaUrl={form.headerPreviewUrl}
+      location={form.headerFormat === 'LOCATION' ? parsedLocation(form.headerLocation) : null}
+      documentName={form.headerFormat === 'DOCUMENT' ? form.headerFileName : undefined}
       cardMediaUrls={form.cards.map((c) => c.previewUrl)}
       cardBodyParams={form.cards.map((c) => examplesFor(c.body, c.examples))}
     />
@@ -383,7 +389,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
                       </div>
                     )}
                     {form.headerFormat === 'LOCATION' && (
-                      <p className="mt-4 text-xs text-slate-500">The location (latitude, longitude, name and address) is chosen when you send the template.</p>
+                      <LocationFields value={form.headerLocation ?? emptyLocation()} onChange={(headerLocation) => set({ headerLocation })} />
                     )}
                     <FieldErr err={err} field="header" />
                   </Section>
@@ -539,8 +545,13 @@ function BodyEditor({
             <Strikethrough className="size-3.5" />
           </button>
           <span className="mx-1 h-4 w-px bg-slate-300" />
-          <button type="button" className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200" onClick={addVariable}>
-            + Add variable
+          <button
+            type="button"
+            className="ml-auto inline-flex items-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+            onClick={addVariable}
+            title="Insert the next variable at the cursor"
+          >
+            <Plus className="size-3.5" /> Add variable
           </button>
         </div>
         <textarea
@@ -562,7 +573,7 @@ function BodyEditor({
       </div>
       {values.length > 0 && (
         <div className="mt-3 rounded-lg bg-slate-50 p-3">
-          <p className="mb-2 text-xs font-medium text-slate-600">Sample values (shown to WhatsApp reviewers)</p>
+          <p className="mb-2 text-xs font-medium text-slate-600">Sample values * (required by WhatsApp for review; shown in the preview)</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {values.map((v, i) => (
               <div key={i} className="flex items-center gap-2">
@@ -846,11 +857,100 @@ function CardsSection({ n, form, set, err, disabled }: { n: number; form: Templa
   );
 }
 
-const MEDIA_ACCEPT: Record<string, { accept: string; maxMb: number; hint: string }> = {
-  IMAGE: { accept: 'image/jpeg,image/png', maxMb: 5, hint: 'JPG or PNG, up to 5 MB' },
-  VIDEO: { accept: 'video/mp4', maxMb: 16, hint: 'MP4, up to 16 MB' },
-  DOCUMENT: { accept: 'application/pdf', maxMb: 16, hint: 'PDF, up to 16 MB' },
+/** LOCATION header: saved with the template and filled in for every send (it can still be changed when sending). */
+function LocationFields({ value, onChange }: { value: LocationDraft; onChange: (v: LocationDraft) => void }) {
+  const [link, setLink] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const set = (patch: Partial<LocationDraft>) => onChange({ ...value, ...patch });
+  const applyLink = (text: string) => {
+    setLink(text);
+    if (!text.trim()) return setLinkError(null);
+    const coords = coordsFromText(text);
+    if (coords) {
+      set(coords);
+      setLinkError(null);
+    } else {
+      setLinkError(
+        /goo\.gl|maps\.app/.test(text)
+          ? 'Short links have no coordinates. Open the link, then copy the full address-bar URL (with @lat,long) or type latitude and longitude below.'
+          : 'No coordinates found in this text. Paste a Google Maps link or "latitude, longitude".',
+      );
+    }
+  };
+  const lat = value.latitude.trim() ? Number(value.latitude) : null;
+  const lng = value.longitude.trim() ? Number(value.longitude) : null;
+  const latBad = lat !== null && (!Number.isFinite(lat) || Math.abs(lat) > 90);
+  const lngBad = lng !== null && (!Number.isFinite(lng) || Math.abs(lng) > 180);
+  const mapsUrl = lat !== null && lng !== null && !latBad && !lngBad ? `https://www.google.com/maps?q=${lat},${lng}` : 'https://www.google.com/maps';
+
+  return (
+    <div className="mt-4 space-y-3">
+      <div>
+        <Label htmlFor="tpl-loc-link">Paste a Google Maps link (fills latitude and longitude)</Label>
+        <div className="flex gap-2">
+          <Input id="tpl-loc-link" value={link} placeholder="https://www.google.com/maps/place/…/@19.0760,72.8777,15z" onChange={(e) => applyLink(e.target.value)} />
+          <a href={mapsUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <MapPin className="size-4" /> Pick on map
+          </a>
+        </div>
+        {linkError && <p className="mt-1 text-xs text-amber-700">{linkError}</p>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="tpl-loc-name">Location name</Label>
+          <Input id="tpl-loc-name" maxLength={100} value={value.name} placeholder="e.g. Aman Clinic" onChange={(e) => set({ name: e.target.value })} />
+        </div>
+        <div>
+          <Label htmlFor="tpl-loc-address">Address</Label>
+          <Input id="tpl-loc-address" maxLength={300} value={value.address} placeholder="e.g. 12 MG Road, Indore" onChange={(e) => set({ address: e.target.value })} />
+        </div>
+        <div>
+          <Label htmlFor="tpl-loc-lat">Latitude *</Label>
+          <Input id="tpl-loc-lat" inputMode="decimal" value={value.latitude} invalid={latBad} placeholder="e.g. 22.7196" onChange={(e) => set({ latitude: e.target.value.replace(/[^\d.-]/g, '') })} />
+          {latBad && <p className="mt-1 text-xs text-red-600">Latitude must be between -90 and 90.</p>}
+        </div>
+        <div>
+          <Label htmlFor="tpl-loc-lng">Longitude *</Label>
+          <Input id="tpl-loc-lng" inputMode="decimal" value={value.longitude} invalid={lngBad} placeholder="e.g. 75.8577" onChange={(e) => set({ longitude: e.target.value.replace(/[^\d.-]/g, '') })} />
+          {lngBad && <p className="mt-1 text-xs text-red-600">Longitude must be between -180 and 180.</p>}
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">This location is sent with every message from this template. You can still change it when sending a campaign or flow.</p>
+    </div>
+  );
+}
+
+const MB = 1024 * 1024;
+/** Our upload limits. Meta accepts template header images up to 5 MB, so bigger photos are shrunk first. */
+const MEDIA_ACCEPT: Record<string, { accept: string; maxMb: number; metaMb?: number; hint: string; types: string }> = {
+  IMAGE: { accept: 'image/jpeg,image/png', maxMb: 10, metaMb: 5, hint: 'JPG or PNG, up to 10 MB', types: 'a JPG or PNG image' },
+  VIDEO: { accept: 'video/mp4', maxMb: 40, hint: 'MP4, up to 40 MB', types: 'an MP4 video' },
+  DOCUMENT: { accept: 'application/pdf', maxMb: 40, hint: 'PDF, up to 40 MB', types: 'a PDF document' },
 };
+
+const formatSize = (bytes: number) => (bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** Re-encodes a photo as JPEG, stepping quality and size down until it fits under `maxBytes`. */
+async function shrinkImage(file: File, maxBytes: number): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const [scale, quality] of [[1, 0.9], [1, 0.8], [0.8, 0.8], [0.65, 0.75], [0.5, 0.7]] as const) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) break;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', quality));
+      if (blob && blob.size <= maxBytes) return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+    }
+  } finally {
+    bitmap.close();
+  }
+  throw new Error(`This image could not be made smaller than ${Math.round(maxBytes / MB)} MB. Try a smaller photo.`);
+}
 
 /** Uploads a sample file to WhatsApp (Meta needs one for review) and keeps a local preview. */
 function MediaUpload({
@@ -873,9 +973,23 @@ function MediaUpload({
   const { workspace } = useWorkspace();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [stage, setStage] = useState<string>('');
+  const [failed, setFailed] = useState<File | null>(null);
   const spec = MEDIA_ACCEPT[format] ?? MEDIA_ACCEPT.IMAGE!;
   const upload = useMutation({
-    mutationFn: (file: File) => api.upload<{ handle: string }>(`/workspaces/${workspace.id}/templates/media`, file),
+    mutationFn: async (original: File) => {
+      let file = original;
+      if (spec.metaMb && file.size > spec.metaMb * MB) {
+        setStage('Making the image smaller…');
+        file = await shrinkImage(file, spec.metaMb * MB);
+      }
+      setStage('Uploading to WhatsApp…');
+      setProgress(0);
+      const res = await api.uploadWithProgress<{ handle: string }>(`/workspaces/${workspace.id}/templates/media`, file, setProgress);
+      return { ...res, file };
+    },
+    onSettled: () => setProgress(null),
   });
 
   // Release object URLs we created when they are replaced.
@@ -883,12 +997,19 @@ function MediaUpload({
 
   const pick = (file: File | undefined) => {
     setError(null);
+    setFailed(null);
     if (!file) return;
-    if (!spec.accept.split(',').includes(file.type)) return setError(`Use ${spec.hint.split(',')[0]}.`);
-    if (file.size > spec.maxMb * 1024 * 1024) return setError(`The file is larger than ${spec.maxMb} MB.`);
+    if (!spec.accept.split(',').includes(file.type)) {
+      return setError(`Wrong file type (${file.type || file.name.split('.').pop() || 'unknown'}). Upload ${spec.types}.`);
+    }
+    if (file.size > spec.maxMb * MB) return setError(`The file is ${formatSize(file.size)}, larger than ${spec.maxMb} MB. Choose a smaller file.`);
     upload.mutate(file, {
-      onSuccess: ({ handle }) => onChange({ handle, previewUrl: format === 'DOCUMENT' ? undefined : URL.createObjectURL(file), fileName: file.name }),
-      onError: (e) => setError(errorMessage(e)),
+      onSuccess: ({ handle, file: sent }) =>
+        onChange({ handle, previewUrl: format === 'DOCUMENT' ? undefined : URL.createObjectURL(sent), fileName: sent.name }),
+      onError: (e) => {
+        setError(errorMessage(e));
+        setFailed(file);
+      },
     });
   };
 
@@ -912,11 +1033,27 @@ function MediaUpload({
         )}
       >
         {upload.isPending ? (
-          <>
-            <Loader2 className="size-5 animate-spin" /> Uploading to WhatsApp…
-          </>
+          <span className="flex w-full flex-col items-center gap-2 px-6">
+            <span className="flex items-center gap-1.5">
+              <Loader2 className="size-4 animate-spin" /> {stage}
+              {progress !== null && <span className="tabular-nums">{Math.round(progress * 100)}%</span>}
+            </span>
+            {progress !== null && (
+              <span className="h-1.5 w-full max-w-60 overflow-hidden rounded-full bg-slate-200">
+                <span className="block h-full rounded-full bg-brand-600 transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
+              </span>
+            )}
+          </span>
         ) : hasFile && previewUrl && format === 'IMAGE' ? (
-          <img src={previewUrl} alt="" className="max-h-40 rounded object-contain" />
+          <>
+            <img src={previewUrl} alt="" className="max-h-40 rounded object-contain" />
+            {!compact && <span>{fileName ? `${fileName} · ` : ''}Click to replace</span>}
+          </>
+        ) : hasFile && previewUrl && format === 'VIDEO' ? (
+          <>
+            <video src={previewUrl} className="max-h-40 rounded bg-black" muted />
+            {!compact && <span>{fileName ? `${fileName} · ` : ''}Click to replace</span>}
+          </>
         ) : hasFile ? (
           <>
             <FileText className="size-5 text-brand-600" />
@@ -932,7 +1069,16 @@ function MediaUpload({
         )}
       </button>
       {disabled && !hasFile && <p className="mt-1 text-xs text-slate-500">Connect WhatsApp to upload media.</p>}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-red-600" role="alert">
+          <span>{error}</span>
+          {failed && (
+            <button type="button" className="rounded border border-red-200 px-2 py-0.5 font-medium hover:bg-red-50" onClick={() => pick(failed)}>
+              Retry
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

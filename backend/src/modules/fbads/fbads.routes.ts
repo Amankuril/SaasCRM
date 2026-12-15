@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { AppError, badRequest, notFound } from '../../lib/errors.js';
+import { uploadFileName } from '../../lib/fileName.js';
 import { logger } from '../../lib/logger.js';
 import { parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
@@ -353,7 +354,7 @@ const MEDIA = ['image/jpeg', 'image/png', 'video/mp4', 'video/quicktime'];
 fbAdsRouter.post('/media', manage, express.raw({ type: MEDIA, limit: '100mb' }), async (req, res) => {
   const mimeType = String(req.headers['content-type'] ?? '').split(';')[0]!;
   if (!MEDIA.includes(mimeType) || !Buffer.isBuffer(req.body) || !req.body.length) throw badRequest('INVALID_MEDIA', 'Upload a JPG or PNG image, or an MP4/MOV video.');
-  const fileName = String(req.headers['x-file-name'] ?? 'upload').replace(/[^\w.-]/g, '_').slice(0, 100) || 'upload';
+  const fileName = uploadFileName(req.headers['x-file-name'], 'upload');
   const workspaceId = req.workspace!._id;
   const { ctx, account } = await requireConnection(workspaceId);
   try {

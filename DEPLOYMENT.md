@@ -183,7 +183,7 @@ server {
     root /var/www/zeta-app;
     index index.html;
 
-    client_max_body_size 6M;   # CSV imports up to 5 MB
+    client_max_body_size 45M;  # template header media up to 40 MB (images 10 MB), CSV imports 5 MB
     keepalive_timeout 65;
 
     gzip on;
@@ -228,8 +228,10 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
 
         proxy_connect_timeout 10s;
-        proxy_send_timeout 60s;
-        proxy_read_timeout 60s;
+        # Large media uploads (40 MB videos) are forwarded to Meta before we answer.
+        proxy_send_timeout 180s;
+        proxy_read_timeout 180s;
+        proxy_request_buffering on;
     }
 
     # Socket.IO: same backend port 4000

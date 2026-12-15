@@ -76,7 +76,8 @@ async function request<T>(method: Method, path: string, body?: unknown, retry = 
   const headers: Record<string, string> = {};
   const raw = body instanceof Blob;
   if (body !== undefined) headers['Content-Type'] = raw ? body.type : 'application/json';
-  if (body instanceof File) headers['X-File-Name'] = body.name;
+  // Header values must be ASCII: names like "Photo 10.30 AM.jpg" or Hindi names would make fetch throw.
+  if (body instanceof File) headers['X-File-Name'] = encodeURIComponent(body.name);
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   const res = await fetch(`/api${path}`, {
@@ -98,7 +99,50 @@ async function request<T>(method: Method, path: string, body?: unknown, retry = 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = data?.error;
-    throw new ApiError(res.status, err?.code ?? 'UNKNOWN', err?.message ?? 'Request failed.', err?.details);
+    throw new ApiError(res.status, err?.code ?? 'UNKNOWN', err?.message ?? statusMessage(res.status), err?.details);
+  }
+  return data as T;
+}
+
+/** For error responses without our JSON body (proxy errors, timeouts). */
+function statusMessage(status: number): string {
+  if (status === 413) return 'The file is larger than the server accepts.';
+  if (status === 429) return 'Too many requests. Wait a moment and try again.';
+  if (status === 502 || status === 503) return 'The server is not responding right now. Try again in a minute.';
+  if (status === 504) return 'The server took too long to answer. Try again.';
+  return `Request failed (HTTP ${status}).`;
+}
+
+/**
+ * Uploads a file as the raw request body with progress (fetch has no upload progress).
+ * Network failures become an ApiError with code NETWORK_ERROR.
+ */
+async function uploadWithProgress<T>(path: string, file: File | Blob, onProgress?: (fraction: number) => void, name?: string, retry = true): Promise<T> {
+  const fileName = name ?? (file instanceof File ? file.name : 'upload');
+  const res = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', file.type);
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(fileName));
+    if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText });
+    xhr.onerror = () => reject(new ApiError(0, 'NETWORK_ERROR', 'Upload failed: could not reach the server. Check your internet connection and retry.'));
+    xhr.ontimeout = () => reject(new ApiError(0, 'NETWORK_ERROR', 'Upload timed out. Check your internet connection and retry.'));
+    xhr.timeout = 5 * 60_000;
+    xhr.send(file);
+  });
+  if (res.status === 401 && retry && (await refreshAccessToken())) return uploadWithProgress<T>(path, file, onProgress, name, false);
+  let data: { error?: { code?: string; message?: string; details?: Record<string, string[]> } } | null = null;
+  try {
+    data = JSON.parse(res.body);
+  } catch {
+    data = null;
+  }
+  if (res.status < 200 || res.status >= 300) {
+    const err = data?.error;
+    throw new ApiError(res.status, err?.code ?? 'UNKNOWN', err?.message ?? statusMessage(res.status), err?.details);
   }
   return data as T;
 }
@@ -127,6 +171,8 @@ export const api = {
   delete: <T = void>(path: string, body?: unknown) => request<T>('DELETE', path, body),
   /** Sends a file as the raw request body (Content-Type and X-File-Name from the file). */
   upload: <T>(path: string, file: File) => request<T>('POST', path, file),
+  /** Same as upload, with an upload-progress callback (0..1). */
+  uploadWithProgress,
   download,
 };
 
@@ -358,6 +404,8 @@ export interface SendRequirements {
   body: number;
   headerMedia: 'IMAGE' | 'VIDEO' | 'DOCUMENT' | null;
   headerLocation: boolean;
+  /** LOCATION headers: the place saved with the template, used unless a send picks another. */
+  defaultLocation?: { latitude: number; longitude: number; name?: string; address?: string } | null;
   buttons: { index: number; type: 'URL' | 'COPY_CODE'; text: string }[];
   offer: { expires: boolean } | null;
   products: 'CATALOG' | 'MPM' | null;

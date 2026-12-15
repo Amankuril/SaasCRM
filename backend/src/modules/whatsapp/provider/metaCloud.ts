@@ -281,7 +281,7 @@ export class MetaCloudProvider implements WhatsAppProvider {
         method: 'POST',
         headers: { Authorization: `OAuth ${creds.accessToken}`, file_offset: '0', 'Content-Type': file.mimeType },
         body: new Uint8Array(file.data),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(150_000),
       });
     } catch (err) {
       throw new ProviderError(`Could not reach WhatsApp: ${(err as Error).message}`, 'transient');

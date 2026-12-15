@@ -29,6 +29,11 @@ const templateSchema = new Schema(
     syncedAt: { type: Date, default: null },
     // What the builder was used for (custom, carousel, otp...). Inferred from components when null.
     templateType: { type: String, default: null },
+    // LOCATION header: the place filled in when a send gives none.
+    defaultLocation: {
+      type: new Schema({ name: String, address: String, latitude: Number, longitude: Number }, { _id: false }),
+      default: null,
+    },
     // The raw builder input of a DRAFT, so it can be reopened as-is.
     draft: { type: Schema.Types.Mixed, default: null },
     isFavorite: { type: Boolean, default: false },
@@ -80,6 +85,13 @@ export function inferTemplateType(category: string, components: TemplateComponen
   return 'CUSTOM';
 }
 
+const locationOf = (l: unknown) => {
+  const loc = l as { name?: string; address?: string; latitude?: number; longitude?: number } | null | undefined;
+  return loc && typeof loc.latitude === 'number' && typeof loc.longitude === 'number'
+    ? { latitude: loc.latitude, longitude: loc.longitude, ...(loc.name ? { name: loc.name } : {}), ...(loc.address ? { address: loc.address } : {}) }
+    : null;
+};
+
 /** createdBy/updatedBy are only populated on reads that ask for it. */
 const userName = (u: unknown) => (u && typeof u === 'object' && 'name' in u ? ((u as { name?: string }).name ?? null) : null);
 
@@ -98,7 +110,7 @@ export function toPublicTemplate(t: TemplateDoc, usage?: { campaigns: number; fl
     wabaId: t.wabaId ?? null,
     components,
     variables: templateVariables(components),
-    requirements: sendRequirements(components),
+    requirements: { ...sendRequirements(components), defaultLocation: locationOf(t.defaultLocation) },
     type: (t.templateType as TemplateType | null) ?? inferTemplateType(t.category, components),
     draft: t.draft ?? null,
     isFavorite: t.isFavorite,

@@ -11,12 +11,18 @@ export function TemplatePreview({
   mediaUrl,
   cardMediaUrls = [],
   cardBodyParams = [],
+  location,
+  documentName,
 }: {
   components: TemplateComponent[];
   headerParams?: string[];
   bodyParams?: string[];
   /** Local preview (object URL) of a header image/video that is not uploaded yet. */
   mediaUrl?: string;
+  /** LOCATION header: the place to show on the card. */
+  location?: PreviewLocation | null;
+  /** DOCUMENT header: the file name to show. */
+  documentName?: string;
   cardMediaUrls?: (string | undefined)[];
   cardBodyParams?: string[][];
 }) {
@@ -29,7 +35,15 @@ export function TemplatePreview({
   return (
     <div className="wa-wallpaper rounded-xl p-4">
       <div className="max-w-[280px]">
-        <Bubble components={components} headerParams={headerParams} bodyParams={bodyParams} mediaUrl={mediaUrl} showBodyPlaceholder={!body?.add_security_recommendation} />
+        <Bubble
+          components={components}
+          headerParams={headerParams}
+          bodyParams={bodyParams}
+          mediaUrl={mediaUrl}
+          location={location}
+          documentName={documentName}
+          showBodyPlaceholder={!body?.add_security_recommendation}
+        />
         <Buttons buttons={buttons} />
         {callPermission && (
           <div className="mt-1 rounded-lg bg-surface p-3 text-sm shadow-sm">
@@ -63,6 +77,8 @@ function Bubble({
   headerParams = [],
   bodyParams = [],
   mediaUrl,
+  location,
+  documentName,
   compact = false,
   showBodyPlaceholder = true,
 }: {
@@ -70,6 +86,8 @@ function Bubble({
   headerParams?: string[];
   bodyParams?: string[];
   mediaUrl?: string;
+  location?: PreviewLocation | null;
+  documentName?: string;
   compact?: boolean;
   showBodyPlaceholder?: boolean;
 }) {
@@ -89,7 +107,7 @@ function Bubble({
 
   return (
     <div className={cn('rounded-lg bg-surface p-1.5 text-sm shadow-sm', !compact && 'rounded-tl-none')}>
-      {header && <HeaderView header={header} params={headerValues} mediaUrl={mediaUrl} />}
+      {header && <HeaderView header={header} params={headerValues} mediaUrl={mediaUrl} location={location} documentName={documentName} />}
       {offer && (
         <div className="mx-1 mt-1 flex items-center gap-2 rounded-md bg-slate-50 p-2">
           <span className="rounded-full bg-brand-100 p-1.5 text-brand-700">
@@ -112,7 +130,26 @@ function Bubble({
   );
 }
 
-function HeaderView({ header, params, mediaUrl }: { header: TemplateComponent; params: string[]; mediaUrl?: string }) {
+export interface PreviewLocation {
+  latitude: number;
+  longitude: number;
+  name?: string;
+  address?: string;
+}
+
+function HeaderView({
+  header,
+  params,
+  mediaUrl,
+  location,
+  documentName,
+}: {
+  header: TemplateComponent;
+  params: string[];
+  mediaUrl?: string;
+  location?: PreviewLocation | null;
+  documentName?: string;
+}) {
   const format = (header.format ?? 'TEXT').toUpperCase();
   if (format === 'TEXT') return header.text ? <p className="px-1.5 pt-1 font-semibold text-slate-900">{fill(header.text, params)}</p> : null;
 
@@ -124,7 +161,20 @@ function HeaderView({ header, params, mediaUrl }: { header: TemplateComponent; p
     return (
       <div className="flex items-center gap-2 rounded-md bg-slate-100 p-2.5 text-xs text-slate-600">
         <FileText className="size-6 text-red-500" />
-        <span className="font-medium">Document.pdf</span>
+        <span className="truncate font-medium">{documentName || 'Document.pdf'}</span>
+      </div>
+    );
+  }
+  if (format === 'LOCATION' && location) {
+    return (
+      <div className="overflow-hidden rounded-md bg-slate-100">
+        <div className="relative flex aspect-[1.91/1] w-full items-center justify-center bg-[linear-gradient(90deg,rgba(148,163,184,.18)_1px,transparent_1px),linear-gradient(rgba(148,163,184,.18)_1px,transparent_1px)] bg-[size:18px_18px] bg-emerald-50">
+          <MapPin className="size-8 fill-red-500 text-red-700" />
+        </div>
+        <div className="px-2 py-1.5">
+          <p className="truncate text-xs font-semibold text-slate-800">{location.name || 'Location'}</p>
+          <p className="truncate text-[11px] text-slate-500">{location.address || `${location.latitude}, ${location.longitude}`}</p>
+        </div>
       </div>
     );
   }

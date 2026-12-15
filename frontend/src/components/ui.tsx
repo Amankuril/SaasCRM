@@ -215,7 +215,10 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
-  return 'Something went wrong. Please check your connection and try again.';
+  // fetch() throws a TypeError when the request never got an answer.
+  if (err instanceof TypeError) return 'Could not reach the server. Check your internet connection and try again.';
+  if (err instanceof Error && err.message) return err.message;
+  return 'Something went wrong. Please try again.';
 }
 
 export function fieldError(err: unknown, field: string): string | undefined {

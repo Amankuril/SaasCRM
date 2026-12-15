@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { uploadFileName } from '../../lib/fileName.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
@@ -37,6 +38,10 @@ const listSchema = z.object({
 });
 
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'video/mp4', 'application/pdf'];
+/** Sample header media limits (the browser shrinks bigger photos to Meta's 5 MB before sending). */
+const MAX_IMAGE_MB = 10;
+const MAX_UPLOAD_MB = 40;
+
 
 /** Mounted at /api/workspaces/:workspaceId/templates (workspace already loaded). */
 export const templateRouter = Router({ mergeParams: true });
@@ -90,13 +95,17 @@ templateRouter.post('/sync-check', requirePermission('templates:manage'), async 
 templateRouter.post(
   '/media',
   requirePermission('templates:manage'),
-  express.raw({ type: MEDIA_TYPES, limit: '16mb' }),
+  express.raw({ type: MEDIA_TYPES, limit: `${MAX_UPLOAD_MB + 1}mb` }),
   async (req, res) => {
     const mimeType = String(req.headers['content-type'] ?? '').split(';')[0]!;
     if (!MEDIA_TYPES.includes(mimeType) || !Buffer.isBuffer(req.body) || !req.body.length) {
       throw badRequest('INVALID_MEDIA', 'Upload a JPG or PNG image, an MP4 video or a PDF document.');
     }
-    const fileName = String(req.headers['x-file-name'] ?? 'sample').replace(/[^\w.-]/g, '_').slice(0, 100) || 'sample';
+    const limitMb = mimeType.startsWith('image/') ? MAX_IMAGE_MB : MAX_UPLOAD_MB;
+    if (req.body.length > limitMb * 1024 * 1024) {
+      throw badRequest('FILE_TOO_LARGE', `The file is larger than ${limitMb} MB.`);
+    }
+    const fileName = uploadFileName(req.headers['x-file-name'], 'sample');
     const conn = await getConnection(req.workspace!._id, true);
     assertConnected(conn);
     try {

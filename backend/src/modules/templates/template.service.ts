@@ -55,6 +55,15 @@ export const templateInputSchema = z
         example: z.string().trim().max(60).optional(),
         // Sample media handle from POST /templates/media.
         handle: z.string().max(4000).optional(),
+        // LOCATION headers: Meta takes the place at send time; we keep this one as the default.
+        location: z
+          .object({
+            name: z.string().trim().max(100).optional(),
+            address: z.string().trim().max(300).optional(),
+            latitude: z.number().min(-90).max(90),
+            longitude: z.number().min(-180).max(180),
+          })
+          .optional(),
       })
       .optional(),
     body: bodySchema.optional(),
@@ -163,10 +172,14 @@ function checkHeader(header: NonNullable<TemplateInput['header']>, issue: Issue)
     if (headerVars.length === 1 && !header.example) issue('header', 'Give an example value for the header variable.');
   } else if ((MEDIA_FORMATS as readonly string[]).includes(header.format) && !header.handle) {
     issue('header', `Upload a sample ${header.format.toLowerCase()} for the header.`);
+  } else if (header.format === 'LOCATION' && !header.location) {
+    issue('header', 'Enter the location: latitude and longitude (paste a Google Maps link to fill them).');
   }
 }
 
 export type TemplateInput = z.infer<typeof templateInputSchema>;
+
+const defaultLocationOf = (input: TemplateInput) => (input.header?.format === 'LOCATION' ? (input.header.location ?? null) : null);
 
 /** Drafts are saved half-finished, so only the name and language are checked. */
 export const draftInputSchema = z
@@ -322,6 +335,7 @@ export async function createTemplate(
     awaitingRemoteSince: new Date(),
     components,
     templateType: input.type,
+    defaultLocation: defaultLocationOf(input),
     draft: null,
     syncedAt: new Date(),
     updatedBy: user._id,
@@ -392,7 +406,7 @@ export async function editTemplate(conn: ConnectionDoc, user: UserDoc, template:
     throw providerToAppError(err, 'WhatsApp rejected this edit');
   }
   setStatus(template, 'PENDING', 'submit');
-  template.set({ components, category: input.category, templateType: input.type, updatedBy: user._id, syncedAt: new Date() });
+  template.set({ components, category: input.category, templateType: input.type, defaultLocation: defaultLocationOf(input), updatedBy: user._id, syncedAt: new Date() });
   return template.save();
 }
 
@@ -422,6 +436,7 @@ export async function duplicateTemplate(user: UserDoc, template: TemplateDoc): P
     status: 'DRAFT',
     templateType: template.templateType,
     components: template.components,
+    defaultLocation: template.defaultLocation ?? null,
     // A copied draft keeps its builder input; copies of submitted templates are rebuilt from components.
     draft: template.draft ? { ...(template.draft as object), name } : null,
     createdBy: user._id,

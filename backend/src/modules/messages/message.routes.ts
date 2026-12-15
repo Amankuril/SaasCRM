@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import { buttonParamsSchema, templateExtrasSchema } from '../templates/templateSend.js';
 import { badRequest } from '../../lib/errors.js';
+import { uploadFileName } from '../../lib/fileName.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { Contact } from '../contacts/contact.model.js';
@@ -70,7 +71,7 @@ messageRouter.post('/media', requirePermission('messages:send'), express.raw({ t
   if (!MEDIA_TYPES.includes(mimeType) || !Buffer.isBuffer(req.body) || !req.body.length) {
     throw badRequest('INVALID_MEDIA', 'Upload a JPG or PNG image, an MP4 video, a PDF document or an MP3/OGG/AAC audio file.');
   }
-  const fileName = String(req.headers['x-file-name'] ?? 'file').replace(/[^\w.-]/g, '_').slice(0, 100) || 'file';
+  const fileName = uploadFileName(req.headers['x-file-name'], 'file');
   const conn = await getConnection(req.workspace!._id, true);
   assertConnected(conn);
   try {

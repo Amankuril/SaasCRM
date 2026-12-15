@@ -35,6 +35,38 @@ export interface CardDraft {
   buttons: ButtonDraft[];
 }
 
+export interface LocationDraft {
+  name: string;
+  address: string;
+  latitude: string;
+  longitude: string;
+}
+
+export const emptyLocation = (): LocationDraft => ({ name: '', address: '', latitude: '', longitude: '' });
+
+/** Numeric location for the API and preview, or null when lat/long are missing or out of range. */
+export function parsedLocation(l: LocationDraft | undefined) {
+  if (!l || !l.latitude.trim() || !l.longitude.trim()) return null;
+  const latitude = Number(l.latitude);
+  const longitude = Number(l.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude, ...(l.name.trim() ? { name: l.name.trim() } : {}), ...(l.address.trim() ? { address: l.address.trim() } : {}) };
+}
+
+/**
+ * Reads coordinates out of a pasted Google Maps link or "lat, long" text.
+ * Handles ?q=lat,lng, /@lat,lng,zoom, !3dlat!4dlng and ll=lat,lng. Short links (maps.app.goo.gl) carry no coordinates.
+ */
+export function coordsFromText(text: string): { latitude: string; longitude: string } | null {
+  const t = decodeURIComponent(text.trim());
+  const patterns = [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/, /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/, /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/];
+  for (const re of patterns) {
+    const m = re.exec(t);
+    if (m && Math.abs(Number(m[1])) <= 90 && Math.abs(Number(m[2])) <= 180) return { latitude: m[1]!, longitude: m[2]! };
+  }
+  return null;
+}
+
 /** Everything the builder edits. Drafts are saved as this object. */
 export interface TemplateForm {
   type: TemplateType;
@@ -47,6 +79,8 @@ export interface TemplateForm {
   headerHandle: string;
   headerPreviewUrl?: string;
   headerFileName?: string;
+  /** LOCATION header (kept as text while typing). */
+  headerLocation?: LocationDraft;
   body: string;
   bodyExamples: string[];
   footer: string;
@@ -229,7 +263,7 @@ export function toPayload(f: TemplateForm) {
       : f.headerFormat === 'TEXT'
         ? { format: 'TEXT', text: f.headerText, ...(variableCount(f.headerText) ? { example: f.headerExample } : {}) }
         : f.headerFormat === 'LOCATION'
-          ? { format: 'LOCATION' }
+          ? { format: 'LOCATION', ...(parsedLocation(f.headerLocation) ? { location: parsedLocation(f.headerLocation) } : {}) }
           : { format: f.headerFormat, handle: f.headerHandle };
   return {
     ...base,
@@ -267,7 +301,7 @@ function toButtonDraft(b: TemplateButton): ButtonDraft {
 }
 
 /** Rebuilds builder state from Meta components (synced, submitted or community templates). */
-export function componentsToForm(t: Pick<MessageTemplate, 'type' | 'name' | 'language' | 'category' | 'components'>): TemplateForm {
+export function componentsToForm(t: Pick<MessageTemplate, 'type' | 'name' | 'language' | 'category' | 'components'> & { requirements?: MessageTemplate['requirements'] }): TemplateForm {
   const form = emptyForm(t.type);
   const find = (cs: TemplateComponent[], type: string) => cs.find((c) => c.type.toUpperCase() === type);
   const cs = t.components;
@@ -297,6 +331,10 @@ export function componentsToForm(t: Pick<MessageTemplate, 'type' | 'name' | 'lan
     // Synced media samples come back as URLs; Meta accepts them again on edit.
     form.headerHandle = header.example?.header_handle?.[0] ?? '';
     form.headerPreviewUrl = mediaUrl(header);
+    const loc = t.requirements?.defaultLocation;
+    if (format === 'LOCATION' && loc) {
+      form.headerLocation = { name: loc.name ?? '', address: loc.address ?? '', latitude: String(loc.latitude), longitude: String(loc.longitude) };
+    }
   }
 
   const offer = find(cs, 'LIMITED_TIME_OFFER')?.limited_time_offer;

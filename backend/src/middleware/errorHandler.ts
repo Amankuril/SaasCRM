@@ -17,6 +17,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     appError = new AppError(400, 'VALIDATION_ERROR', 'Some fields are invalid.', details);
   } else if (err?.type === 'entity.parse.failed') {
     appError = new AppError(400, 'INVALID_JSON', 'Request body is not valid JSON.');
+  } else if (err?.type === 'entity.too.large') {
+    const mb = typeof err.limit === 'number' ? Math.round(err.limit / (1024 * 1024)) : null;
+    appError = new AppError(413, 'FILE_TOO_LARGE', mb ? `The file is larger than ${mb} MB.` : 'The file is too large.');
   } else if (err?.code === 11000) {
     appError = new AppError(409, 'DUPLICATE', 'This record already exists.');
   } else {
