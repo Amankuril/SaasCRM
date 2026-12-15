@@ -18,12 +18,18 @@ const appointmentSchema = new Schema(
     assigneeId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     statusChangedAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    /** The matching Google Calendar event, once synced. */
+    googleEventId: { type: String, default: null },
+    calendarError: { type: String, default: null },
+    /** When the WhatsApp reminder went out (it is sent once). */
+    whatsappReminderAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
 appointmentSchema.plugin(tenantScoped);
 appointmentSchema.index({ workspaceId: 1, startAt: 1 });
 appointmentSchema.index({ workspaceId: 1, contactId: 1 });
+appointmentSchema.index({ status: 1, startAt: 1, whatsappReminderAt: 1 });
 
 export type AppointmentDoc = HydratedDocument<InferSchemaType<typeof appointmentSchema>>;
 export const Appointment = model('Appointment', appointmentSchema);

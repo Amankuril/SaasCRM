@@ -1,3 +1,4 @@
+import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import { env } from '../../config/env.js';
@@ -341,7 +342,8 @@ async function bookingReply(exec: ExecutionDoc, version: FlowVersionDoc, node: G
   }
   const startAt = zonedToUtc(date, slot, timeZone);
   const service = render(cfg.service, ctx).slice(0, 120) || 'Appointment';
-  await Appointment.create({ workspaceId, contactId: contact._id, service, startAt, durationMinutes: cfg.durationMinutes ?? 30, status: 'scheduled', source: 'flow', notes: 'Booked in a flow.' });
+  const booked = await Appointment.create({ workspaceId, contactId: contact._id, service, startAt, durationMinutes: cfg.durationMinutes ?? 30, status: 'scheduled', source: 'flow', notes: 'Booked in a flow.' });
+  syncAppointmentLater(workspaceId, booked._id);
   const dayLabel = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(startAt);
   setVar(exec, 'appointment_date', dayLabel);
   setVar(exec, 'appointment_time', clock12(slot));

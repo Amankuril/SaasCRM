@@ -188,9 +188,14 @@ const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/spreadsheets
 export interface OAuthState {
   workspaceId: string;
   userId: string;
+  /** The Sheets campaign being set up; empty when connecting Google Calendar. */
   campaignId: string;
+  purpose?: 'sheets' | 'calendar';
   exp: number;
 }
+
+/** Google Calendar: read the calendar list and write events. */
+export const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
 const sign = (body: string) => createHmac('sha256', env.JWT_ACCESS_SECRET).update(`google-oauth:${body}`).digest('base64url');
 
@@ -214,12 +219,12 @@ export function decodeState(raw: string): OAuthState | null {
   }
 }
 
-export function googleAuthUrl(state: string): string {
+export function googleAuthUrl(state: string, extraScopes: string[] = []): string {
   const params = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID ?? '',
     redirect_uri: `${env.PUBLIC_API_URL}${GOOGLE_REDIRECT_PATH}`,
     response_type: 'code',
-    scope: SCOPES.join(' '),
+    scope: [...SCOPES, ...extraScopes].join(' '),
     access_type: 'offline',
     // Always ask, so Google returns a refresh token even on a repeat connection.
     prompt: 'consent',

@@ -66,6 +66,7 @@ import { MetaLibraryPage } from './pages/templates/MetaLibraryPage';
 import { TemplatesLayout } from './pages/templates/TemplatesLayout';
 import { WhatsAppPage } from './pages/WhatsAppPage';
 import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
+import { GoogleCalendarPage } from './pages/integrations/GoogleCalendarPage';
 import { SheetCampaignsPage } from './pages/integrations/SheetCampaignsPage';
 import { SheetSetupPage } from './pages/integrations/SheetSetupPage';
 import { SheetDataPage } from './pages/integrations/SheetDataPage';
@@ -170,6 +171,7 @@ export function App() {
         <Route path="ai" element={<AiAgentPage />} />
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="integrations/google-sheets" element={<SheetCampaignsPage />} />
+        <Route path="integrations/google-calendar" element={<GoogleCalendarPage />} />
         <Route path="integrations/google-sheets/new" element={<SheetSetupPage />} />
         <Route path="integrations/google-sheets/:campaignId/setup" element={<SheetSetupPage />} />
         <Route path="integrations/google-sheets/:campaignId/data" element={<SheetDataPage />} />

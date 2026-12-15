@@ -30,6 +30,7 @@ export interface JobPayloads {
   'fbads.sync': { workspaceId: string };
   'fbads.autosync': Record<string, never>;
   'fbleads.process': { workspaceId: string; leadId: string };
+  'appointments.remind': Record<string, never>;
 }
 export type JobName = keyof JobPayloads;
 
@@ -60,6 +61,7 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'fbads.sync': 'fbads-sync',
   'fbads.autosync': 'fbads-autosync',
   'fbleads.process': 'fbleads-process',
+  'appointments.remind': 'appointments-remind',
 };
 
 const CONCURRENCY: Record<JobName, number> = {
@@ -82,6 +84,7 @@ const CONCURRENCY: Record<JobName, number> = {
   'fbads.sync': 3,
   'fbads.autosync': 1,
   'fbleads.process': 5,
+  'appointments.remind': 1,
 };
 
 const DEFAULT_JOB_OPTIONS: JobsOptions = {

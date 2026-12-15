@@ -13,6 +13,7 @@ import { processSequenceRun, retrySequenceMessage, tickSequences } from '../modu
 import { runDailyTriggers } from '../modules/sequences/sequence.daily.js';
 import { autoSync, runSync } from '../modules/fbads/fbads.service.js';
 import { processLead } from '../modules/fbads/fbleads.service.js';
+import { sendAppointmentReminders } from '../modules/integrations/calendar.service.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { registerProcessor, registerRepeating } from './queue.js';
@@ -70,3 +71,8 @@ registerProcessor('fbads.autosync', async () => {
 registerRepeating('fbads.autosync', 60 * 60_000);
 // Lead Ads: read each Instant Form lead, AI clean-up, contact, WhatsApp follow-up.
 registerProcessor('fbleads.process', processLead);
+// Google Calendar: optional WhatsApp reminder to the customer before an appointment.
+registerProcessor('appointments.remind', async () => {
+  await sendAppointmentReminders();
+});
+registerRepeating('appointments.remind', 60_000);

@@ -339,7 +339,7 @@ export function MonthCalendar({ month, onMonth, items, onOpen, onDay }: { month:
 
 const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-function AppointmentDialog({ appointment, defaultAt, onClose }: { appointment: Appointment | null; defaultAt: Date | null; onClose: () => void }) {
+export function AppointmentDialog({ appointment, defaultAt, onClose, initialContact }: { appointment: Appointment | null; defaultAt: Date | null; onClose: () => void; initialContact?: PickedContact }) {
   const { workspace, can } = useWorkspace();
   const queryClient = useQueryClient();
   const editable = can('contacts:manage') && workspace.status !== 'suspended';
@@ -347,7 +347,7 @@ function AppointmentDialog({ appointment, defaultAt, onClose }: { appointment: A
   const fallback = new Date(Date.now() + 86_400_000);
   fallback.setHours(10, 0, 0, 0);
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
-  const [contact, setContact] = useState<PickedContact | null>(appointment?.contact ?? null);
+  const [contact, setContact] = useState<PickedContact | null>(appointment?.contact ?? initialContact ?? null);
   const [country, setCountry] = useState(DIAL_CODES.some((c) => c.iso === workspace.country) ? workspace.country : 'IN');
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
@@ -370,6 +370,7 @@ function AppointmentDialog({ appointment, defaultAt, onClose }: { appointment: A
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['appointments', workspace.id] });
+      void queryClient.invalidateQueries({ queryKey: ['contact-journey', workspace.id] });
       onClose();
     },
   });

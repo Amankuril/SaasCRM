@@ -25,7 +25,7 @@ const INTEGRATIONS: Integration[] = [
     logo: img('googlesheets', 'Google Sheets'),
     to: 'integrations/google-sheets',
   },
-  { key: 'google-calendar', name: 'Google Calendar', description: 'Keep appointments booked here in sync with your Google Calendar.', logo: img('googlecalendar', 'Google Calendar') },
+  { key: 'google-calendar', name: 'Google Calendar', description: 'Keep appointments booked here in sync with your Google Calendar, with reminders.', logo: img('googlecalendar', 'Google Calendar'), to: 'integrations/google-calendar' },
   { key: 'shopify', name: 'Shopify', description: 'Recover abandoned carts and send order and shipping updates from your store.', logo: img('shopify', 'Shopify') },
   { key: 'takeapp', name: 'TakeApp', description: 'Trigger WhatsApp messages when TakeApp orders are placed or updated.', logo: <ShoppingCart className="size-14 text-slate-800" strokeWidth={1.6} /> },
   { key: 'wortal', name: 'Wortal', description: 'Connect Wortal CRM to manage customer conversations on WhatsApp.', logo: mark('Wortal', 'bg-gradient-to-r from-red-500 via-amber-500 to-sky-600 bg-clip-text font-semibold text-transparent') },

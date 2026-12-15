@@ -1,4 +1,5 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
+import { CalendarConnection } from './calendar.model.js';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
@@ -21,6 +22,7 @@ import {
   googleAuthUrl,
   googleOAuthConfigured,
   parseSheetUrl,
+  type OAuthState,
   sheetsClient,
 } from './googleSheets.js';
 import { GoogleAccount, SHEET_STEPS, SheetCampaign, SheetRow, type SheetCampaignDoc } from './sheets.model.js';
@@ -367,6 +369,7 @@ googleCallbackRouter.get('/google/callback', async (req, res) => {
   const back = (campaignId: string, workspaceId: string, result: string) =>
     res.redirect(`${env.APP_URL}/w/${workspaceId}/integrations/google-sheets/${campaignId}/setup?google=${encodeURIComponent(result)}`);
   if (!state) return res.redirect(`${env.APP_URL}/?google=expired`);
+  if (state.purpose === 'calendar') return calendarCallback(state, String(req.query.code ?? ''), !!req.query.error, res);
   if (req.query.error || !req.query.code) return back(state.campaignId, state.workspaceId, 'denied');
   try {
     const workspaceId = new Types.ObjectId(state.workspaceId);
@@ -386,3 +389,29 @@ googleCallbackRouter.get('/google/callback', async (req, res) => {
     return back(state.campaignId, state.workspaceId, 'failed');
   }
 });
+
+/** Google Calendar connect: store the account and point the workspace's calendar at its primary calendar. */
+async function calendarCallback(state: OAuthState, code: string, denied: boolean, res: Response) {
+  const back = (result: string) => res.redirect(`${env.APP_URL}/w/${state.workspaceId}/integrations/google-calendar?google=${encodeURIComponent(result)}`);
+  if (denied || !code) return back('denied');
+  try {
+    const workspaceId = new Types.ObjectId(state.workspaceId);
+    const member = await WorkspaceMember.findOne({ workspaceId, userId: state.userId }).lean();
+    if (!member || !['owner', 'admin'].includes(member.role)) return back('denied');
+    const { refreshToken, email } = await exchangeCode(code);
+    const account = await GoogleAccount.findOneAndUpdate(
+      { workspaceId, email: email.toLowerCase() },
+      { refreshTokenEnc: encryptSecret(refreshToken), connectedBy: new Types.ObjectId(state.userId) },
+      { upsert: true, new: true },
+    );
+    await CalendarConnection.findOneAndUpdate(
+      { workspaceId },
+      { $set: { googleAccountId: account._id, connectedBy: new Types.ObjectId(state.userId), lastError: null }, $setOnInsert: { calendarId: 'primary', calendarName: email } },
+      { upsert: true, new: true },
+    );
+    return back('connected');
+  } catch (err) {
+    logger.warn({ err }, 'Google Calendar OAuth callback failed');
+    return back('failed');
+  }
+}

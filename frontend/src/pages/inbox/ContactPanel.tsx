@@ -33,6 +33,7 @@ import { useStages, useTags } from '../../lib/hooks';
 import { useAuth } from '../../auth/AuthContext';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover } from '../audience/shared';
+import { AppointmentDialog } from '../audience/AppointmentsPage';
 import { useTeam } from './shared';
 
 type Update = (body: Record<string, unknown>) => void;
@@ -431,7 +432,7 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
   const stages = useStages(workspace.id);
   const tags = useTags(workspace.id);
   const save = useContactSave(contact.id);
-  const [dialog, setDialog] = useState<'ticket' | 'followup' | 'journey' | null>(null);
+  const [dialog, setDialog] = useState<'ticket' | 'followup' | 'journey' | 'meeting' | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
   const canEdit = can('contacts:manage') && workspace.status !== 'suspended';
@@ -545,6 +546,7 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
           <p className="text-sm text-slate-500">No follow-ups scheduled.</p>
         )}
         {canEdit && <AddLink label="Add follow-up" onClick={() => setDialog('followup')} />}
+        {canEdit && <AddLink label="Book a meeting" onClick={() => setDialog('meeting')} />}
       </Section>
 
       <Section icon={<TagIcon className="size-4" />} title="Tags" count={contact.tags.length}>
@@ -650,6 +652,7 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
       {dialog === 'ticket' && <TicketDialog contact={contact} onClose={() => setDialog(null)} />}
       {dialog === 'followup' && <FollowUpDialog contact={contact} onClose={() => setDialog(null)} />}
       {dialog === 'journey' && <JourneyDialog contact={contact} journey={journey.data} loading={journey.isPending} onClose={() => setDialog(null)} />}
+      {dialog === 'meeting' && <AppointmentDialog appointment={null} defaultAt={null} initialContact={{ id: contact.id, name: contact.name || contact.profileName || contact.phone, phone: contact.phone }} onClose={() => setDialog(null)} />}
     </div>
   );
 }

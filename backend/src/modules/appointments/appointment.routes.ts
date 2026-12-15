@@ -10,6 +10,7 @@ import { User } from '../auth/user.model.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
+import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, Appointment, type AppointmentDoc } from './appointment.model.js';
 
 const objectIdString = z.string().regex(/^[a-f0-9]{24}$/);
@@ -84,6 +85,7 @@ async function serialize(workspaceId: Types.ObjectId, items: AppointmentDoc[]) {
       notes: a.notes,
       assignee: a.assigneeId ? { id: a.assigneeId.toString(), name: userName.get(a.assigneeId.toString()) ?? 'Former member' } : null,
       createdAt: a.createdAt,
+      calendar: { synced: !!a.googleEventId, error: a.calendarError ?? null },
     };
   });
 }
@@ -164,6 +166,7 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     source: 'manual',
     createdBy: req.user!._id,
   });
+  syncAppointmentLater(workspaceId, appointment._id);
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.status(201).json({ appointment: (await serialize(workspaceId, [appointment]))[0] });
 });
@@ -176,7 +179,10 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   appointment.set(rest);
   if (startAt) appointment.startAt = new Date(startAt);
   if (status && status !== appointment.status) appointment.set({ status, statusChangedAt: new Date() });
+  // A new time means a new reminder.
+  if (startAt) appointment.whatsappReminderAt = null;
   await appointment.save();
+  syncAppointmentLater(req.workspace!._id, appointment._id);
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.json({ appointment: (await serialize(req.workspace!._id, [appointment]))[0] });
 });
@@ -184,6 +190,7 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
 appointmentRouter.delete('/:appointmentId', requirePermission('contacts:manage'), async (req, res) => {
   const appointment = await load(req);
   await Appointment.deleteOne({ _id: appointment._id, workspaceId: req.workspace!._id });
+  syncAppointmentLater(req.workspace!._id, appointment._id, { deleted: { googleEventId: appointment.googleEventId ?? null } });
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.status(204).end();
 });
