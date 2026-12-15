@@ -17,6 +17,24 @@ export function needsExtras(req: SendRequirements | undefined): boolean {
   return !!req && !!(req.headerMedia || req.headerLocation || req.offer?.expires || req.products || req.otp || req.cards.length);
 }
 
+/** True when every non-text value the template needs (media, location, offer, products, cards) is filled in. */
+export function extrasComplete(req: SendRequirements | undefined, x: TemplateExtras | null | undefined): boolean {
+  if (!req) return true;
+  const e = x ?? {};
+  const hasMedia = (m?: TemplateMediaInput) => !!(m?.link?.trim() || m?.id);
+  if (req.headerMedia && !hasMedia(e.headerMedia)) return false;
+  if (req.headerLocation && !(e.headerLocation && Number.isFinite(e.headerLocation.latitude) && Number.isFinite(e.headerLocation.longitude))) return false;
+  if (req.offer?.expires && !e.offerExpiresInMinutes && !(e.offerExpiresAt && Date.parse(e.offerExpiresAt) > Date.now())) return false;
+  if (req.products && !e.products?.thumbnail) return false;
+  if (req.products === 'MPM' && !e.products?.items.length) return false;
+  if (req.cards.length) {
+    const cards = e.cards ?? [];
+    if (cards.length !== req.cards.length) return false;
+    if (cards.some((c) => !hasMedia(c.media) || c.bodyParams.some((p) => !p.trim()) || c.buttonParams.some((p) => !p.trim()))) return false;
+  }
+  return true;
+}
+
 /** Props for TemplatePreview that show the chosen media and card values. */
 export function extrasPreview(extras: TemplateExtras) {
   return {

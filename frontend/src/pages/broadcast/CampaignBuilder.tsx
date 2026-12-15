@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Dialog } from '../../components/Dialog';
 import { TemplatePreview } from '../../components/TemplatePreview';
-import { TemplateExtrasFields, emptyExtras, extrasPreview } from '../../components/TemplateSendFields';
+import { DatePicker, TimePicker, formatDay, formatTime12, nowInZone, zoneAbbr } from '../../components/DateTimePicker';
+import { TemplateExtrasFields, emptyExtras, extrasComplete, extrasPreview } from '../../components/TemplateSendFields';
 import { VariableRow } from '../../components/VariableRow';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
 import {
@@ -69,9 +70,14 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
   const navigate = useNavigate();
   const editable = can('campaigns:manage') && workspace.status !== 'suspended';
   const [draft, setDraft] = useState<Draft>(() => fromCampaign(campaign));
-  const [when, setWhen] = useState<'now' | 'later'>('now');
-  const [scheduleLocal, setScheduleLocal] = useState('');
+  // Nothing is chosen until the user picks "Send now" or a future time (step 5 is not ticked by default).
+  const [when, setWhen] = useState<'now' | 'later' | null>(null);
+  const [scheduleDate, setScheduleDate] = useState('');
+  const [scheduleTime, setScheduleTime] = useState('10:00');
+  const scheduleLocal = scheduleDate ? `${scheduleDate}T${scheduleTime}` : '';
   const [reviewing, setReviewing] = useState(false);
+  // Step 6 is ticked once the summary has been opened with steps 1–5 complete.
+  const [reviewed, setReviewed] = useState(false);
   const [moreAudience, setMoreAudience] = useState(['segment', 'filter', 'all'].includes(campaign.audience.type) && !!campaign.templateId);
   const [active, setActive] = useState<StepId>('business');
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -115,8 +121,10 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
   const a = draft.audience;
   const audienceDone =
     a.type === 'list' ? (a.filter.listsAny ?? []).length > 0 : a.type === 'retarget' ? !!a.retarget?.campaignId && (a.retarget.outcomes ?? []).length > 0 : a.type !== 'segment' || !!a.segmentId;
-  const variablesDone = [...draft.headerVariables, ...draft.bodyVariables, ...draft.buttonVariables].every((v) => v.source === 'field' || v.value.trim());
-  const scheduleDone = when === 'now' || (!!scheduleLocal && new Date(zonedLocalToIso(scheduleLocal, workspace.timezone)) > new Date());
+  const variablesDone =
+    [...draft.headerVariables, ...draft.bodyVariables, ...draft.buttonVariables].every((v) => v.source === 'field' || v.value.trim()) &&
+    extrasComplete(template?.requirements, draft.templateExtras);
+  const scheduleDone = when === 'now' || (when === 'later' && !!scheduleLocal && new Date(zonedLocalToIso(scheduleLocal, workspace.timezone)) > new Date());
   const ready = !!draft.name.trim() && audienceDone && !!template && variablesDone && scheduleDone;
   // A step is ticked only while its required fields are valid.
   const done: Record<StepId, boolean> = {
@@ -125,8 +133,14 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
     template: !!template,
     variables: !!template && variablesDone,
     schedule: scheduleDone,
-    review: ready,
+    review: ready && reviewed,
   };
+  const openReview = () => {
+    setReviewed(true);
+    setReviewing(true);
+  };
+  // Changing anything after the review means it has to be checked again.
+  useEffect(() => setReviewed(false), [draft, when, scheduleLocal]);
 
   const goTo = (id: StepId) => {
     setActive(id);
@@ -335,30 +349,41 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
                 ))}
               </div>
               {when === 'later' && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Input aria-label="Send at" type="datetime-local" value={scheduleLocal} onChange={(e) => setScheduleLocal(e.target.value)} className="w-60" />
-                  <span className="text-xs text-slate-500">{workspace.timezone}</span>
-                  {!!scheduleLocal && !scheduleDone && <span className="w-full text-xs text-red-600">Pick a time in the future.</span>}
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div>
+                      <label htmlFor="c-date" className="mb-1.5 block text-xs font-medium text-slate-600">
+                        Date
+                      </label>
+                      <DatePicker id="c-date" value={scheduleDate} min={nowInZone(workspace.timezone).date} disabled={!editable} onChange={setScheduleDate} />
+                    </div>
+                    <div>
+                      <span className="mb-1.5 block text-xs font-medium text-slate-600">Time ({zoneAbbr(workspace.timezone)})</span>
+                      <TimePicker idPrefix="c-time" value={scheduleTime} disabled={!editable} onChange={setScheduleTime} />
+                    </div>
+                    <RateInput value={draft.sendRatePerMinute} disabled={!editable} onChange={(sendRatePerMinute) => set({ sendRatePerMinute })} />
+                  </div>
+                  {!scheduleDate ? (
+                    <p className="mt-2 text-xs text-slate-500">Pick a date to schedule this campaign.</p>
+                  ) : scheduleDone ? (
+                    <p className="mt-2 text-sm font-medium text-brand-700">
+                      Will start on {formatDay(scheduleDate)}, {formatTime12(scheduleTime)} {zoneAbbr(workspace.timezone)} at {draft.sendRatePerMinute} msgs/min.
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs text-red-600">That time has already passed. Pick a future date and time.</p>
+                  )}
                 </div>
               )}
+              {when === 'now' && (
+                <div className="mt-3 flex flex-wrap items-end gap-3">
+                  <RateInput value={draft.sendRatePerMinute} disabled={!editable} onChange={(sendRatePerMinute) => set({ sendRatePerMinute })} />
+                  <p className="pb-2 text-sm text-slate-600">Starts right after you confirm, at {draft.sendRatePerMinute} msgs/min.</p>
+                </div>
+              )}
+              {when === null && <p className="mt-3 text-xs text-amber-700">Choose Send Now or Schedule to complete this step.</p>}
               <details className="mt-4 text-sm">
-                <summary className="cursor-pointer text-slate-600">Sending options</summary>
+                <summary className="cursor-pointer text-slate-600">More sending options</summary>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="c-rate" className="mb-1.5 block text-xs font-medium text-slate-600">
-                      Messages per minute
-                    </label>
-                    <Input
-                      id="c-rate"
-                      type="number"
-                      min={1}
-                      max={1000}
-                      disabled={!editable}
-                      value={draft.sendRatePerMinute}
-                      onChange={(e) => set({ sendRatePerMinute: Math.max(1, Math.min(1000, Number(e.target.value) || 1)) })}
-                    />
-                    <p className="mt-1 text-xs text-slate-500">Stay within your WhatsApp messaging limit.</p>
-                  </div>
                   <div className="space-y-1.5">
                     <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
                       <input type="checkbox" disabled={!editable} checked={draft.quietHours.enabled} onChange={(e) => set({ quietHours: { ...draft.quietHours, enabled: e.target.checked } })} />
@@ -395,7 +420,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
                 ))}
               </ul>
               {editable && (
-                <Button disabled={!ready} onClick={() => setReviewing(true)} className="mt-4" title={ready ? undefined : 'Finish the steps above first'}>
+                <Button disabled={!ready} onClick={openReview} className="mt-4" title={ready ? undefined : 'Finish the steps above first'}>
                   <Eye className="size-4" /> Review &amp; launch
                 </Button>
               )}
@@ -425,7 +450,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
           <Button variant="secondary" loading={save.isPending && !reviewing} onClick={() => save.mutate()}>
             Save draft
           </Button>
-          <Button disabled={!ready} onClick={() => setReviewing(true)} className="px-5" title={ready ? undefined : 'Finish the required steps first'}>
+          <Button disabled={!ready} onClick={openReview} className="px-5" title={ready ? undefined : 'Finish the required steps first'}>
             <Eye className="size-4" /> Review &amp; launch
           </Button>
         </div>
@@ -440,6 +465,17 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
           onClose={() => setReviewing(false)}
         />
       )}
+    </div>
+  );
+}
+
+function RateInput({ value, disabled, onChange }: { value: number; disabled: boolean; onChange: (n: number) => void }) {
+  return (
+    <div>
+      <label htmlFor="c-rate" className="mb-1.5 block text-xs font-medium text-slate-600">
+        Messages per minute
+      </label>
+      <Input id="c-rate" type="number" min={1} max={1000} disabled={disabled} value={value} className="w-32" onChange={(e) => onChange(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))} />
     </div>
   );
 }

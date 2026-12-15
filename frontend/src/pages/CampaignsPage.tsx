@@ -81,6 +81,11 @@ export function CampaignsPage() {
     },
     onError: (err) => toast.error(err),
   });
+  const unschedule = useMutation({
+    mutationFn: (c: Campaign) => api.post(`/workspaces/${workspace.id}/campaigns/${c.id}/unschedule`),
+    onSuccess: (_r, c) => navigate(`/w/${workspace.id}/broadcast/campaigns/new?draft=${c.id}`),
+    onError: (e) => toast.error(e),
+  });
   const duplicate = useMutation({
     mutationFn: (c: Campaign) => api.post<{ campaign: Campaign }>(`${base}/${c.id}/duplicate`),
     onSuccess: ({ campaign }) => {
@@ -232,6 +237,17 @@ export function CampaignsPage() {
                           )}
                           {manage && (
                             <>
+                              {c.status === 'scheduled' && (
+                                <button
+                                  className={action}
+                                  disabled={unschedule.isPending}
+                                  onClick={() => window.confirm(`Edit "${c.name}"? It goes back to draft; schedule it again when you are done.`) && unschedule.mutate(c)}
+                                  title="Edit (back to draft)"
+                                  aria-label={`Edit ${c.name}`}
+                                >
+                                  <Pencil className="size-4" />
+                                </button>
+                              )}
                               {(c.status === 'running' || c.status === 'scheduled') && (
                                 <button className={action} disabled={setPaused.isPending} onClick={() => setPaused.mutate({ c, pause: true })} title="Pause" aria-label={`Pause ${c.name}`}>
                                   <Pause className="size-4" />

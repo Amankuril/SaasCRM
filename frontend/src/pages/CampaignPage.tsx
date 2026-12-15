@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, ChevronLeft, ChevronRight, Pause, Play, Users } from 'lucide-react';
+import { ArrowLeft, Ban, ChevronLeft, ChevronRight, Pause, Pencil, Play, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useStageOptions, TagChip } from '../components/crm';
@@ -274,7 +274,7 @@ function CampaignReport({ campaign }: { campaign: Campaign }) {
     refetchInterval: isLive(campaign) ? 3_000 : false,
   });
   const action = useMutation({
-    mutationFn: (a: 'pause' | 'resume' | 'cancel') => api.post<{ campaign: Campaign }>(`/workspaces/${workspace.id}/campaigns/${campaign.id}/${a}`),
+    mutationFn: (a: 'pause' | 'resume' | 'cancel' | 'unschedule') => api.post<{ campaign: Campaign }>(`/workspaces/${workspace.id}/campaigns/${campaign.id}/${a}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['campaign', workspace.id, campaign.id] });
       void queryClient.invalidateQueries({ queryKey: ['campaigns', workspace.id] });
@@ -298,6 +298,15 @@ function CampaignReport({ campaign }: { campaign: Campaign }) {
         actions={
           <div className="flex items-center gap-2">
             <Badge tone={CAMPAIGN_STATUS[campaign.status].tone}>{CAMPAIGN_STATUS[campaign.status].label}</Badge>
+            {manage && campaign.status === 'scheduled' && (
+              <Button
+                variant="secondary"
+                loading={action.isPending}
+                onClick={() => window.confirm('Edit this scheduled campaign? It goes back to draft; schedule it again when you are done.') && action.mutate('unschedule')}
+              >
+                <Pencil className="size-4" /> Edit
+              </Button>
+            )}
             {manage && ['running', 'scheduled'].includes(campaign.status) && (
               <Button variant="secondary" loading={action.isPending} onClick={() => action.mutate('pause')}>
                 <Pause className="size-4" /> Pause

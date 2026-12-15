@@ -188,6 +188,19 @@ campaignRouter.post('/:campaignId/resume', requirePermission('campaigns:manage')
   res.json({ campaign: serialize(campaign) });
 });
 
+/** Takes a scheduled campaign back to draft so its content or time can be changed before it starts. */
+campaignRouter.post('/:campaignId/unschedule', requirePermission('campaigns:manage'), async (req, res) => {
+  const workspaceId = req.workspace!._id;
+  const campaign = await findCampaign(workspaceId, req.params.campaignId);
+  if (campaign.status !== 'scheduled') throw conflict('INVALID_TRANSITION', 'Only scheduled campaigns that have not started can be edited.');
+  // Recipients are worked out again at the next launch; the queued dispatch job sees a draft and does nothing.
+  await CampaignRecipient.deleteMany({ workspaceId, campaignId: campaign._id });
+  campaign.set({ status: 'draft', scheduledAt: null, launchedAt: null, launchedBy: null, templateSnapshot: null, audienceSnapshot: null });
+  await campaign.save();
+  await audit(req, { workspaceId, action: 'campaign.unscheduled', targetType: 'campaign', targetId: campaign.id });
+  res.json({ campaign: serialize(campaign) });
+});
+
 campaignRouter.post('/:campaignId/cancel', requirePermission('campaigns:manage'), async (req, res) => {
   const campaign = await transition(req.workspace!._id, req.params.campaignId, ['running', 'scheduled', 'paused'], 'cancelled');
   // Messages already accepted by WhatsApp can't be recalled; only pending ones are dropped.
