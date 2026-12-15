@@ -8,9 +8,10 @@ import { TemplateExtrasFields, buttonValueLabel, emptyExtras, extrasPreview } fr
 import { Alert, Button, Card, Field, Input, Select, errorMessage } from '../../components/ui';
 import { ApiError, api, type MessageTemplate, type ReminderCategory, type ReminderPreview, type ReminderRecurrence, type ReminderRule, type ReminderSetup, type ReminderVariable, type TemplateExtras } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
-import { RECURRENCE_LABEL, dateTime, recurrenceText, scheduleText } from './shared';
+import { RECURRENCE_LABEL, dateTime, fixedRepeatText, recurrenceText, scheduleText } from './shared';
+import { DatePicker, TimePicker, formatDay, formatTime12, nowInZone, zoneAbbr } from '../../components/DateTimePicker';
 
-const EDITABLE = ['name', 'eventLabel', 'extraFields', 'recurrence', 'everyDays', 'rules', 'sendTime', 'sendMissedToday', 'templateId', 'headerVariables', 'bodyVariables', 'buttonVariables', 'templateExtras'] as const;
+const EDITABLE = ['name', 'eventLabel', 'extraFields', 'timingMode', 'fixedDate', 'recurrence', 'everyDays', 'rules', 'sendTime', 'sendMissedToday', 'templateId', 'headerVariables', 'bodyVariables', 'buttonVariables', 'templateExtras'] as const;
 type Draft = Pick<ReminderSetup, (typeof EDITABLE)[number]>;
 const draftOf = (s: ReminderSetup): Draft => Object.fromEntries(EDITABLE.map((k) => [k, s[k]])) as unknown as Draft;
 /** Same content, whatever the key order; empty values count as none. */
@@ -151,7 +152,46 @@ export function ReminderForm({ setup, category, timezone, url, canManage, onCont
           )}
         </Section>
 
-        <Section title="When it is sent" description={`Relative to each ${category.person.toLowerCase()}’s ${(setup.eventLabel ?? category.dateLabel).toLowerCase()}, in the ${timezone.replace('_', ' ')} timezone`}>
+        <Section
+          title="When it is sent"
+          description={
+            draft.timingMode === 'fixed'
+              ? `On one date and time for everyone, in the ${timezone.replace('_', ' ')} timezone`
+              : `Relative to each ${category.person.toLowerCase()}’s ${(setup.eventLabel ?? category.dateLabel).toLowerCase()}, in the ${timezone.replace('_', ' ')} timezone`
+          }
+        >
+          <div className="mb-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Timing">
+            {(
+              [
+                ['fixed', 'Exact date & time', 'Pick a date on the calendar, a time and how often it repeats.'],
+                ['per_contact', `Days before each ${(setup.eventLabel ?? category.dateLabel).toLowerCase()}`, 'Uses the date saved for each contact, e.g. birthdays or EMI dates.'],
+              ] as const
+            ).map(([mode, title, hint]) => (
+              <label key={mode} className={`cursor-pointer rounded-xl border p-3 ${draft.timingMode === mode ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200'}`}>
+                <span className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                  <input
+                    type="radio"
+                    name="timing-mode"
+                    disabled={!canManage}
+                    checked={draft.timingMode === mode}
+                    onChange={() =>
+                      set(
+                        mode === 'fixed'
+                          ? { timingMode: 'fixed', fixedDate: draft.fixedDate ?? nowInZone(timezone).date }
+                          : { timingMode: 'per_contact', recurrence: category.recurrences.includes(draft.recurrence) ? draft.recurrence : category.recurrences[0]! },
+                      )
+                    }
+                  />
+                  {title}
+                </span>
+                <span className="mt-1 block text-xs text-slate-500">{hint}</span>
+              </label>
+            ))}
+          </div>
+          {draft.timingMode === 'fixed' ? (
+            <FixedTiming draft={draft} set={set} timezone={timezone} disabled={!canManage} />
+          ) : (
+            <>
           <RuleEditor category={category} rules={draft.rules} onChange={(rules) => set({ rules })} disabled={!canManage} />
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Field label="Send time" htmlFor="r-time" hint={category.dateKind === 'datetime' ? 'For reminders set in days. Hours and minutes count from the event time.' : undefined}>
@@ -172,6 +212,8 @@ export function ReminderForm({ setup, category, timezone, url, canManage, onCont
               </Field>
             )}
           </div>
+            </>
+          )}
           <label className="mt-4 flex items-start gap-2.5 text-sm text-slate-700">
             <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={draft.sendMissedToday} onChange={(e) => set({ sendMissedToday: e.target.checked })} />
             <span>
@@ -260,7 +302,7 @@ export function ReminderForm({ setup, category, timezone, url, canManage, onCont
               </button>
             </SummaryRow>
             <SummaryRow label="Sends">{scheduleText(draft)}</SummaryRow>
-            <SummaryRow label="Repeats">{recurrenceText(draft)}</SummaryRow>
+            <SummaryRow label="Repeats">{draft.timingMode === 'fixed' ? fixedRepeatText(draft).replace(/^repeats /, '').replace(/^does not repeat$/, 'Does not repeat') : recurrenceText(draft)}</SummaryRow>
             <SummaryRow label="Template">{template?.name ?? statusOf?.name ?? 'Not chosen'}</SummaryRow>
             <SummaryRow label="Next run">{dirty ? 'Save to update' : preview.data?.nextRunAt ? dateTime(preview.data.nextRunAt, timezone) : 'Not scheduled'}</SummaryRow>
           </dl>
@@ -344,6 +386,61 @@ function LoadInline({ error, onRetry }: { error: unknown; onRetry: () => void })
 }
 
 /** The list of moments a reminder goes out. Only the timings this event type supports are offered. */
+type RepeatChoice = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
+const repeatOf = (d: Pick<Draft, 'recurrence' | 'everyDays'>): RepeatChoice =>
+  d.recurrence === 'custom_days' ? (d.everyDays === 1 ? 'daily' : 'custom') : d.recurrence === 'weekly' || d.recurrence === 'monthly' || d.recurrence === 'yearly' || d.recurrence === 'none' ? d.recurrence : 'custom';
+
+/** Exact date + time + repeat, the same for everyone in this reminder. */
+function FixedTiming({ draft, set, timezone, disabled }: { draft: Draft; set: (p: Partial<Draft>) => void; timezone: string; disabled: boolean }) {
+  const repeat = repeatOf(draft);
+  const choose = (r: RepeatChoice) => {
+    if (r === 'daily') set({ recurrence: 'custom_days', everyDays: 1 });
+    else if (r === 'custom') set({ recurrence: 'custom_days', everyDays: draft.everyDays > 1 ? draft.everyDays : 15 });
+    else set({ recurrence: r });
+  };
+  const today = nowInZone(timezone);
+  const past = !!draft.fixedDate && draft.recurrence === 'none' && `${draft.fixedDate}T${draft.sendTime}` <= `${today.date}T${today.time}`;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <span className="mb-1.5 block text-xs font-medium text-slate-600">Date</span>
+          <DatePicker value={draft.fixedDate ?? ''} min={today.date} disabled={disabled} onChange={(fixedDate) => set({ fixedDate })} />
+        </div>
+        <div>
+          <span className="mb-1.5 block text-xs font-medium text-slate-600">Time ({zoneAbbr(timezone)})</span>
+          <TimePicker idPrefix="r-fixed" value={draft.sendTime} disabled={disabled} onChange={(sendTime) => set({ sendTime })} />
+        </div>
+        <div>
+          <label htmlFor="r-fixed-repeat" className="mb-1.5 block text-xs font-medium text-slate-600">
+            Repeat
+          </label>
+          <Select id="r-fixed-repeat" value={repeat} disabled={disabled} onChange={(e) => choose(e.target.value as RepeatChoice)}>
+            <option value="none">Does not repeat</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">Every week</option>
+            <option value="monthly">Every month</option>
+            <option value="yearly">Every year</option>
+            <option value="custom">Custom…</option>
+          </Select>
+        </div>
+        {repeat === 'custom' && (
+          <Field label="Every how many days" htmlFor="r-fixed-days">
+            <Input id="r-fixed-days" type="number" min={2} max={730} className="w-28" value={draft.everyDays} onChange={(e) => set({ everyDays: Math.max(1, Math.min(730, Number(e.target.value) || 1)) })} />
+          </Field>
+        )}
+      </div>
+      {draft.fixedDate && !past && (
+        <p className="text-sm font-medium text-brand-700">
+          Sends on {formatDay(draft.fixedDate)} at {formatTime12(draft.sendTime)} {zoneAbbr(timezone)}, {fixedRepeatText(draft)}.
+        </p>
+      )}
+      {past && <p className="text-xs text-red-600">That date and time has already passed. Pick a future time or a repeat.</p>}
+      <p className="text-xs text-slate-500">Contacts added to this reminder don’t need a date of their own.</p>
+    </div>
+  );
+}
+
 function RuleEditor({ category, rules, onChange, disabled }: { category: ReminderCategory; rules: ReminderRule[]; onChange: (r: ReminderRule[]) => void; disabled: boolean }) {
   const units: ReminderRule['unit'][] = category.dateKind === 'datetime' ? ['minute', 'hour', 'day', 'week'] : ['day', 'week'];
   const update = (i: number, patch: Partial<ReminderRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));

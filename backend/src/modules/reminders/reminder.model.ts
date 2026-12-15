@@ -33,6 +33,10 @@ const setupSchema = new Schema(
     // "And More": what the event is called and which extra details it has.
     eventLabel: { type: String, trim: true, maxlength: 60, default: null },
     extraFields: { type: [new Schema({ key: { type: String, required: true }, label: { type: String, required: true, maxlength: 60 } }, { _id: false })], default: [] },
+    // per_contact: each contact's own date with "X days before/after" rules.
+    // fixed: everyone gets it on one chosen date and time (fixedDate + sendTime), repeating by `recurrence`.
+    timingMode: { type: String, enum: ['per_contact', 'fixed'], default: 'per_contact' },
+    fixedDate: { type: String, default: null },
     recurrence: { type: String, enum: RECURRENCES, required: true },
     everyDays: { type: Number, min: 1, max: 730, default: 30 },
     rules: { type: [ruleSchema], default: [] },

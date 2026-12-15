@@ -286,10 +286,14 @@ function RecordDialog({ setup, category, url, record, onClose, onSaved }: { setu
         <Field label="WhatsApp number" htmlFor="rec-phone" error={err('phone')}>
           <Input id="rec-phone" inputMode="tel" value={phone} invalid={!!err('phone')} onChange={(e) => setPhone(e.target.value)} />
         </Field>
-        <Field label={setup.eventLabel ?? category.dateLabel} htmlFor="rec-date" error={err('date')} hint={category.yearOptional ? 'The year is optional, for example 14 Aug' : undefined}>
-          <Input id="rec-date" type={category.yearOptional ? 'text' : 'date'} placeholder={category.yearOptional ? '14/08/1990' : undefined} value={date} invalid={!!err('date')} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-        {category.dateKind === 'datetime' && (
+        {setup.timingMode === 'fixed' ? (
+          <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">This reminder goes out on its own date and time, so no date is needed for this contact.</p>
+        ) : (
+          <Field label={setup.eventLabel ?? category.dateLabel} htmlFor="rec-date" error={err('date')} hint={category.yearOptional ? 'The year is optional, for example 14 Aug' : undefined}>
+            <Input id="rec-date" type={category.yearOptional ? 'text' : 'date'} placeholder={category.yearOptional ? '14/08/1990' : undefined} value={date} invalid={!!err('date')} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+        )}
+        {category.dateKind === 'datetime' && setup.timingMode !== 'fixed' && (
           <Field label="Time" htmlFor="rec-time" error={err('time')}>
             <Input id="rec-time" type="time" value={time} invalid={!!err('time')} onChange={(e) => setTime(e.target.value)} />
           </Field>

@@ -1372,6 +1372,9 @@ export interface ReminderSetup {
   extraFields: { key: string; label: string }[];
   fields: ReminderField[];
   variables: { key: string; label: string; example: string }[];
+  /** per_contact: "X days before" each contact's date; fixed: one date and time for everyone. */
+  timingMode: 'per_contact' | 'fixed';
+  fixedDate: string | null;
   recurrence: ReminderRecurrence;
   everyDays: number;
   rules: ReminderRule[];

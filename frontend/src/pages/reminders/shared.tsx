@@ -58,8 +58,24 @@ export function timeText(time: string): string {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** "1 day before, on the date at 10:00 AM" */
-export function scheduleText(s: Pick<ReminderSetup, 'rules' | 'sendTime'>): string {
+const FIXED_REPEAT: Partial<Record<ReminderRecurrence, string>> = { weekly: 'every week', monthly: 'every month', quarterly: 'every 3 months', half_yearly: 'every 6 months', yearly: 'every year' };
+
+/** "repeats every month" for fixed-date reminders. */
+export function fixedRepeatText(s: Pick<ReminderSetup, 'recurrence' | 'everyDays'>): string {
+  if (s.recurrence === 'none') return 'does not repeat';
+  if (s.recurrence === 'custom_days') return s.everyDays === 1 ? 'repeats every day' : `repeats every ${plural(s.everyDays, 'day')}`;
+  return `repeats ${FIXED_REPEAT[s.recurrence] ?? RECURRENCE_LABEL[s.recurrence].toLowerCase()}`;
+}
+
+/** "1 day before, on the date at 10:00 AM", or for fixed dates "On 1 Jan 2027 at 10:00 AM" */
+export function scheduleText(s: Pick<ReminderSetup, 'rules' | 'sendTime'> & Partial<Pick<ReminderSetup, 'timingMode' | 'fixedDate' | 'recurrence' | 'everyDays'>>): string {
+  if (s.timingMode === 'fixed') {
+    if (!s.fixedDate) return 'Pick a date';
+    const [y, m, d] = s.fixedDate.split('-').map(Number);
+    const day = new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const repeat = s.recurrence ? `, ${fixedRepeatText({ recurrence: s.recurrence, everyDays: s.everyDays ?? 1 })}` : '';
+    return `On ${day} at ${timeText(s.sendTime)}${repeat}`;
+  }
   if (!s.rules.length) return 'No timing yet';
   const list = s.rules.map((r, i) => (i ? ruleText(r).replace('On', 'on') : ruleText(r))).join(', ');
   const timed = s.rules.some((r) => r.when === 'on' || r.unit === 'day' || r.unit === 'week');

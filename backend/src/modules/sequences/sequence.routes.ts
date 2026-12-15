@@ -283,6 +283,27 @@ sequenceRouter.post('/:sequenceId/archive', requirePermission('sequences:manage'
   res.json({ sequence: await detail(seq), exited });
 });
 
+/**
+ * Hard delete (from the active list or the Archived tab). Contacts still in it are
+ * stopped first, so no queued message goes out afterwards; then the sequence, its
+ * versions and its history are removed. Sent WhatsApp messages stay in the inbox.
+ */
+sequenceRouter.delete('/:sequenceId', requirePermission('sequences:manage'), async (req, res) => {
+  const seq = await findSequence(req);
+  const scope = { workspaceId: seq.workspaceId, sequenceId: seq._id };
+  const stopped = await exitWhere(scope, 'removed', 'Sequence deleted');
+  await Promise.all([
+    SequenceEnrollment.deleteMany(scope),
+    SequenceEvent.deleteMany(scope),
+    SequenceMessage.deleteMany(scope),
+    SequenceVersion.deleteMany(scope),
+  ]);
+  await Sequence.deleteOne({ _id: seq._id, workspaceId: seq.workspaceId });
+  resetDomainInterest(seq.workspaceId);
+  await audit(req, { workspaceId: seq.workspaceId, action: 'sequence.deleted', targetType: 'sequence', targetId: seq.id, metadata: { name: seq.name, stopped } });
+  res.json({ deleted: true, stopped });
+});
+
 /** A once-live sequence comes back paused; a never-published one as a draft. */
 sequenceRouter.post('/:sequenceId/restore', requirePermission('sequences:manage'), async (req, res) => {
   const seq = await findSequence(req);

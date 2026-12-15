@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, MessageSquareText } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Copy, MessageSquareText, Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { Skeleton, StatusBadge } from '../../components/feedback';
+import { Link, useNavigate } from 'react-router';
+import { ConfirmDialog, Skeleton, StatusBadge, useToast } from '../../components/feedback';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Card, LoadError, PageHeader, cn } from '../../components/ui';
-import { api, type ReminderOverview } from '../../lib/api';
+import { api, type ReminderOverview, type ReminderSetup } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { CategoryIcon, dateTime, scheduleText } from './shared';
 import { UnlockPanel } from './UnlockPanel';
@@ -30,7 +30,41 @@ export function RemindersPage() {
   const base = `/w/${workspace.id}/reminders`;
   const query = useReminders();
   const [hovered, setHovered] = useState('birthdays');
+  const [deleting, setDeleting] = useState<ReminderSetup | null>(null);
   const d = query.data;
+  const { can } = useWorkspace();
+  const manage = can('campaigns:manage');
+  const navigate = useNavigate();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const api_ = `/workspaces/${workspace.id}/reminders/setups`;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['reminders', workspace.id] });
+  const toggle = useMutation({
+    mutationFn: (s: ReminderSetup) => api.post(`${api_}/${s.id}/${s.status === 'active' ? 'pause' : 'activate'}`),
+    onSuccess: (_r, s) => {
+      refresh();
+      toast.success(s.status === 'active' ? `"${s.name}" paused.` : `"${s.name}" is live.`);
+    },
+    onError: (err) => toast.error(err),
+  });
+  const duplicate = useMutation({
+    mutationFn: (s: ReminderSetup) => api.post<{ setup: ReminderSetup }>(`${api_}/${s.id}/duplicate`),
+    onSuccess: ({ setup }) => {
+      refresh();
+      toast.success('Copy created as a draft.');
+      navigate(`${base}/${setup.id}`);
+    },
+    onError: (err) => toast.error(err),
+  });
+  const remove = useMutation({
+    mutationFn: (s: ReminderSetup) => api.delete(`${api_}/${s.id}`),
+    onSuccess: (_r, s) => {
+      refresh();
+      setDeleting(null);
+      toast.success(`"${s.name}" deleted.`);
+    },
+    onError: (err) => toast.error(err),
+  });
 
   if (query.error) return <LoadError error={query.error} what="date reminders" onRetry={() => void query.refetch()} />;
   const preview = d?.categories.find((c) => c.key === hovered) ?? d?.categories[0];
@@ -70,7 +104,7 @@ export function RemindersPage() {
                   <th className="px-4 py-2.5 text-right font-normal">Contacts</th>
                   <th className="px-4 py-2.5 font-normal">Sends</th>
                   <th className="px-4 py-2.5 font-normal">Next run</th>
-                  <th className="w-10" />
+                  <th className="px-4 py-2.5 text-right font-normal">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -93,8 +127,20 @@ export function RemindersPage() {
                     <td className="px-4 py-3 text-right text-slate-700 tabular-nums">{s.counts.contacts}</td>
                     <td className="px-4 py-3 text-slate-600">{scheduleText(s)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-slate-600">{s.counts.nextRunAt ? dateTime(s.counts.nextRunAt, d.timezone) : 'Not scheduled'}</td>
-                    <td className="pr-4 text-slate-400">
-                      <ChevronRight className="size-4" />
+                    <td className="relative z-10 px-4 py-3">
+                      <div className="flex justify-end gap-0.5">
+                        <RowAction icon={Pencil} label={`Edit ${s.name}`} onClick={() => navigate(`${base}/${s.id}`)} />
+                        {manage && (s.status === 'active' || s.status === 'paused') && (
+                          <RowAction
+                            icon={s.status === 'active' ? Pause : Play}
+                            label={s.status === 'active' ? `Pause ${s.name}` : `Activate ${s.name}`}
+                            disabled={toggle.isPending}
+                            onClick={() => toggle.mutate(s)}
+                          />
+                        )}
+                        {manage && <RowAction icon={Copy} label={`Duplicate ${s.name}`} disabled={duplicate.isPending} onClick={() => duplicate.mutate(s)} />}
+                        {manage && <RowAction icon={Trash2} label={`Delete ${s.name}`} danger onClick={() => setDeleting(s)} />}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -102,6 +148,12 @@ export function RemindersPage() {
             </table>
           </Card>
         </section>
+      )}
+
+      {deleting && (
+        <ConfirmDialog title={`Delete reminder "${deleting.name}"?`} confirmLabel="Delete" loading={remove.isPending} onConfirm={() => remove.mutate(deleting)} onClose={() => setDeleting(null)}>
+          {deleting.counts.contacts > 0 ? `Its ${deleting.counts.contacts} contact(s) and their schedule are removed and no more reminders go out. ` : ''}This cannot be undone.
+        </ConfirmDialog>
       )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -150,5 +202,20 @@ export function RemindersPage() {
         </aside>
       </div>
     </>
+  );
+}
+
+function RowAction({ icon: Icon, label, onClick, danger, disabled }: { icon: typeof Pencil; label: string; onClick: () => void; danger?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label.split(' ')[0]}
+      className={cn('rounded-md p-1.5 disabled:opacity-50', danger ? 'text-red-600 hover:bg-red-50' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900')}
+    >
+      <Icon className="size-4" strokeWidth={1.5} />
+    </button>
   );
 }

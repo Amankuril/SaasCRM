@@ -41,6 +41,21 @@ export function variablesOf(setup: Pick<ReminderSetupDoc, 'category' | 'extraFie
 }
 
 export function scheduleOf(setup: ReminderSetupDoc, record: Pick<ReminderRecordDoc, 'eventDate' | 'eventTime' | 'recurrence' | 'endDate' | 'maxCycles' | 'doneThrough'>, timeZone: string): ScheduleInput {
+  if (setup.timingMode === 'fixed' && setup.fixedDate) {
+    // One date and time for everyone, repeating by the setup's repeat.
+    return {
+      eventDate: setup.fixedDate,
+      eventTime: setup.sendTime,
+      recurrence: setup.recurrence as Recurrence,
+      everyDays: setup.everyDays,
+      sendTime: setup.sendTime,
+      rules: [{ when: 'on', value: 0, unit: 'day' }],
+      endDate: record.endDate ?? null,
+      maxCycles: record.maxCycles ?? null,
+      doneThrough: record.doneThrough ?? null,
+      timeZone,
+    };
+  }
   return {
     eventDate: record.eventDate,
     eventTime: record.eventTime ?? null,
@@ -161,7 +176,9 @@ const specsOf = (s: ReminderSetupDoc) => ({
 /** What is still missing before a setup can go live; empty when it is ready. */
 export async function readiness(setup: ReminderSetupDoc): Promise<Record<string, string[]>> {
   const details: Record<string, string[]> = {};
-  if (!setup.rules.length) details.rules = ['Choose when the reminder is sent.'];
+  if (setup.timingMode === 'fixed') {
+    if (!setup.fixedDate) details.fixedDate = ['Pick the date to send on.'];
+  } else if (!setup.rules.length) details.rules = ['Choose when the reminder is sent.'];
   if (setup.category === 'custom' && !setup.eventLabel?.trim()) details.eventLabel = ['Name this event.'];
   const template = setup.templateId ? await MessageTemplate.findOne({ _id: setup.templateId, workspaceId: setup.workspaceId }) : null;
   if (!template) details.templateId = ['Choose a template.'];

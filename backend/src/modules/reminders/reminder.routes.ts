@@ -49,6 +49,8 @@ async function serialize(setup: ReminderSetupDoc, counts = EMPTY) {
     extraFields: setup.extraFields.map((f) => ({ key: f.key, label: f.label })),
     fields: fieldsOf(setup),
     variables: variablesOf(setup),
+    timingMode: setup.timingMode ?? 'per_contact',
+    fixedDate: setup.fixedDate ?? null,
     recurrence: setup.recurrence,
     everyDays: setup.everyDays,
     rules: setup.rules.map((r) => ({ when: r.when, value: r.value, unit: r.unit })),
@@ -139,6 +141,8 @@ const updateSchema = z
     name: z.string().trim().min(1, 'Name this reminder.').max(80),
     eventLabel: z.string().trim().max(60).nullable(),
     extraFields: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), label: z.string().trim().min(1, 'Name every field.').max(60) })).max(10),
+    timingMode: z.enum(['per_contact', 'fixed']),
+    fixedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date.').nullable(),
     recurrence: z.enum(RECURRENCES),
     everyDays: z.number().int().min(1).max(730),
     rules: z.array(rule).max(8),
@@ -156,6 +160,12 @@ const updateSchema = z
 function checkTiming(setup: ReminderSetupDoc) {
   const c = categoryOf(setup.category);
   const invalid = (field: string, message: string) => badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [field]: [message] });
+  if (setup.timingMode === 'fixed') {
+    // Any repeat is fine on a fixed date; the "days before" rules are not used.
+    if (setup.fixedDate && !isRealDate(setup.fixedDate)) throw invalid('fixedDate', 'Pick a real date.');
+    if (setup.category !== 'custom' && (setup.extraFields.length || setup.eventLabel)) throw invalid('extraFields', 'Only your own event types can have extra fields.');
+    return;
+  }
   if (!(c.recurrences as readonly string[]).includes(setup.recurrence)) throw invalid('recurrence', `${c.name} reminders cannot repeat this way.`);
   const seen = new Set<string>();
   for (const r of setup.rules) {
@@ -207,7 +217,7 @@ reminderRouter.patch('/setups/:setupId', requirePermission('campaigns:manage'), 
     const details = await readiness(setup);
     if (Object.keys(details).length) throw badRequest('VALIDATION_ERROR', 'This reminder is live, so it must stay complete. Pause it first to make bigger changes.', details);
   }
-  const timingChanged = ['recurrence', 'everyDays', 'rules', 'sendTime', 'sendMissedToday'].some((p) => setup.isModified(p));
+  const timingChanged = ['timingMode', 'fixedDate', 'recurrence', 'everyDays', 'rules', 'sendTime', 'sendMissedToday'].some((p) => setup.isModified(p));
   await setup.save();
   if (timingChanged) await rescheduleSetup(setup, req.workspace!.timezone);
   changed(req);
@@ -238,6 +248,37 @@ reminderRouter.post('/setups/:setupId/pause', requirePermission('campaigns:manag
     changed(req);
   }
   res.json({ setup: await full(setup) });
+});
+
+/** Copies the setup (timing, message, fields) into a new draft. Contacts are not copied. */
+reminderRouter.post('/setups/:setupId/duplicate', requirePermission('campaigns:manage'), async (req, res) => {
+  await assertReminderAccess(req.workspace!);
+  const src = await loadSetup(req);
+  const o = src.toObject();
+  const copy = await ReminderSetup.create({
+    workspaceId: src.workspaceId,
+    category: src.category,
+    name: `${src.name} (copy)`.slice(0, 80),
+    status: 'draft',
+    eventLabel: o.eventLabel,
+    extraFields: o.extraFields,
+    timingMode: o.timingMode,
+    fixedDate: o.fixedDate,
+    recurrence: o.recurrence,
+    everyDays: o.everyDays,
+    rules: o.rules,
+    sendTime: o.sendTime,
+    sendMissedToday: o.sendMissedToday,
+    templateId: o.templateId,
+    headerVariables: o.headerVariables,
+    bodyVariables: o.bodyVariables,
+    buttonVariables: o.buttonVariables,
+    templateExtras: o.templateExtras,
+    createdBy: req.user!._id,
+  });
+  await audit(req, { workspaceId: copy.workspaceId, action: 'reminder.created', targetType: 'reminder', targetId: copy.id as string, metadata: { category: copy.category, from: src.id } });
+  changed(req);
+  res.status(201).json({ setup: await full(copy) });
 });
 
 reminderRouter.delete('/setups/:setupId', requirePermission('campaigns:manage'), async (req, res) => {
@@ -353,7 +394,7 @@ async function fill(req: Request, setup: ReminderSetupDoc, record: ReminderRecor
   const input = parse(recordSchema, req.body);
   const parsed = parseRecord(setup, req.workspace!, input);
   if ('errors' in parsed) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', parsed.errors);
-  if (input.recurrence && !(categoryOf(setup.category).recurrences as readonly string[]).includes(input.recurrence)) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { recurrence: ['This repeat is not available here.'] });
+  if (input.recurrence && setup.timingMode !== 'fixed' && !(categoryOf(setup.category).recurrences as readonly string[]).includes(input.recurrence)) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { recurrence: ['This repeat is not available here.'] });
   record.set({ ...parsed.value, maxCycles: input.maxCycles ?? null, recurrence: input.recurrence ?? null, identity: identityOf(setup, parsed.value) });
   record.markModified('fields');
   applySchedule(setup, record, req.workspace!.timezone);

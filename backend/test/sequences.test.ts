@@ -285,6 +285,18 @@ describe('sequences', () => {
     expect(restored.body.sequence.status).toBe('paused');
   });
 
+  it('delete stops people in progress, sends nothing afterwards and removes the sequence', async () => {
+    const ctx = await setup();
+    const id = await createSequence(ctx, { trigger: { type: 'manual' }, draftGraph: { steps: [{ id: 'w1', type: 'wait', amount: 1, unit: 'hours' }, msg('m1', ctx.templates.offer)] } });
+    await api().post(`${ctx.seqs}/${id}/enroll`).set(auth(ctx.owner)).send({ phones: ['+919811114444'] }).expect(200);
+    const res = await api().delete(`${ctx.seqs}/${id}`).set(auth(ctx.owner)).expect(200);
+    expect(res.body).toEqual({ deleted: true, stopped: 1 });
+    await advance();
+    expect(fake.sent).toHaveLength(0);
+    expect(await SequenceEnrollment.countDocuments({ workspaceId: ctx.ws.id, sequenceId: id })).toBe(0);
+    await api().get(`${ctx.seqs}/${id}`).set(auth(ctx.owner)).expect(404);
+  });
+
   it('test mode runs the draft to your number with 20 s waits and is not counted', async () => {
     const ctx = await setup();
     const id = await createSequence(ctx, { draftGraph: { steps: [msg('m1', ctx.templates.offer), { id: 'w1', type: 'wait', amount: 3, unit: 'days' }, msg('m2', ctx.templates.offer)] } }, false);

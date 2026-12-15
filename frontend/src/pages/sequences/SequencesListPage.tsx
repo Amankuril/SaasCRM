@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   ArchiveRestore,
+  Cake,
   CalendarClock,
   Check,
   Copy,
@@ -9,16 +10,16 @@ import {
   ListOrdered,
   Pause,
   Pencil,
-  Play,
   PencilLine,
+  Play,
+  Plus,
   Presentation,
   RefreshCw,
   Rocket,
   RotateCcw,
   ShoppingCart,
-  Cake,
+  Trash2,
   Users,
-  Plus,
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -43,6 +44,7 @@ export function SequencesListPage() {
   const [view, setView] = useState<'active' | 'archived'>('active');
   const [creating, setCreating] = useState(false);
   const [archiving, setArchiving] = useState<SequenceSummary | null>(null);
+  const [deleting, setDeleting] = useState<SequenceSummary | null>(null);
   const base = `/workspaces/${workspace.id}/sequences`;
   const manage = can('sequences:manage');
 
@@ -58,6 +60,16 @@ export function SequencesListPage() {
       const done = { pause: 'Sequence paused.', resume: 'Sequence resumed.', archive: 'Sequence archived. Everyone in it has left.', restore: 'Sequence restored.', duplicate: 'Copy created.' }[action];
       toast.success(done);
       if (action === 'duplicate') navigate(`/w/${workspace.id}/sequences/${res.sequence.id}`);
+    },
+    onError: (err) => toast.error(err),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => api.delete<{ deleted: boolean; stopped: number }>(`${base}/${id}`),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['sequences', workspace.id] });
+      toast.success(res.stopped ? `Sequence deleted. ${res.stopped} contact(s) in progress were stopped.` : 'Sequence deleted.');
+      setDeleting(null);
     },
     onError: (err) => toast.error(err),
   });
@@ -168,9 +180,15 @@ export function SequencesListPage() {
                             {s.status === 'active' && <IconAction icon={Pause} label="Pause" onClick={() => act.mutate({ id: s.id, action: 'pause' })} />}
                             {s.status === 'paused' && <IconAction icon={Play} label="Resume" onClick={() => act.mutate({ id: s.id, action: 'resume' })} />}
                             <IconAction icon={Archive} label="Archive" onClick={() => setArchiving(s)} />
+                            <IconAction icon={Trash2} label="Delete" danger onClick={() => setDeleting(s)} />
                           </>
                         )}
-                        {manage && s.status === 'archived' && <IconAction icon={ArchiveRestore} label="Restore" onClick={() => act.mutate({ id: s.id, action: 'restore' })} />}
+                        {manage && s.status === 'archived' && (
+                          <>
+                            <IconAction icon={ArchiveRestore} label="Restore" onClick={() => act.mutate({ id: s.id, action: 'restore' })} />
+                            <IconAction icon={Trash2} label="Delete" danger onClick={() => setDeleting(s)} />
+                          </>
+                        )}
                         {!manage && <span className="text-xs text-slate-400">View only</span>}
                       </div>
                     </td>
@@ -187,6 +205,24 @@ export function SequencesListPage() {
       )}
 
       {creating && <NewSequenceDialog onClose={() => setCreating(false)} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete sequence "${deleting.name}"?`}
+          confirmLabel="Delete"
+          danger
+          loading={remove.isPending}
+          onConfirm={() => remove.mutate(deleting.id)}
+          onClose={() => setDeleting(null)}
+        >
+          {(deleting.counts?.inProgress ?? 0) + (deleting.counts?.needsAttention ?? 0) > 0 && (
+            <span className="mb-2 block rounded-lg bg-amber-50 p-2 text-amber-800">
+              {num((deleting.counts?.inProgress ?? 0) + (deleting.counts?.needsAttention ?? 0))} contact(s) are still in this sequence. They will be stopped and get no
+              more messages.
+            </span>
+          )}
+          This cannot be undone. Messages already sent stay in the inbox.
+        </ConfirmDialog>
+      )}
       {archiving && (
         <ConfirmDialog title={`Archive "${archiving.name}"?`} confirmLabel="Archive" loading={act.isPending} onConfirm={() => act.mutate({ id: archiving.id, action: 'archive' })} onClose={() => setArchiving(null)}>
           Everyone still in it leaves (reason: archived) and gets no more messages. You can restore it later; it comes back paused.
@@ -196,9 +232,14 @@ export function SequencesListPage() {
   );
 }
 
-function IconAction({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+function IconAction({ icon: Icon, label, onClick, danger }: { icon: LucideIcon; label: string; onClick: () => void; danger?: boolean }) {
   return (
-    <button onClick={onClick} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label={label} title={label}>
+    <button
+      onClick={onClick}
+      className={danger ? 'rounded-md p-1.5 text-red-600 hover:bg-red-50 hover:text-red-700' : 'rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900'}
+      aria-label={label}
+      title={label}
+    >
       <Icon className="size-4" strokeWidth={1.5} />
     </button>
   );

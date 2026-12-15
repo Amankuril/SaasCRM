@@ -160,6 +160,26 @@ describe('date reminders', () => {
     expect((await ReminderSend.find({ workspaceId: r.ws.id, status: 'sent' }).sort({ scheduledFor: 1 })).map((s) => s.cycle)).toEqual([0, 1]);
   });
 
+  it('sends on an exact date and time with a repeat, without a date per contact; can be duplicated and deleted', async () => {
+    const r = await ready();
+    const when = day(3);
+    const id = await setupOf(r, 'installments', { timingMode: 'fixed', fixedDate: when, sendTime: '11:30', recurrence: 'weekly' });
+    // No date of their own: the reminder's date is used.
+    await add(r, id, { phone: '+919811122299', name: 'Asha', fields: { amount: '₹500', account_number: 'LN-9' } }).expect(201);
+    const live = (await activate(r, id).expect(200)).body.setup;
+    expect(live).toMatchObject({ timingMode: 'fixed', fixedDate: when, recurrence: 'weekly' });
+
+    expect((await tickReminders(at(when, '10:00'))).sent).toBe(0);
+    expect((await tickReminders(at(when, '11:30'))).sent).toBe(1);
+    expect((await tickReminders(at(occurrence(when, 'weekly', 1), '11:30'))).sent).toBe(1);
+
+    const copy = (await api().post(`${r.base}/setups/${id}/duplicate`).set(r.as).expect(201)).body.setup;
+    expect(copy).toMatchObject({ status: 'draft', timingMode: 'fixed', fixedDate: when, counts: { contacts: 0 } });
+    await api().delete(`${r.base}/setups/${id}`).set(r.as).expect(204);
+    expect(await ReminderRecord.countDocuments({ workspaceId: r.ws.id, setupId: id })).toBe(0);
+    expect((await api().get(r.base).set(r.as)).body.setups.map((s: { id: string }) => s.id)).toEqual([copy.id]);
+  });
+
   it('reminds an hour before an appointment, and not after it has started', async () => {
     const r = await ready();
     const id = await setupOf(r, 'appointments', { bodyVariables: [field('name'), field('service', 'Your visit'), field('time')] });

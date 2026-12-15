@@ -55,6 +55,8 @@ export function parseRecord(setup: ReminderSetupDoc, workspace: WorkspaceDoc, in
   const errors: Record<string, string[]> = {};
   const phoneE164 = normalizePhone(input.phone, workspace.country);
   if (!phoneE164) errors.phone = ['Enter a valid phone number.'];
+  // Fixed-date reminders: a contact needs no date of their own.
+  if (setup.timingMode === 'fixed' && setup.fixedDate && !input.date.trim()) input = { ...input, date: setup.fixedDate };
   const eventDate = isRealDate(input.date) ? input.date : parseDate(input.date, dateOrder, category.yearOptional && (setup.recurrence === 'yearly'));
   if (!eventDate) errors.date = [input.date.trim() ? `"${input.date.trim()}" is not a date we can read.` : `Enter the ${category.dateLabel.toLowerCase()}.`];
   const hourRules = setup.rules.some((r) => r.when !== 'on' && (r.unit === 'hour' || r.unit === 'minute'));
