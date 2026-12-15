@@ -31,7 +31,7 @@ import {
   verifyPassword,
   type IssuedTokens,
 } from './auth.service.js';
-import { LoginChallenge, SignupChallenge, type LoginChallengeDoc, type SignupChallengeDoc } from './loginChallenge.model.js';
+import { LoginChallenge, PasswordReset, SignupChallenge, type LoginChallengeDoc, type SignupChallengeDoc } from './loginChallenge.model.js';
 import { Session } from './session.model.js';
 import { User, toPublicUser, type UserDoc } from './user.model.js';
 
@@ -304,6 +304,90 @@ authRouter.post('/login/resend', authLimiter, async (req, res) => {
   await challenge.save();
   await sendCode(user, challenge, code);
   res.json({ email: maskEmail(user.email), expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
+});
+
+// ---- Forgot password ----
+
+/**
+ * Step 1: emails a reset code. The reply is the same whether or not the email
+ * has an account, so it can't be used to find out who is registered.
+ */
+authRouter.post('/password/forgot', authLimiter, async (req, res) => {
+  const { email } = parse(z.object({ email: emailSchema }), req.body);
+  const user = await User.findOne({ email });
+  const usable = user && user.status === 'active' ? user : null;
+  const challengeToken = generateOpaqueToken();
+  const tokenHash = hashToken(challengeToken);
+  const code = newLoginCode();
+  const reset = await PasswordReset.create({
+    userId: usable?._id ?? null,
+    tokenHash,
+    codeHash: hashLoginCode(code, tokenHash),
+    expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
+    userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
+    ip: req.ip ?? null,
+  });
+  if (usable) {
+    await sendResetCode(usable, reset.userAgent, code).catch(async (err) => {
+      await PasswordReset.deleteOne({ _id: reset._id });
+      throw err;
+    });
+  }
+  res.json({ otpRequired: true, challengeToken, email: maskEmail(email), expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
+});
+
+async function sendResetCode(user: UserDoc, userAgent: string | null | undefined, code: string) {
+  await getMailer().send(loginCodeEmail(user.email, user.name, code, CODE_TTL_MINUTES, describeDevice(userAgent), await branding(), 'reset'));
+}
+
+async function findReset(token: unknown) {
+  const reset = typeof token === 'string' && token ? await PasswordReset.findOne({ tokenHash: hashToken(token) }) : null;
+  if (!reset || reset.usedAt || reset.expiresAt.getTime() <= Date.now() || reset.attempts >= CODE_MAX_ATTEMPTS) {
+    throw unauthorized('This code has expired. Please ask for a new one.', 'CHALLENGE_EXPIRED');
+  }
+  return reset;
+}
+
+/** Step 2: the code and the new password. Every open session is signed out. */
+authRouter.post('/password/reset', authLimiter, async (req, res) => {
+  const body = parse(
+    z.object({ challengeToken: z.string().min(1).max(200), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'), password: passwordSchema }),
+    req.body,
+  );
+  const reset = await findReset(body.challengeToken);
+  // No account: the code can never match, so it fails exactly like a wrong code.
+  if (!reset.userId || !codeMatches(body.code, reset.tokenHash, reset.codeHash)) {
+    reset.attempts += 1;
+    await reset.save();
+    const left = CODE_MAX_ATTEMPTS - reset.attempts;
+    if (left <= 0) throw unauthorized('Too many wrong codes. Please ask for a new one.', 'CHALLENGE_EXPIRED');
+    throw badRequest('INVALID_CODE', `That code is not right. ${left} attempt${left === 1 ? '' : 's'} left.`);
+  }
+  const user = await User.findById(reset.userId);
+  if (!user || user.status !== 'active') throw unauthorized('This code has expired. Please ask for a new one.', 'CHALLENGE_EXPIRED');
+  reset.usedAt = new Date();
+  await reset.save();
+  user.passwordHash = await hashPassword(body.password);
+  user.emailVerifiedAt ??= new Date();
+  await user.save();
+  await PasswordReset.updateMany({ userId: user._id, usedAt: null }, { usedAt: new Date() });
+  await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: 'logout' });
+  await clearFailedLogins('app', user.email);
+  res.json({ email: user.email });
+});
+
+authRouter.post('/password/resend', authLimiter, async (req, res) => {
+  const { challengeToken } = parse(z.object({ challengeToken: z.string().min(1).max(200) }), req.body);
+  const reset = await findReset(challengeToken);
+  const wait = CODE_RESEND_SECONDS - Math.floor((Date.now() - reset.lastSentAt.getTime()) / 1000);
+  if (wait > 0) throw new AppError(429, 'RESEND_TOO_SOON', `You can ask for a new code in ${wait} seconds.`);
+  if (reset.sends >= CODE_MAX_SENDS) throw new AppError(429, 'TOO_MANY_CODES', 'Too many codes sent. Please try again later.');
+  const code = newLoginCode();
+  reset.set({ codeHash: hashLoginCode(code, reset.tokenHash), attempts: 0, sends: reset.sends + 1, lastSentAt: new Date(), expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000) });
+  await reset.save();
+  const user = reset.userId ? await User.findById(reset.userId) : null;
+  if (user) await sendResetCode(user, reset.userAgent, code);
+  res.json({ expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
 });
 
 /** Open tabs check in every minute: keeps the session "in use" and learns if it was replaced. */

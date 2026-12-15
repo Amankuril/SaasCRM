@@ -80,6 +80,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
             </span>
           </Alert>
         )}
+        {params.get('reset') === '1' && error == null && <Alert tone="success">Your password was changed. Log in with the new one.</Alert>}
         {endedReason === 'expired' && <Alert tone="info">Your session expired. Please log in again.</Alert>}
         {error != null && <Alert>{errorMessage(error)}</Alert>}
         <div className="space-y-1.5">
@@ -89,9 +90,14 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
           <AuthInput id="email" type="email" autoComplete="email" autoFocus={!email} placeholder="you@company.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-            Password
-          </label>
+          <div className="flex items-center justify-between">
+            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+              Password
+            </label>
+            <Link to={`/forgot-password?email=${encodeURIComponent(email.trim())}`} className="text-sm font-medium text-brand-700 hover:underline">
+              Forgot password?
+            </Link>
+          </div>
           <PasswordInput id="password" autoComplete="current-password" autoFocus={!!email} placeholder="Your password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <Button type="submit" className="w-full rounded-xl py-3 text-base" loading={submitting} disabled={!email.trim() || !password}>

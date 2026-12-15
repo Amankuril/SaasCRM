@@ -58,12 +58,19 @@ export function setMailer(m: Mailer | undefined) {
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** The login code email: plain text plus a simple, client-safe HTML version. */
-export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string, brand: { appName: string; brandColor: string }, purpose: 'login' | 'signup' = 'login'): MailMessage {
+export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string, brand: { appName: string; brandColor: string }, purpose: 'login' | 'signup' | 'reset' = 'login'): MailMessage {
   const app = escapeHtml(brand.appName);
-  const signup = purpose === 'signup';
-  const what = signup ? 'verification code' : 'login code';
-  const lead = signup ? `Use this code to verify your email and create your ${app} account:` : 'Use this code to finish logging in:';
-  const notYou = signup ? "If you didn't sign up, you can ignore this email." : "If this wasn't you, change your password; someone knows it.";
+  const what = { login: 'login code', signup: 'verification code', reset: 'password reset code' }[purpose];
+  const lead = {
+    login: 'Use this code to finish logging in:',
+    signup: `Use this code to verify your email and create your ${app} account:`,
+    reset: 'Use this code to set a new password:',
+  }[purpose];
+  const notYou = {
+    login: "If this wasn't you, change your password; someone knows it.",
+    signup: "If you didn't sign up, you can ignore this email.",
+    reset: "If you didn't ask to reset your password, you can ignore this email. Your password stays the same.",
+  }[purpose];
   const text = `Hi ${name},\n\nYour ${brand.appName} ${what} is ${code}.\nIt expires in ${minutes} minutes.\n\nRequested from: ${device}\n\n${notYou}`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
