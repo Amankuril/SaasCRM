@@ -1,7 +1,9 @@
 import { createHmac } from 'node:crypto';
+import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { env } from '../src/config/env.js';
 import { User } from '../src/modules/auth/user.model.js';
+import { Contact } from '../src/modules/contacts/contact.model.js';
 import { RazorpayProvider, SandboxBillingProvider, setBillingProvider } from '../src/modules/billing/provider.js';
 import { api, createWorkspace, signup, type TestUser } from './helpers.js';
 
@@ -27,6 +29,25 @@ describe('main dashboard', () => {
 
     const notes = await api().get(`${base}/dashboard/notifications`).set(auth(owner)).expect(200);
     expect(notes.body.notifications.map((n: { id: string }) => n.id)).toContain('wa-none');
+  });
+
+  it('filters by date range and reports customer stats', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    const base = `/api/workspaces/${ws.id}`;
+    await api().post(`${base}/contacts`).set(auth(owner)).send({ phone: '+919811100001', name: 'Asha' }).expect(201);
+    await api().post(`${base}/contacts`).set(auth(owner)).send({ phone: '+919811100002', name: 'Ben' }).expect(201);
+    const old = new Date(Date.now() - 20 * 86_400_000);
+    await Contact.collection.updateOne({ workspaceId: new Types.ObjectId(ws.id), phoneE164: '+919811100002' }, { $set: { createdAt: old, 'consent.status': 'opted_out' } });
+
+    const week = (await api().get(`${base}/dashboard?range=7d`).set(auth(owner)).expect(200)).body;
+    expect(week.overview).toMatchObject({ range: '7d', customers: { total: 2, new: 1, optedOut: 1 } });
+    expect(week.trend).toHaveLength(7);
+    const month = (await api().get(`${base}/dashboard?range=30d`).set(auth(owner)).expect(200)).body;
+    expect(month.overview.customers.new).toBe(2);
+    expect(month.trend).toHaveLength(30);
+    expect((await api().get(`${base}/dashboard?range=today`).set(auth(owner)).expect(200)).body.trend).toHaveLength(7);
+    expect((await api().get(`${base}/dashboard?range=bogus`).set(auth(owner)).expect(200)).body.overview.range).toBe('7d');
   });
 
   it('is private to the workspace', async () => {

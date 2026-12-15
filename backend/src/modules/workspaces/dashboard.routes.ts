@@ -33,45 +33,77 @@ function startOfToday(timeZone: string): Date {
   return new Date(now.getTime() - ((parts.hour! * 60 + parts.minute!) * 60 + parts.second!) * 1000 - now.getMilliseconds());
 }
 
-async function overview(workspaceId: Types.ObjectId, timeZone: string) {
+/** Dashboard date filter: today, or the last 7, 30 or 90 days. */
+export const RANGES = { today: 1, '7d': 7, '30d': 30, '90d': 90 } as const;
+export type RangeKey = keyof typeof RANGES;
+
+/** Start of the range and of the equally long period before it. */
+function windowOf(range: RangeKey, timeZone: string) {
   const now = Date.now();
-  const week = new Date(now - 7 * DAY);
-  const outbound = { workspaceId, direction: 'outbound', createdAt: { $gte: week } };
+  const since = range === 'today' ? startOfToday(timeZone) : new Date(now - RANGES[range] * DAY);
+  const length = now - since.getTime();
+  return { since, prevSince: new Date(since.getTime() - length) };
+}
+
+async function overview(workspaceId: Types.ObjectId, timeZone: string, range: RangeKey) {
+  const now = Date.now();
+  const { since, prevSince } = windowOf(range, timeZone);
+  const outbound = { workspaceId, direction: 'outbound', createdAt: { $gte: since } };
   const [contacts, conversationsToday, conversationsWeek, sent, delivered, read, failed, activeFlows, campaignsRunning, openChats] = await Promise.all([
     Contact.countDocuments({ workspaceId }),
     Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: startOfToday(timeZone) } }),
-    Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: week } }),
+    Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: since } }),
     Message.countDocuments({ ...outbound, status: { $in: ['sent', 'delivered', 'read'] } }),
     Message.countDocuments({ ...outbound, status: { $in: ['delivered', 'read'] } }),
     Message.countDocuments({ ...outbound, status: 'read' }),
     Message.countDocuments({ ...outbound, status: 'failed' }),
     Flow.countDocuments({ workspaceId, status: 'active' }),
     Campaign.countDocuments({ workspaceId, status: { $in: ['running', 'scheduled'] } }),
-    Conversation.countDocuments({ workspaceId, status: { $ne: 'resolved' } }),
+    // Open chats: customers inside the 24-hour window, as in the inbox.
+    Conversation.countDocuments({ workspaceId, lastInboundAt: { $gte: new Date(now - DAY) } }),
   ]);
-  // The seven days before, for "vs the week before".
-  const prev = { workspaceId, direction: 'outbound', createdAt: { $gte: new Date(now - 14 * DAY), $lt: week } };
-  const [prevSent, newContacts, activeReminders, remindersDue, received, keywordTriggers] = await Promise.all([
+  // The period before, for "vs the period before".
+  const prev = { workspaceId, direction: 'outbound', createdAt: { $gte: prevSince, $lt: since } };
+  const [prevSent, newContacts, prevNewContacts, activeCustomers, optedOut, activeReminders, remindersDue, received, keywordTriggers, stageRows] = await Promise.all([
     Message.countDocuments({ ...prev, status: { $in: ['sent', 'delivered', 'read'] } }),
-    Contact.countDocuments({ workspaceId, createdAt: { $gte: week } }),
+    Contact.countDocuments({ workspaceId, createdAt: { $gte: since } }),
+    Contact.countDocuments({ workspaceId, createdAt: { $gte: prevSince, $lt: since } }),
+    Contact.countDocuments({ workspaceId, lastInboundAt: { $gte: since } }),
+    Contact.countDocuments({ workspaceId, 'consent.status': 'opted_out' }),
     ReminderSetup.countDocuments({ workspaceId, status: 'active' }),
     ReminderRecord.countDocuments({ workspaceId, status: 'active', nextRunAt: { $gte: new Date(now), $lte: new Date(now + 7 * DAY) } }),
-    Message.countDocuments({ workspaceId, direction: 'inbound', createdAt: { $gte: week } }),
+    Message.countDocuments({ workspaceId, direction: 'inbound', createdAt: { $gte: since } }),
     AutoReply.countDocuments({ workspaceId, active: true }),
+    Contact.aggregate<{ _id: string | null; n: number }>([{ $match: { workspaceId } }, { $group: { _id: '$lifecycleStage', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
   ]);
-  return { contacts, newContacts, conversationsToday, conversationsWeek, openChats, messages: { sent, delivered, read, failed, received, prevSent }, activeFlows, campaignsRunning, activeReminders, remindersDue, keywordTriggers };
+  return {
+    range,
+    since,
+    contacts,
+    newContacts,
+    conversationsToday,
+    conversationsWeek,
+    openChats,
+    messages: { sent, delivered, read, failed, received, prevSent },
+    customers: { total: contacts, new: newContacts, prevNew: prevNewContacts, active: activeCustomers, optedOut, stages: stageRows.map((r) => ({ stage: r._id ?? 'none', count: r.n })) },
+    activeFlows,
+    campaignsRunning,
+    activeReminders,
+    remindersDue,
+    keywordTriggers,
+  };
 }
 
-/** Sent and received per day for the last 14 days, in the workspace timezone. */
-async function trend(workspaceId: Types.ObjectId, timezone: string) {
+/** Sent and received per day over the range (at least 7 days), in the workspace timezone. */
+async function trend(workspaceId: Types.ObjectId, timezone: string, days = 14) {
   const now = Date.now();
   const rows = await Message.aggregate<{ _id: { day: string; direction: string }; n: number }>([
-    { $match: { workspaceId, createdAt: { $gte: new Date(now - 14 * DAY) }, status: { $ne: 'failed' } } },
+    { $match: { workspaceId, createdAt: { $gte: new Date(now - days * DAY) }, status: { $ne: 'failed' } } },
     { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone } }, direction: '$direction' }, n: { $sum: 1 } } },
   ]);
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  return Array.from({ length: 14 }, (_, i) => {
-    const day = fmt.format(new Date(now - (13 - i) * DAY));
+  return Array.from({ length: days }, (_, i) => {
+    const day = fmt.format(new Date(now - (days - 1 - i) * DAY));
     const of = (direction: string) => rows.find((r) => r._id.day === day && r._id.direction === direction)?.n ?? 0;
     return { day, sent: of('outbound'), received: of('inbound') };
   });
@@ -105,6 +137,7 @@ export const dashboardRouter = Router({ mergeParams: true });
 
 dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) => {
   const workspace = req.workspace!;
+  const range: RangeKey = String(req.query.range) in RANGES ? (String(req.query.range) as RangeKey) : '7d';
   const workspaceId = workspace._id;
   const conn = await getConnection(workspaceId, true);
 
@@ -124,9 +157,9 @@ dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) =
 
   const dayAgo = new Date(Date.now() - DAY);
   const [days, activity, stats, entitlements, usedContacts, templates, googleAccounts, sheetAutomations, webhooks, apiKeys] = await Promise.all([
-    trend(workspaceId, workspace.timezone || 'UTC'),
+    trend(workspaceId, workspace.timezone || 'UTC', Math.max(7, RANGES[range])),
     recentActivity(workspaceId, can(req.membership!.role as Role, 'conversations:view_all')),
-    overview(workspaceId, workspace.timezone || 'UTC'),
+    overview(workspaceId, workspace.timezone || 'UTC', range),
     getEntitlements(workspaceId),
     // Business-initiated conversations: distinct customers sent a template in the last 24 hours.
     Message.distinct('contactId', { workspaceId, direction: 'outbound', type: 'template', status: { $ne: 'failed' }, createdAt: { $gte: dayAgo } }),

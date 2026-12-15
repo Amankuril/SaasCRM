@@ -1,13 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
-import { Blocks, CalendarClock, CheckCircle2, Circle, FileText, Megaphone, MessageSquare, RefreshCw, Sheet, TriangleAlert, Webhook, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Blocks, CalendarClock, CheckCheck, CheckCircle2, Circle, Clock, Eye, FileText, Megaphone, MessageSquare, RefreshCw, Send, Sheet, TriangleAlert, UserPlus, Webhook, Workflow, Zap, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { Link } from 'react-router';
 import { Skeleton, StatusBadge } from '../components/feedback';
 import { MirrorChart } from '../components/MirrorChart';
 import { Ticks, type TickStatus } from '../components/Ticks';
-import { relativeTime } from '../components/crm';
-import { Alert, Button, Card, LoadError, PageHeader, cn } from '../components/ui';
-import { api, type DashboardData } from '../lib/api';
+import { STAGE_TONE, relativeTime } from '../components/crm';
+import { Alert, Button, Card, LoadError, cn, errorMessage } from '../components/ui';
+import { api, type DashboardData, type DashboardRange } from '../lib/api';
+import { useStages } from '../lib/hooks';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 
@@ -17,10 +19,10 @@ const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / 
 const words = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) : 'Not available');
 
 const TIER_LABEL: Record<string, string> = { TIER_50: '50', TIER_250: '250', TIER_1K: '1K', TIER_10K: '10K', TIER_100K: '100K', TIER_UNLIMITED: 'Unlimited' };
-const QUALITY: Record<string, { label: string; dot: string; text: string; help: string }> = {
-  GREEN: { label: 'High', dot: 'bg-brand-500', text: 'text-brand-700', help: 'Customers are responding well to your messages.' },
-  YELLOW: { label: 'Medium', dot: 'bg-amber-500', text: 'text-amber-700', help: 'Some customers are blocking or reporting messages. Review recent broadcasts.' },
-  RED: { label: 'Low', dot: 'bg-red-500', text: 'text-red-700', help: 'Many customers are blocking or reporting messages. Your limit may be reduced.' },
+const QUALITY: Record<string, { label: string; dot: string; text: string; badge: string; help: string }> = {
+  GREEN: { label: 'High', dot: 'bg-brand-500', text: 'text-brand-700', badge: 'border-emerald-200 bg-brand-50 text-brand-700', help: 'Customers are responding well to your messages.' },
+  YELLOW: { label: 'Medium', dot: 'bg-amber-500', text: 'text-amber-700', badge: 'border-amber-200 bg-amber-50 text-amber-700', help: 'Some customers are blocking or reporting messages. Review recent broadcasts.' },
+  RED: { label: 'Low', dot: 'bg-red-500', text: 'text-red-700', badge: 'border-red-200 bg-red-50 text-red-700', help: 'Many customers are blocking or reporting messages. Your limit may be reduced.' },
 };
 /** Meta statuses mapped onto the shared badge colours. */
 const REVIEW_BADGE: Record<string, string> = {
@@ -50,42 +52,89 @@ const CONNECTOR_ICON: Record<string, LucideIcon> = { google_sheets: Sheet, webho
 const ACTIVITY_ICON: Record<DashboardData['activity'][number]['kind'], LucideIcon> = { chat: MessageSquare, campaign: Megaphone, template: FileText, reminder: CalendarClock };
 const ACTIVITY_STATUS: Record<string, string> = { in_appeal: 'pending', pending_deletion: 'failed', disabled: 'failed', sent: 'completed' };
 
-/** "12% more than the week before" */
-function change(now: number, before: number): string {
-  if (!before) return now ? 'None the week before' : 'None in the last 14 days';
+const RANGE_LABEL: Record<DashboardRange, { short: string; period: string; before: string }> = {
+  today: { short: 'Today', period: 'today', before: 'yesterday' },
+  '7d': { short: '7 days', period: 'in the last 7 days', before: 'the 7 days before' },
+  '30d': { short: '30 days', period: 'in the last 30 days', before: 'the 30 days before' },
+  '90d': { short: '90 days', period: 'in the last 90 days', before: 'the 90 days before' },
+};
+
+/** "12% more than the 7 days before" */
+function change(now: number, before: number, range: DashboardRange): string {
+  const was = RANGE_LABEL[range].before;
+  if (!before) return now ? `None ${was}` : `None ${RANGE_LABEL[range].period}`;
   const diff = Math.round(((now - before) / before) * 100);
-  return diff === 0 ? 'Same as the week before' : `${Math.abs(diff)}% ${diff > 0 ? 'more' : 'fewer'} than the week before`;
+  return diff === 0 ? `Same as ${was}` : `${Math.abs(diff)}% ${diff > 0 ? 'more' : 'fewer'} than ${was}`;
 }
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+};
 
 export function DashboardPage() {
   const { workspace, can } = useWorkspace();
+  const { user } = useAuth();
   const base = `/w/${workspace.id}`;
+  const [range, setRange] = useState<DashboardRange>('7d');
   // Always fresh: fetched again every time the dashboard opens.
   const query = useQuery({
-    queryKey: ['dashboard', workspace.id],
-    queryFn: () => api.get<DashboardData>(`/workspaces/${workspace.id}/dashboard`),
+    queryKey: ['dashboard', workspace.id, range],
+    queryFn: () => api.get<DashboardData>(`/workspaces/${workspace.id}/dashboard?range=${range}`),
     staleTime: 0,
     refetchOnMount: 'always',
+    placeholderData: keepPreviousData,
   });
   const d = query.data;
   const o = d?.overview;
   const live = o ? o.activeFlows + o.activeReminders + o.keywordTriggers + o.campaignsRunning : 0;
+  const r = RANGE_LABEL[range];
+  const quality = QUALITY[d?.health?.qualityRating ?? ''];
+
+  const quick: { label: string; icon: LucideIcon; to: string; show: boolean }[] = [
+    { label: 'New broadcast', icon: Megaphone, to: `${base}/broadcast/campaigns/new`, show: can('campaigns:manage') },
+    { label: 'Open inbox', icon: MessageSquare, to: `${base}/inbox`, show: true },
+    { label: 'New template', icon: FileText, to: `${base}/templates/new`, show: can('templates:manage') },
+    { label: 'Add contacts', icon: UserPlus, to: `${base}/audience`, show: can('contacts:manage') },
+    { label: 'Build a flow', icon: Workflow, to: `${base}/flows`, show: can('flows:manage') },
+  ];
 
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        description={d ? `${workspace.name}, updated ${formatDate(d.generatedAt, true)}` : workspace.name}
-        actions={
+      <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-surface p-5 sm:p-6">
+        <div className="min-w-0">
+          <h1 className="text-2xl leading-8 font-medium text-ink">
+            {greeting()}
+            {user?.name ? `, ${user.name.split(' ')[0]}` : ''}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">{d ? `${workspace.name} · updated ${formatDate(d.generatedAt, true)}` : workspace.name}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {quick
+              .filter((q) => q.show)
+              .map((q) => (
+                <Link key={q.label} to={q.to} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50">
+                  <q.icon className="size-4 text-slate-500" strokeWidth={1.5} /> {q.label}
+                </Link>
+              ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-sm" role="tablist" aria-label="Date range">
+            {(Object.keys(RANGE_LABEL) as DashboardRange[]).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={range === k} onClick={() => setRange(k)} className={cn('rounded-md px-3 py-1 font-medium', range === k ? 'bg-surface text-ink shadow-sm' : 'text-slate-600 hover:text-ink')}>
+                {RANGE_LABEL[k].short}
+              </button>
+            ))}
+          </div>
           <Button variant="secondary" loading={query.isFetching} onClick={() => void query.refetch()}>
             {!query.isFetching && <RefreshCw className="size-4" strokeWidth={1.5} />} Refresh
           </Button>
-        }
-      />
+        </div>
+      </section>
 
       {query.error != null && d && (
         <div className="mb-4">
-          <Alert>The dashboard could not be refreshed, so the numbers below are from {formatDate(d.generatedAt, true)}.</Alert>
+          <Alert>The dashboard could not be refreshed ({errorMessage(query.error)}), so the numbers below are from {formatDate(d.generatedAt, true)}.</Alert>
         </div>
       )}
       {d?.metaError && (
@@ -105,29 +154,120 @@ export function DashboardPage() {
           <DashboardSkeleton />
         )
       ) : (
-        <div className="space-y-6">
+        <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')}>
           {!d.waba && <SetupCard base={base} contacts={o.contacts} canConnect={can('provider:manage')} />}
 
-          <section aria-label="Overview" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <Stat label="Contacts" value={num(o.contacts)} hint={o.newContacts ? `${num(o.newContacts)} new in the last 7 days` : 'None new in the last 7 days'} to={`${base}/audience`} />
-            <Stat label="Messages sent, 7 days" value={num(o.messages.sent)} hint={change(o.messages.sent, o.messages.prevSent)} to={can('conversations:view_all') ? `${base}/analytics` : undefined} />
-            <Stat label="Open chats" value={num(o.openChats)} hint={`${num(o.conversationsToday)} active today`} to={`${base}/inbox`} />
-            <Stat label="Automations live" value={num(live)} hint={live ? automations(o) : 'No flows, reminders or triggers are on'} to={`${base}/flows`} />
+          {d.waba && d.health && (
+            <section aria-label="WhatsApp account" className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <Card className="p-5 xl:col-span-2">
+                <div className="flex flex-wrap items-center gap-4">
+                  {d.profile.logoUrl ? (
+                    <img src={d.profile.logoUrl} alt="" className="size-14 rounded-full border border-slate-200 object-cover" />
+                  ) : (
+                    <span className="flex size-14 items-center justify-center rounded-full bg-brand-100 text-lg font-medium text-brand-700">{d.profile.businessName.slice(0, 2).toUpperCase()}</span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-lg font-medium text-ink">{d.profile.displayName ?? d.profile.businessName}</p>
+                    <p className="truncate text-sm text-slate-500 tabular-nums">{d.profile.phoneNumber ?? 'Number not available'}</p>
+                  </div>
+                  <span className={cn('inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium', quality ? quality.badge : 'border-slate-200 text-slate-500')} title={quality?.help ?? 'Meta rates a number once it has sent enough messages.'}>
+                    <span className={cn('size-2 rounded-full', quality?.dot ?? 'bg-slate-300')} />
+                    Quality: {quality?.label ?? 'Not rated yet'}
+                  </span>
+                  <StatusBadge status={d.waba.status} label={d.waba.status === 'connected' ? 'Connected' : d.waba.status === 'pending' ? 'Pending' : 'Disconnected'} />
+                  <WidgetLink to={`${base}/whatsapp`}>Manage</WidgetLink>
+                </div>
+                {d.waba.status === 'disconnected' && d.waba.lastError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{d.waba.lastError}</p>}
+                <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+                  <StatusCell label="Sending">{reviewBadge(d.health.canSendMessage)}</StatusCell>
+                  <StatusCell label="Number">{reviewBadge(d.health.phoneStatus)}</StatusCell>
+                  <StatusCell label="Display name">{reviewBadge(d.waba.displayNameStatus)}</StatusCell>
+                  <StatusCell label="Business verification">{reviewBadge(d.waba.businessVerification)}</StatusCell>
+                  <StatusCell label="Account review">{reviewBadge(d.waba.accountReview)}</StatusCell>
+                </dl>
+                <p className="mt-3 truncate text-xs text-slate-500">
+                  WABA {d.waba.wabaName ? `${d.waba.wabaName} · ` : ''}
+                  <span className="font-mono">{d.waba.wabaId}</span>
+                  {d.waba.lastSyncAt && ` · checked with Meta ${relativeTime(d.waba.lastSyncAt)}`}
+                </p>
+              </Card>
+
+              <Card className="flex flex-col p-5">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h2 className="text-base font-medium text-ink">Health</h2>
+                  <Button variant="ghost" loading={query.isFetching} onClick={() => void query.refetch()} aria-label="Refresh health">
+                    {!query.isFetching && <RefreshCw className="size-4" strokeWidth={1.5} />} Refresh
+                  </Button>
+                </div>
+                {d.health.issues.length === 0 ? (
+                  <p className="flex items-center gap-2 text-sm text-brand-700">
+                    <CheckCircle2 className="size-4" /> No issues reported by Meta.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {d.health.issues.map((issue, i) => (
+                      <li key={i} className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                        <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                        <span>
+                          <strong className="font-medium">{issue.entity}:</strong> {issue.message}
+                          {issue.solution && <span className="block text-amber-800">{issue.solution}</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-auto pt-4">
+                  <p className="text-sm font-medium text-ink">
+                    Broadcast limit: {d.limits.tier ? (TIER_LABEL[d.limits.tier] ?? words(d.limits.tier)) : 'Unknown'} <span className="font-normal text-slate-500">customers / 24h</span>
+                  </p>
+                  <Meter
+                    label="Broadcast limit used in the last 24 hours"
+                    used={d.limits.used}
+                    limit={d.limits.unlimited ? null : d.limits.limit}
+                    caption={d.limits.unlimited ? `${num(d.limits.used)} used, no limit` : d.limits.limit === null ? `${num(d.limits.used)} used` : `${num(d.limits.used)} used · ${num(d.limits.remaining ?? 0)} left`}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">{d.health.lastWebhookAt ? `Last event from WhatsApp ${relativeTime(d.health.lastWebhookAt)}` : 'No events received from WhatsApp yet'}</p>
+                </div>
+              </Card>
+            </section>
+          )}
+
+          <section aria-label="Overview" className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+            <Stat icon={Send} label="Messages sent" value={num(o.messages.sent)} hint={change(o.messages.sent, o.messages.prevSent, range)} to={can('conversations:view_all') ? `${base}/analytics` : undefined} />
+            <Stat icon={CheckCheck} label="Delivered" value={pct(o.messages.delivered, o.messages.sent)} hint={`${num(o.messages.delivered)} of ${num(o.messages.sent)} sent`} />
+            <Stat icon={Eye} label="Read" value={pct(o.messages.read, o.messages.sent)} hint={`${num(o.messages.read)} read ${r.period}`} />
+            <Stat icon={MessageSquare} label="Replies received" value={num(o.messages.received)} hint={`${num(o.conversationsWeek)} chats active ${r.period}`} to={`${base}/inbox?v=all`} />
+            <Stat icon={Clock} label="Open chats" value={num(o.openChats)} hint="Inside the 24-hour window" to={`${base}/inbox`} />
+            <Stat icon={Zap} label="Automations live" value={num(live)} hint={live ? automations(o) : 'No flows, reminders or triggers are on'} to={`${base}/flows`} />
           </section>
 
           <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
-            <Widget title="Messages, last 14 days" className="xl:col-span-2">
-              <MirrorChart days={d.trend} />
+            <Widget title={`Messages, ${range === 'today' ? 'last 7 days' : r.period.replace('in the ', '')}`} className="xl:col-span-2">
+              {d.trend.every((t) => !t.sent && !t.received) ? (
+                <EmptyWidget icon={MessageSquare} text="No messages yet in this period. Sent and received messages are charted here day by day." />
+              ) : (
+                <MirrorChart days={d.trend} />
+              )}
             </Widget>
-            <Widget title="Delivery, last 7 days" action={o.messages.failed > 0 && can('conversations:view_all') ? <WidgetLink to={`${base}/analytics`}>See failures</WidgetLink> : undefined}>
-              <DeliveryLadder m={o.messages} />
+            <Widget title={`Delivery, ${r.short.toLowerCase()}`} action={o.messages.failed > 0 && can('conversations:view_all') ? <WidgetLink to={`${base}/analytics`}>See failures</WidgetLink> : undefined}>
+              {o.messages.sent === 0 && o.messages.failed === 0 ? <EmptyWidget icon={Send} text={`Nothing sent ${r.period}.`} /> : <DeliveryLadder m={o.messages} />}
             </Widget>
           </div>
+
+          <Widget title="Customers" action={<WidgetLink to={`${base}/audience`}>Open audience</WidgetLink>}>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <MiniStat label="Total contacts" value={num(o.customers.total)} />
+              <MiniStat label={`New ${r.period}`} value={num(o.customers.new)} hint={change(o.customers.new, o.customers.prevNew, range)} />
+              <MiniStat label={`Messaged you ${r.period}`} value={num(o.customers.active)} />
+              <MiniStat label="Opted out" value={num(o.customers.optedOut)} tone={o.customers.optedOut ? 'text-red-600' : undefined} />
+            </div>
+            {o.customers.total > 0 && <StageBars stages={o.customers.stages} total={o.customers.total} />}
+          </Widget>
 
           <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
             <Widget title="Recent activity" className="xl:col-span-2">
               {d.activity.length === 0 ? (
-                <p className="text-sm text-slate-500">Chats, broadcasts, template decisions and reminders show up here as they happen.</p>
+                <EmptyWidget icon={CalendarClock} text="Chats, broadcasts, template decisions and reminders show up here as they happen." />
               ) : (
                 <ul className="-mx-5 -mb-5 divide-y divide-slate-100 border-t border-slate-100">
                   {d.activity.map((a) => {
@@ -149,61 +289,6 @@ export function DashboardPage() {
                 </ul>
               )}
             </Widget>
-
-            <Widget title="WhatsApp number" action={<WidgetLink to={`${base}/whatsapp`}>{d.waba ? 'Manage' : 'Connect'}</WidgetLink>}>
-              {d.waba && d.health ? (
-                <>
-                  <div className="flex items-center gap-3">
-                    {d.profile.logoUrl ? (
-                      <img src={d.profile.logoUrl} alt="" className="size-10 rounded-full border border-slate-200 object-cover" />
-                    ) : (
-                      <span className="flex size-10 items-center justify-center rounded-full bg-brand-100 text-sm font-medium text-brand-700">{d.profile.businessName.slice(0, 2).toUpperCase()}</span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-ink">{d.profile.displayName ?? d.profile.businessName}</p>
-                      <p className="truncate text-sm text-slate-500 tabular-nums">{d.profile.phoneNumber}</p>
-                    </div>
-                    <StatusBadge status={d.waba.status} label={d.waba.status === 'connected' ? 'Connected' : d.waba.status === 'pending' ? 'Pending' : 'Disconnected'} />
-                  </div>
-                  {d.waba.status === 'disconnected' && d.waba.lastError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{d.waba.lastError}</p>}
-                  <Rows>
-                    <Row label="Quality rating">
-                      <span className={cn('inline-flex items-center gap-2', QUALITY[d.health.qualityRating ?? '']?.text)} title={QUALITY[d.health.qualityRating ?? '']?.help ?? 'Meta rates a number once it has sent enough messages.'}>
-                        <span className={cn('size-2 rounded-full', QUALITY[d.health.qualityRating ?? '']?.dot ?? 'bg-slate-300')} />
-                        {QUALITY[d.health.qualityRating ?? '']?.label ?? 'Not rated yet'}
-                      </span>
-                    </Row>
-                    <Row label="Sending">{reviewBadge(d.health.canSendMessage)}</Row>
-                    <Row label="Number status">{reviewBadge(d.health.phoneStatus)}</Row>
-                    <Row label="Display name">{reviewBadge(d.waba.displayNameStatus)}</Row>
-                    <Row label="Business verification">{reviewBadge(d.waba.businessVerification)}</Row>
-                    <Row label="Account review">{reviewBadge(d.waba.accountReview)}</Row>
-                    <Row label="WABA">
-                      <span className="text-xs">{d.waba.wabaName ? `${d.waba.wabaName}, ` : ''}</span>
-                      <span className="font-mono text-xs">{d.waba.wabaId}</span>
-                    </Row>
-                  </Rows>
-                  {d.health.issues.length > 0 && (
-                    <ul className="mt-4 space-y-2">
-                      {d.health.issues.map((issue, i) => (
-                        <li key={i} className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                          <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-                          <span>
-                            <strong className="font-medium">{issue.entity}:</strong> {issue.message}
-                            {issue.solution && <span className="block text-amber-800">{issue.solution}</span>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-slate-500">No WhatsApp Business Account is connected yet. Its health and limits appear here.</p>
-              )}
-            </Widget>
-          </div>
-
-          <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-4">
             <Widget title="Templates" action={<WidgetLink to={`${base}/templates`}>Open</WidgetLink>}>
               <p className="text-2xl leading-8 font-medium text-ink tabular-nums">
                 {num(d.limits.templates.approved)} <span className="text-sm font-normal text-slate-500">approved</span>
@@ -216,26 +301,18 @@ export function DashboardPage() {
                 </Row>
               </Rows>
             </Widget>
-            <Widget title="Messaging limit">
+          </div>
+
+          <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+            <Widget title="Automations" action={<WidgetLink to={`${base}/reminders`}>Date reminders</WidgetLink>}>
               <p className="text-2xl leading-8 font-medium text-ink tabular-nums">
-                {d.limits.tier ? (TIER_LABEL[d.limits.tier] ?? words(d.limits.tier)) : 'Unknown'} <span className="text-sm font-normal text-slate-500">customers per 24 hours</span>
-              </p>
-              <Meter
-                label="Used in the last 24 hours"
-                used={d.limits.used}
-                limit={d.limits.unlimited ? null : d.limits.limit}
-                caption={d.limits.unlimited ? `${num(d.limits.used)} used, no limit` : d.limits.limit === null ? `${num(d.limits.used)} used` : `${num(d.limits.used)} used, ${num(d.limits.remaining ?? 0)} remaining`}
-              />
-              <p className="mt-3 text-xs text-slate-500">Counts customers you messaged first with a template. Replies within 24 hours are free of this limit.</p>
-            </Widget>
-            <Widget title="Date reminders" action={<WidgetLink to={`${base}/reminders`}>Open</WidgetLink>}>
-              <p className="text-2xl leading-8 font-medium text-ink tabular-nums">
-                {num(o.remindersDue)} <span className="text-sm font-normal text-slate-500">due in 7 days</span>
+                {num(o.remindersDue)} <span className="text-sm font-normal text-slate-500">reminders due in 7 days</span>
               </p>
               <Rows>
                 <Row label="Live reminders">{num(o.activeReminders)}</Row>
                 <Row label="Live flows">{num(o.activeFlows)}</Row>
-                <Row label="Broadcasts running">{num(o.campaignsRunning)}</Row>
+                <Row label="Keyword triggers">{num(o.keywordTriggers)}</Row>
+                <Row label="Broadcasts running or scheduled">{num(o.campaignsRunning)}</Row>
               </Rows>
             </Widget>
             <Widget title="Plan" action={<WidgetLink to={`${base}/billing`}>Billing</WidgetLink>}>
@@ -255,7 +332,7 @@ export function DashboardPage() {
             </Widget>
           </div>
 
-          <Widget title="Connectors">
+          <Widget title="Connectors" action={<WidgetLink to={`${base}/integrations`}>All integrations</WidgetLink>}>
             <ul className="grid grid-cols-1 gap-x-8 gap-y-1 md:grid-cols-2">
               {d.connectors.map((c) => {
                 const Icon = CONNECTOR_ICON[c.key] ?? Blocks;
@@ -281,17 +358,74 @@ export function DashboardPage() {
   );
 }
 
+const StatusCell = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="min-w-0">
+    <dt className="mb-1 truncate text-xs text-slate-500">{label}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+function MiniStat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
+  return (
+    <div className="rounded-xl bg-slate-50 px-4 py-3">
+      <p className="truncate text-sm text-slate-500">{label}</p>
+      <p className={cn('mt-1 text-2xl leading-8 font-medium text-ink tabular-nums', tone)}>{value}</p>
+      {hint && <p className="truncate text-xs text-slate-500">{hint}</p>}
+    </div>
+  );
+}
+
+/** Contacts per lifecycle stage, as one stacked bar with a legend. */
+function StageBars({ stages, total }: { stages: { stage: string; count: number }[]; total: number }) {
+  const { workspace } = useWorkspace();
+  const defs = useStages(workspace.id);
+  const info = (key: string) => defs.data?.find((s) => s.key === key);
+  const rows = stages.slice(0, 6);
+  return (
+    <div className="mt-5">
+      <p className="mb-2 text-sm font-medium text-ink">By lifecycle stage</p>
+      <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100">
+        {rows.map((s) => (
+          <div key={s.stage} className={cn('h-full', STAGE_TONE[info(s.stage)?.color ?? 'gray'].dot)} style={{ width: `${(s.count / total) * 100}%` }} title={`${info(s.stage)?.name ?? 'No stage'}: ${s.count}`} />
+        ))}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+        {rows.map((s) => (
+          <li key={s.stage} className="flex items-center gap-2">
+            <span className={cn('size-2 rounded-full', STAGE_TONE[info(s.stage)?.color ?? 'gray'].dot)} />
+            <span className="text-slate-600">{info(s.stage)?.name ?? (s.stage === 'none' ? 'No stage' : words(s.stage))}</span>
+            <span className="font-medium text-ink tabular-nums">{num(s.count)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function EmptyWidget({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10 text-center">
+      <span className="rounded-full bg-slate-100 p-3 text-slate-400">
+        <Icon className="size-5" strokeWidth={1.5} />
+      </span>
+      <p className="max-w-xs text-sm text-slate-500">{text}</p>
+    </div>
+  );
+}
+
 function automations(o: DashboardData['overview']): string {
   const part = (n: number, one: string, many = `${one}s`) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
   return [...part(o.activeFlows, 'flow'), ...part(o.activeReminders, 'reminder'), ...part(o.keywordTriggers, 'keyword trigger'), ...part(o.campaignsRunning, 'broadcast')].join(', ');
 }
 
-function Stat({ label, value, hint, to }: { label: string; value: string; hint: string; to?: string }) {
+function Stat({ icon: Icon, label, value, hint, to }: { icon: LucideIcon; label: string; value: string; hint: string; to?: string }) {
   const body = (
     <Card className={cn('h-full p-5', to && 'transition-colors hover:border-slate-400')}>
-      <p className="text-sm text-slate-500">{label}</p>
+      <p className="flex items-center gap-2 text-sm text-slate-500">
+        <Icon className="size-4 text-slate-400" strokeWidth={1.5} /> {label}
+      </p>
       <p className="mt-2 text-3xl leading-9 font-medium text-ink tabular-nums">{value}</p>
-      <p className="mt-1 text-sm text-slate-500">{hint}</p>
+      <p className="mt-1 line-clamp-2 text-xs text-slate-500">{hint}</p>
     </Card>
   );
   return to ? (

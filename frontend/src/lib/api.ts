@@ -276,9 +276,14 @@ export interface WhatsAppConnection {
   createdAt: string;
 }
 
+export type DashboardRange = 'today' | '7d' | '30d' | '90d';
+
 export interface DashboardData {
   generatedAt: string;
   overview: {
+    range: DashboardRange;
+    since: string;
+    customers: { total: number; new: number; prevNew: number; active: number; optedOut: number; stages: { stage: string; count: number }[] };
     contacts: number;
     newContacts: number;
     conversationsToday: number;
@@ -291,7 +296,7 @@ export interface DashboardData {
     remindersDue: number;
     keywordTriggers: number;
   };
-  /** Last 14 days, oldest first. */
+  /** One entry per day over the range (at least 7), oldest first. */
   trend: { day: string; sent: number; received: number }[];
   activity: { id: string; kind: 'chat' | 'campaign' | 'template' | 'reminder'; title: string; detail: string; status: string | null; path: string; at: string }[];
   profile: {
