@@ -5,6 +5,7 @@ import { logger } from '../../lib/logger.js';
 import type { UserDoc } from '../auth/user.model.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { ProviderConnection, type ConnectionDoc } from './connection.model.js';
+import { RegistrationPin } from './registrationPin.model.js';
 import { ProviderError, whatsappProvider, type ProviderCredentials } from './provider/index.js';
 
 export interface ConnectInput {
@@ -81,7 +82,19 @@ export async function registerNumber(conn: ConnectionDoc, pin: string): Promise<
   }
   conn.set({ registeredAt: new Date(), lastError: null });
   await conn.save();
+  // Meta keeps this PIN on the number after Disconnect; remember it for the next connect.
+  await RegistrationPin.updateOne(
+    { phoneNumberId: conn.phoneNumberId },
+    { $set: { pinEncrypted: encryptSecret(pin) } },
+    { upsert: true },
+  );
   return conn;
+}
+
+/** The PIN this number was last registered with through us, if any. */
+export async function savedRegistrationPin(phoneNumberId: string): Promise<string | null> {
+  const saved = await RegistrationPin.findOne({ phoneNumberId }).lean();
+  return saved ? decryptSecret(saved.pinEncrypted) : null;
 }
 
 /** Re-reads number health (quality rating, messaging tier) and confirms the token still works. */

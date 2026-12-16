@@ -128,6 +128,36 @@ describe('Embedded Signup', () => {
     await api().post(`/api/workspaces/${ws.id}/whatsapp/connection/register`).set(auth(owner)).send({ pin: '12' }).expect(400);
   });
 
+  it('a reconnect after Disconnect registers with the PIN the number already has', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    const first = await finish(owner, ws.id, { code: 'signup-code-777', wabaId: WABA_ID, phoneNumberId: PHONE_ID }).expect(200);
+    const pin = first.body.pin as string;
+    await api().delete(`/api/workspaces/${ws.id}/whatsapp/connection`).set(auth(owner)).expect(204);
+
+    const again = await finish(owner, ws.id, { code: 'signup-code-778', wabaId: WABA_ID, phoneNumberId: PHONE_ID }).expect(200);
+    expect(again.body.connection.registered).toBe(true);
+    expect(again.body.warning).toBeNull();
+    expect(fake.registered.at(-1)).toEqual({ phoneNumberId: PHONE_ID, pin });
+    // The saved PIN is reused, never sent back to the browser.
+    expect(again.body.pin).toBeNull();
+    expect(JSON.stringify(again.body)).not.toContain(pin);
+  });
+
+  it('a PIN entered by hand is remembered for the next connect', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    fake.registerError = new ProviderError('Two-step verification PIN mismatch', 'permanent', '133005');
+    await finish(owner, ws.id, { code: 'signup-code-881', wabaId: WABA_ID, phoneNumberId: PHONE_ID }).expect(200);
+    fake.registerError = null;
+    await api().post(`/api/workspaces/${ws.id}/whatsapp/connection/register`).set(auth(owner)).send({ pin: '135790' }).expect(200);
+    await api().delete(`/api/workspaces/${ws.id}/whatsapp/connection`).set(auth(owner)).expect(204);
+
+    const again = await finish(owner, ws.id, { code: 'signup-code-882', wabaId: WABA_ID, phoneNumberId: PHONE_ID }).expect(200);
+    expect(again.body.connection.registered).toBe(true);
+    expect(fake.registered.at(-1)).toEqual({ phoneNumberId: PHONE_ID, pin: '135790' });
+  });
+
   it('an expired code saves nothing; only owners can connect', async () => {
     const owner = await signup();
     const ws = await createWorkspace(owner);

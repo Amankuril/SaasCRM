@@ -8,7 +8,7 @@ import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { normalizePhone } from '../contacts/contact.service.js';
 import { ProviderConnection, toPublicConnection } from './connection.model.js';
-import { connectWhatsApp, getConnection, providerToAppError, refreshConnection, registerNumber } from './connection.service.js';
+import { connectWhatsApp, getConnection, providerToAppError, refreshConnection, registerNumber, savedRegistrationPin } from './connection.service.js';
 import { whatsappProvider } from './provider/index.js';
 import { processEvents } from './events.service.js';
 import { requestSync } from '../templates/templateSync.js';
@@ -67,9 +67,12 @@ connectionRouter.post('/connection/embedded-signup', requirePermission('provider
 
   await requestSync(req.workspace!._id, 'connect');
 
-  // Register for Cloud API. A number that already has two-step verification needs its existing PIN.
+  // Register for Cloud API. A number that already has two-step verification needs its existing PIN:
+  // the one typed in, else the one we registered it with before (it survives Disconnect), else a new one.
   let warning: string | null = null;
-  const pin = input.pin ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const saved = input.pin ? null : await savedRegistrationPin(conn.phoneNumberId);
+  const generated = !input.pin && !saved;
+  const pin = input.pin ?? saved ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
   try {
     await registerNumber((await getConnection(req.workspace!._id, true))!, pin);
   } catch (err) {
@@ -85,7 +88,7 @@ connectionRouter.post('/connection/embedded-signup', requirePermission('provider
   });
   const fresh = (await getConnection(req.workspace!._id))!;
   // A PIN we generated is shown once so the business can keep it (Meta asks for it to move the number later).
-  res.json({ connection: toPublicConnection(fresh), warning, pin: !warning && !input.pin ? pin : null });
+  res.json({ connection: toPublicConnection(fresh), warning, pin: !warning && generated ? pin : null });
 });
 
 connectionRouter.post('/connection/register', requirePermission('provider:manage'), async (req, res) => {
