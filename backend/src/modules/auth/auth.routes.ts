@@ -405,7 +405,7 @@ authRouter.post('/refresh', authLimiter, async (req, res) => {
   const token: unknown = req.cookies?.[REFRESH_COOKIE];
   if (typeof token !== 'string' || !token) throw unauthorized('Please log in.', 'REFRESH_MISSING');
 
-  const tokens = await rotateSession(token).catch((err) => {
+  const tokens = await rotateSession(token, req.get('user-agent')).catch((err) => {
     res.clearCookie(REFRESH_COOKIE, { ...refreshCookieOptions, maxAge: undefined });
     throw err;
   });

@@ -48,7 +48,7 @@ export async function startSession(user: UserDoc, req: Request, portal: 'app' | 
   return { refreshToken, accessToken: accessTokenFor(session), userId: user.id };
 }
 
-export async function rotateSession(refreshToken: string): Promise<IssuedTokens> {
+export async function rotateSession(refreshToken: string, userAgent?: string | null): Promise<IssuedTokens> {
   const hash = hashToken(refreshToken);
   const session = await Session.findOne({ tokenHash: hash });
 
@@ -57,6 +57,17 @@ export async function rotateSession(refreshToken: string): Promise<IssuedTokens>
     if (previous && isUsable(previous)) {
       if (Date.now() - previous.lastUsedAt.getTime() <= ROTATION_GRACE_MS) {
         return { accessToken: accessTokenFor(previous), userId: previous.userId.toString() };
+      }
+      // The same browser sending the old token means the new cookie never arrived (the response
+      // was cut off by a tab switch, reload or close). Hand out a fresh token instead of logging out.
+      const ua = userAgent?.slice(0, 300) ?? null;
+      if (ua && previous.userAgent && ua === previous.userAgent) {
+        const nextToken = generateOpaqueToken();
+        previous.tokenHash = hashToken(nextToken);
+        previous.lastUsedAt = new Date();
+        previous.lastSeenAt = new Date();
+        await previous.save();
+        return { refreshToken: nextToken, accessToken: accessTokenFor(previous), userId: previous.userId.toString() };
       }
       // An old token was replayed after the grace window: assume it leaked and kill the session.
       previous.revokedAt = new Date();

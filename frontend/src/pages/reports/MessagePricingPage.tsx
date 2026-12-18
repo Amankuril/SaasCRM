@@ -3,9 +3,10 @@ import { ArrowLeft, Download, Info, ReceiptIndianRupee, RefreshCw } from 'lucide
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { TrendChart } from '../../components/TrendChart';
-import { Alert, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Select, Spinner, cn, errorMessage } from '../../components/ui';
+import { Alert, Button, Card, EmptyState, Field, LoadError, PageHeader, Select, Spinner, cn, errorMessage } from '../../components/ui';
 import { api, type MessagePricingReport } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { DatePicker } from '../../components/DateTimePicker';
 
 type Direction = 'all' | 'incoming' | 'outgoing';
 type Group = MessagePricingReport['range']['group'];
@@ -120,10 +121,10 @@ export function MessagePricingPage() {
       <Card className="mb-5 p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           <Field label="From" htmlFor="mp-from">
-            <Input id="mp-from" type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} invalid={!!rangeError} />
+            <DatePicker id="mp-from" value={from} max={to || today} onChange={setFrom} />
           </Field>
           <Field label="To" htmlFor="mp-to">
-            <Input id="mp-to" type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} invalid={!!rangeError} />
+            <DatePicker id="mp-to" value={to} min={from} max={today} onChange={setTo} />
           </Field>
           <Field label="Direction" htmlFor="mp-direction">
             <Select id="mp-direction" value={direction} onChange={(e) => setDirection(e.target.value as Direction)}>

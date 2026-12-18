@@ -82,7 +82,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: 'auto-replies', label: 'Keyword triggers', icon: Zap },
       { to: 'flows', label: 'Flow builder', icon: Workflow },
       { to: 'sequences', label: 'Sequences', icon: ListOrdered },
-      { to: 'facebook', label: 'Facebook Leads', icon: Target, permission: 'ads:view' },
+      { to: 'facebook', label: 'Facebook Ads', icon: Target, permission: 'ads:view' },
       { to: 'reminders', label: 'Date reminders', icon: CalendarClock },
       { to: 'forms', label: 'Forms', icon: ClipboardList },
       { to: 'ai', label: 'AI agent', icon: Bot },

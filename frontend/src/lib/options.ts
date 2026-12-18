@@ -47,8 +47,9 @@ export function timeZones(current?: string): string[] {
   return current && !zones.includes(current) ? [current, ...zones] : zones;
 }
 
+/** "16 Dec 2026" (and ", 09:46 pm"): one day-month-year style everywhere, whatever the browser's language. */
 export function formatDate(value: string, withTime = false): string {
-  return new Date(value).toLocaleString(undefined, {
+  return new Date(value).toLocaleString('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

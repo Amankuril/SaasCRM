@@ -48,9 +48,10 @@ export function IntegrationsPage() {
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {INTEGRATIONS.map((i) => (
+        {/* Ready ones first; the rest are clearly "coming soon" with nothing to click. */}
+        {[...INTEGRATIONS].sort((a, b) => Number(!!b.to) - Number(!!a.to)).map((i) => (
           <article key={i.key} className={cn('flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-surface transition', i.to && 'hover:border-slate-400')}>
-            <div className="flex h-24 items-center justify-center">{i.logo}</div>
+            <div className={cn('flex h-24 items-center justify-center', !i.to && 'opacity-60 grayscale')}>{i.logo}</div>
             <div className="flex-1 px-5 pb-4">
               <h2 className="text-base font-medium text-ink">{i.name}</h2>
               <p className="mt-1.5 text-sm text-slate-500">{i.description}</p>
@@ -59,17 +60,12 @@ export function IntegrationsPage() {
               {i.to ? (
                 <>
                   <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">Available</span>
-                  <Link to={`/w/${workspace.id}/${i.to}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3.5 py-1.5 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50">
+                  <Link to={`/w/${workspace.id}/${i.to}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700">
                     Connect <ArrowRight className="size-4" />
                   </Link>
                 </>
               ) : (
-                <>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">Coming soon</span>
-                  <span className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-1.5 text-sm font-medium text-slate-400" aria-disabled="true">
-                    Connect <ArrowRight className="size-4" />
-                  </span>
-                </>
+                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">Coming soon</span>
               )}
             </div>
           </article>

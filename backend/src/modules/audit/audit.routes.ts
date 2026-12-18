@@ -5,19 +5,46 @@ import { requirePermission } from '../../middleware/workspace.js';
 import { User } from '../auth/user.model.js';
 import { AuditLog } from './auditLog.model.js';
 
+/** Audit filter groups: which action prefixes each one covers. */
+export const AUDIT_CATEGORIES = {
+  whatsapp: /^whatsapp\./,
+  templates: /^template\./,
+  flows: /^(flow|auto_reply|sequence|reminders?|form|ai)\./,
+  campaigns: /^(campaign|contact_list)\./,
+  team: /^(member|invitation)\./,
+  contacts: /^(contacts?|conversation)\./,
+  settings: /^(workspace|billing|api_key|webhook|fbads|admin)\./,
+} as const;
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const querySchema = z.object({
   before: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  category: z.enum(Object.keys(AUDIT_CATEGORIES) as [keyof typeof AUDIT_CATEGORIES, ...(keyof typeof AUDIT_CATEGORIES)[]]).optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 /** Mounted at /api/workspaces/:workspaceId/audit-logs (workspace already loaded). */
 export const auditRouter = Router({ mergeParams: true });
 
 auditRouter.get('/', requirePermission('audit:read'), async (req, res) => {
-  const { before, limit } = parse(querySchema, req.query);
+  const { before, limit, category, q } = parse(querySchema, req.query);
+  // Search matches the action text ("template submitted") or the person who did it.
+  let actorMatch: unknown[] = [];
+  if (q) {
+    const re = new RegExp(escapeRegex(q), 'i');
+    const people = await User.find({ $or: [{ name: re }, { email: re }] }).select('_id').limit(200).lean();
+    actorMatch = people.map((u) => u._id);
+  }
+  const actionFilters = [
+    ...(category ? [{ action: AUDIT_CATEGORIES[category] }] : []),
+    ...(q ? [{ $or: [{ action: new RegExp(q.split(/\s+/).map(escapeRegex).join('[._ ]'), 'i') }, { 'metadata.name': new RegExp(escapeRegex(q), 'i') }, { actorUserId: { $in: actorMatch } }] }] : []),
+  ];
   const filter = {
     workspaceId: req.workspace!._id,
     ...(before ? { _id: { $lt: objectId(before, 'Cursor') } } : {}),
+    ...(actionFilters.length ? { $and: actionFilters } : {}),
   };
   const rows = await AuditLog.find(filter).sort({ _id: -1 }).limit(limit + 1).lean();
   const page = rows.slice(0, limit);

@@ -33,6 +33,8 @@ export function AutomationsTab() {
   });
   const [templates, setTemplates] = useState(false);
   const [renaming, setRenaming] = useState<FlowSummary | null>(null);
+  // New automations are named up front, so the list never fills with "Untitled automation".
+  const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<FlowSummary | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['flows', workspace.id] });
@@ -41,12 +43,13 @@ export function AutomationsTab() {
   const open = (id: string) => navigate(`/w/${workspace.id}/flows/${id}`);
 
   const create = useMutation({
-    mutationFn: async (template?: FlowTemplate) => {
-      const { flow } = await api.post<{ flow: FlowDetail }>(base, { name: template?.name ?? 'Untitled automation' });
+    mutationFn: async ({ template, name }: { template?: FlowTemplate; name?: string }) => {
+      const { flow } = await api.post<{ flow: FlowDetail }>(base, { name: name?.trim() || template?.name || nextName() });
       if (template) await api.patch(`${base}/${flow.id}`, { draftGraph: template.graph(), description: template.description });
       return flow;
     },
     onSuccess: (flow) => {
+      setNaming(false);
       void refresh();
       open(flow.id);
     },
@@ -87,6 +90,11 @@ export function AutomationsTab() {
   });
 
   const flows = list.data?.flows ?? [];
+  const nextName = () => {
+    let n = flows.length + 1;
+    while (flows.some((f) => f.name === `Automation ${n}`)) n++;
+    return `Automation ${n}`;
+  };
   const needle = q.trim().toLowerCase();
   const shown = flows.filter((f) => (status === 'all' || f.status === status) && (!needle || f.name.toLowerCase().includes(needle)));
   const toggleGuide = () => {
@@ -102,7 +110,7 @@ export function AutomationsTab() {
     <>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Automations</h1>
+          <h1 className="text-2xl leading-8 font-medium text-ink">Flow builder</h1>
           <p className="mt-1 text-sm text-slate-500">Chatbots and automations that reply, ask, tag and hand off for you.</p>
         </div>
         {canManage && (
@@ -110,7 +118,7 @@ export function AutomationsTab() {
             <Button variant="secondary" onClick={() => setTemplates(true)}>
               <LayoutTemplate className="size-4" /> Browse templates
             </Button>
-            <Button loading={create.isPending && !templates} onClick={() => create.mutate(undefined)}>
+            <Button onClick={() => setNaming(true)}>
               <Plus className="size-4" /> New automation
             </Button>
           </div>
@@ -170,7 +178,7 @@ export function AutomationsTab() {
                 <Button variant="secondary" onClick={() => setTemplates(true)}>
                   Browse templates
                 </Button>
-                <Button loading={create.isPending} onClick={() => create.mutate(undefined)}>
+                <Button onClick={() => setNaming(true)}>
                   <Plus className="size-4" /> New automation
                 </Button>
               </div>
@@ -267,7 +275,7 @@ export function AutomationsTab() {
                 key={t.key}
                 type="button"
                 disabled={create.isPending}
-                onClick={() => create.mutate(t)}
+                onClick={() => create.mutate({ template: t })}
                 className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 disabled:opacity-60"
               >
                 <span className="mb-2 inline-flex rounded-lg bg-brand-50 p-2 text-brand-700">
@@ -280,7 +288,42 @@ export function AutomationsTab() {
           </div>
         </Dialog>
       )}
+      {naming && <NameDialog suggested={nextName()} busy={create.isPending} error={create.error} onClose={() => setNaming(false)} onCreate={(name) => create.mutate({ name })} />}
     </>
+  );
+}
+
+function NameDialog({ suggested, busy, error, onClose, onCreate }: { suggested: string; busy: boolean; error: unknown; onClose: () => void; onCreate: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const submit = () => onCreate(name.trim() || suggested);
+  return (
+    <Dialog
+      icon={<Workflow className="size-4" />}
+      title="New automation"
+      subtitle="Give it a name you will recognise in the list"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={busy} onClick={submit}>
+            Create
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Field label="Automation name" htmlFor="new-flow-name" hint='For example "Keyword: price" or "Welcome new leads"' error={error ? errorMessage(error) : undefined}>
+          <Input id="new-flow-name" autoFocus value={name} placeholder={suggested} maxLength={120} onChange={(e) => setName(e.target.value)} />
+        </Field>
+      </form>
+    </Dialog>
   );
 }
 

@@ -49,6 +49,7 @@ export function DatePicker({
   value,
   onChange,
   min,
+  max,
   disabled,
   id,
   placeholder = 'Pick a date',
@@ -57,6 +58,8 @@ export function DatePicker({
   onChange: (date: string) => void;
   /** Earliest selectable day ("YYYY-MM-DD"). */
   min?: string;
+  /** Latest selectable day ("YYYY-MM-DD"). */
+  max?: string;
   disabled?: boolean;
   id?: string;
   placeholder?: string;
@@ -122,7 +125,7 @@ export function DatePicker({
             ))}
             {Array.from({ length: days }, (_, i) => {
               const day = ymd(view.y, view.m, i + 1);
-              const blocked = !!min && day < min;
+              const blocked = (!!min && day < min) || (!!max && day > max);
               const picked = day === value;
               return (
                 <button

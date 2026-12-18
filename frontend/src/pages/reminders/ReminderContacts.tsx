@@ -10,6 +10,7 @@ import { ImportDialog } from './ImportDialog';
 import { Pager } from './Pager';
 import { RECURRENCE_LABEL, dateTime, ruleIdText } from './shared';
 import { formatPhone } from '../../lib/phone';
+import { DatePicker } from '../../components/DateTimePicker';
 
 const STATUS: Record<ReminderRecord['status'], { badge: string; label: string }> = {
   active: { badge: 'active', label: 'Scheduled' },
@@ -329,7 +330,16 @@ function RecordDialog({ setup, category, url, record, onClose, onSaved }: { setu
         {repeats && category.key !== 'birthdays' && (
           <>
             <Field label="Stop after date" htmlFor="rec-end" error={err('endDate')} hint="Optional">
-              <Input id="rec-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <DatePicker id="rec-end" value={endDate} onChange={setEndDate} placeholder="No end date" />
+                </div>
+                {endDate && (
+                  <button type="button" className="text-xs font-medium text-slate-600 underline" onClick={() => setEndDate('')}>
+                    Clear
+                  </button>
+                )}
+              </div>
             </Field>
             <Field label="Number of cycles" htmlFor="rec-cycles" hint="Optional, for example 24 EMIs">
               <Input id="rec-cycles" type="number" min={1} max={1000} value={maxCycles} onChange={(e) => setMaxCycles(e.target.value)} />

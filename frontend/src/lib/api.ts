@@ -50,23 +50,39 @@ export interface LoginChallenge {
   resendInSeconds: number;
 }
 
-/** Single-flight refresh so parallel 401s trigger only one /refresh call. */
+/**
+ * Single-flight refresh so parallel 401s trigger only one /refresh call. Across tabs, a Web Lock
+ * makes them take turns, so two tabs never send the same refresh cookie at once.
+ */
 export function refreshAccessToken(): Promise<string | null> {
-  refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-    .then(async (res) => {
-      if (!res.ok) {
-        lastRefreshError = ((await res.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code ?? null;
+  const run = () =>
+    fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) {
+          // A gateway or server hiccup is not a logout.
+          if (res.status >= 500) {
+            lastRefreshError = 'NETWORK';
+            return null;
+          }
+          lastRefreshError = ((await res.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code ?? null;
+          return null;
+        }
+        lastRefreshError = null;
+        const body = (await res.json()) as AuthPayload;
+        accessToken = body.accessToken;
+        return body.accessToken;
+      })
+      .catch(() => {
+        lastRefreshError = 'NETWORK';
         return null;
-      }
-      lastRefreshError = null;
-      const body = (await res.json()) as AuthPayload;
-      accessToken = body.accessToken;
-      return body.accessToken;
-    })
-    .catch(() => null)
-    .finally(() => {
+      });
+  if (!refreshing) {
+    // Web Locks resolves with the callback's own promise result (lib.dom types it as a nested promise).
+    const locked = typeof navigator !== 'undefined' && navigator.locks ? (navigator.locks.request('zc-auth-refresh', run) as unknown as Promise<string | null>) : run();
+    refreshing = locked.finally(() => {
       refreshing = null;
     });
+  }
   return refreshing;
 }
 
@@ -91,6 +107,8 @@ async function request<T>(method: Method, path: string, body?: unknown, retry = 
     const code = ((await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code;
     const token = code === 'SESSION_REPLACED' ? null : await refreshAccessToken();
     if (token) return request<T>(method, path, body, false);
+    // Offline or the server is down: keep the session and let the call fail like any other error.
+    if (lastRefreshError === 'NETWORK') throw new ApiError(503, 'NETWORK_ERROR', 'Could not reach the server. Check your connection and try again.');
     onSessionExpired?.(code === 'SESSION_REPLACED' || lastRefreshError === 'SESSION_REPLACED' ? 'replaced' : 'expired');
   }
 

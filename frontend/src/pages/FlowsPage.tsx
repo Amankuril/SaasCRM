@@ -11,14 +11,15 @@ import { FlowRunsTab } from './flows/FlowRunsTab';
 
 export { FLOW_STATUS } from './flows/shared';
 
+// Tab names say they are about flows, so they don't read as copies of the main menu's Dashboard, Inbox or Facebook Ads.
 const TABS: { key: string; label: string; icon: LucideIcon }[] = [
-  { key: 'dashboard', label: 'Dashboard', icon: BarChart3 },
-  { key: 'builder', label: 'Automations', icon: Workflow },
-  { key: 'appointments', label: 'Appointments', icon: CalendarCheck },
-  { key: 'conversations', label: 'Conversations', icon: MessagesSquare },
+  { key: 'builder', label: 'Flows', icon: Workflow },
+  { key: 'dashboard', label: 'Flow stats', icon: BarChart3 },
+  { key: 'conversations', label: 'Flow runs', icon: MessagesSquare },
+  { key: 'appointments', label: 'Booked appointments', icon: CalendarCheck },
   { key: 'data', label: 'Collected data', icon: Database },
-  { key: 'ads', label: 'Ads', icon: Megaphone },
-  { key: 'docs', label: 'Documentation', icon: BookOpen },
+  { key: 'ads', label: 'Ad entry points', icon: Megaphone },
+  { key: 'docs', label: 'Guide', icon: BookOpen },
 ];
 
 /** The Flow Builder module: one page, seven tabs (kept in ?tab= so links and refresh keep the tab). */
