@@ -20,6 +20,7 @@ import {
   Menu,
   MessageCircle,
   MessageSquare,
+  PhoneCall,
   Plus,
   ReceiptIndianRupee,
   ScrollText,
@@ -67,6 +68,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: 'inbox', label: 'Team inbox', icon: MessageSquare, badge: 'inbox' },
       { to: 'audience', label: 'Audience', icon: Contact, alsoActive: ['contacts'] },
+      { to: 'calling', label: 'Calling', icon: PhoneCall, permission: 'calling:view' },
     ],
   },
   {

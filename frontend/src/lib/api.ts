@@ -223,7 +223,9 @@ export type Permission =
   | 'ai:manage'
   | 'forms:manage'
   | 'developer:manage'
-  | 'audit:read';
+  | 'audit:read'
+  | 'calling:view'
+  | 'calling:manage';
 
 export interface User {
   id: string;
@@ -1212,8 +1214,8 @@ export interface BoardTask {
 
 // ---- Appointments ----
 
-export type AppointmentStatus = 'scheduled' | 'confirmed' | 'completed' | 'cancelled' | 'no_show';
-export type AppointmentSource = 'ai_assistant' | 'flow' | 'manual' | 'api';
+export type AppointmentStatus = 'requested' | 'scheduled' | 'confirmed' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
+export type AppointmentSource = 'ai_assistant' | 'flow' | 'manual' | 'api' | 'booking_page' | 'calling' | 'whatsapp';
 
 export interface Appointment {
   id: string;

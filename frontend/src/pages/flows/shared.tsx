@@ -93,6 +93,8 @@ export const td = (extra?: string) => cn('px-4 py-3 align-middle', extra);
 
 /** Appointment statuses as the Flow Builder module words them. */
 export const FLOW_APPT_STATUS: Record<AppointmentStatus, { label: string; badge: string }> = {
+  requested: { label: 'Requested', badge: 'booked' },
+  checked_in: { label: 'Arrived', badge: 'confirmed' },
   scheduled: { label: 'Booked', badge: 'booked' },
   confirmed: { label: 'Confirmed', badge: 'confirmed' },
   completed: { label: 'Completed', badge: 'completed' },

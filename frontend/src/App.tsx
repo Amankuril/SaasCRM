@@ -54,6 +54,19 @@ import { PipelinePage } from './pages/audience/PipelinePage';
 import { TaskBoardPage } from './pages/audience/TaskBoardPage';
 import { SegmentsPage } from './pages/audience/SegmentsPage';
 import { BroadcastLayout } from './pages/broadcast/BroadcastLayout';
+import { CallingLayout } from './pages/calling/CallingLayout';
+import { CallingDashboardPage } from './pages/calling/CallingDashboardPage';
+import { LeadsPage as CallingLeadsPage } from './pages/calling/LeadsPage';
+import { CallLogsPage } from './pages/calling/CallLogsPage';
+import { CallingFollowUpsPage } from './pages/calling/CallingFollowUpsPage';
+import { FrontDeskPage } from './pages/calling/FrontDeskPage';
+import { RecordingsPage } from './pages/calling/RecordingsPage';
+import { CallingReportsPage } from './pages/calling/CallingReportsPage';
+import { CallersPage } from './pages/calling/CallersPage';
+import { AutomationsPage } from './pages/calling/AutomationsPage';
+import { ClinicSetupPage } from './pages/calling/ClinicSetupPage';
+import { CallingSettingsPage } from './pages/calling/CallingSettingsPage';
+import { BookingPage } from './pages/book/BookingPage';
 import { ContactListsPage } from './pages/broadcast/ContactListsPage';
 import { BroadcastGuidePage } from './pages/broadcast/BroadcastGuidePage';
 import { RetargetPage } from './pages/broadcast/RetargetPage';
@@ -117,6 +130,7 @@ export function App() {
       <Route path="/privacy" element={<PublicPage slug="privacy" />} />
       <Route path="/terms" element={<PublicPage slug="terms" />} />
       <Route path="/support" element={<PublicPage slug="support" />} />
+      <Route path="/book/:workspaceId" element={<BookingPage />} />
 
       <Route path="/w/:workspaceId" element={<RequireAuth><WorkspaceLayout /></RequireAuth>}>
         <Route index element={<DashboardPage />} />
@@ -132,6 +146,19 @@ export function App() {
           <Route path="pipeline" element={<PipelinePage />} />
           <Route path="tasks" element={<TaskBoardPage />} />
           <Route path="appointments" element={<AppointmentsPage />} />
+        </Route>
+        <Route path="calling" element={<CallingLayout />}>
+          <Route index element={<CallingDashboardPage />} />
+          <Route path="leads" element={<CallingLeadsPage />} />
+          <Route path="calls" element={<CallLogsPage />} />
+          <Route path="followups" element={<CallingFollowUpsPage />} />
+          <Route path="front-desk" element={<FrontDeskPage />} />
+          <Route path="recordings" element={<RecordingsPage />} />
+          <Route path="reports" element={<CallingReportsPage />} />
+          <Route path="team" element={<CallersPage />} />
+          <Route path="automations" element={<AutomationsPage />} />
+          <Route path="clinic" element={<ClinicSetupPage />} />
+          <Route path="settings" element={<CallingSettingsPage />} />
         </Route>
         <Route element={<BroadcastLayout />}>
           <Route path="broadcast" element={<ContactListsPage />} />

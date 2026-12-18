@@ -11,8 +11,10 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover, avatarTone, initials } from './shared';
 import { formatPhone } from '../../lib/phone';
 
-const SOURCE_LABEL: Record<AppointmentSource, string> = { ai_assistant: 'AI assistant', flow: 'Flow', manual: 'Added by team', api: 'API' };
+const SOURCE_LABEL: Record<AppointmentSource, string> = { ai_assistant: 'AI assistant', flow: 'Flow', manual: 'Added by team', api: 'API', booking_page: 'Booking page', calling: 'Calling', whatsapp: 'WhatsApp' };
 const STATUS: Record<AppointmentStatus, { label: string; tone: string }> = {
+  requested: { label: 'Requested', tone: 'bg-amber-50 text-amber-800 ring-amber-200' },
+  checked_in: { label: 'Arrived', tone: 'bg-brand-50 text-brand-700 ring-emerald-200' },
   scheduled: { label: 'Scheduled', tone: 'bg-sky-50 text-sky-700 ring-sky-200' },
   confirmed: { label: 'Confirmed', tone: 'bg-brand-50 text-brand-700 ring-emerald-200' },
   completed: { label: 'Done', tone: 'bg-brand-50 text-brand-700 ring-emerald-200' },
