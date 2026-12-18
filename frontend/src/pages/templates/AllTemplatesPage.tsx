@@ -108,7 +108,7 @@ export function AllTemplatesPage() {
         }
       />
 
-      <div className="space-y-3 px-4 py-4 sm:px-6">
+      <div className="space-y-3 px-4 py-4 sm:px-6 lg:px-8">
         {connection.loaded && !connection.connected && <NotConnectedAlert />}
         <SyncBar canManage={canManage} onSynced={setFlash} />
         {flash && (

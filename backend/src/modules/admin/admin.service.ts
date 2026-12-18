@@ -72,7 +72,7 @@ export function brandingOf(s: PlatformSettingsDoc): Branding {
   return {
     appName: b?.appName || DEFAULT_APP_NAME,
     brandColor: b?.brandColor || DEFAULT_BRAND_COLOR,
-    surface: (b?.surface as Branding['surface']) || 'soft',
+    surface: (b?.surface as Branding['surface']) || 'bright',
     logoUrl: b?.logo ? `/api/branding/logo?v=${b.logoVersion ?? '1'}` : null,
   };
 }

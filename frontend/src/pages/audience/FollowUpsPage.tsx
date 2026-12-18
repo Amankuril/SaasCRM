@@ -33,7 +33,7 @@ export function FollowUpsPage() {
   const memberName = (id: string | null) => (id ? members.data?.find((m) => m.userId === id)?.name : null);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
       <h1 className="text-2xl leading-8 font-medium text-ink">Follow-ups</h1>
       <p className="mt-0.5 mb-4 text-sm text-slate-500">Reminders to get back to customers. Add them from the Follow-up column in Audience.</p>
       <div className="mb-4 flex flex-wrap items-center gap-2">

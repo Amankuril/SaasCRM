@@ -77,7 +77,7 @@ adminBrandingRouter.patch('/branding', async (req, res) => {
 adminBrandingRouter.post('/branding/reset', async (req, res) => {
   clearPlatformSettingsCache();
   const s = await platformSettings();
-  s.set('branding', { appName: DEFAULT_APP_NAME, brandColor: DEFAULT_BRAND_COLOR, surface: 'soft', logo: null, logoVersion: null });
+  s.set('branding', { appName: DEFAULT_APP_NAME, brandColor: DEFAULT_BRAND_COLOR, surface: 'bright', logo: null, logoVersion: null });
   await s.save();
   clearPlatformSettingsCache();
   await adminLog(req, { action: 'admin.branding_changed', targetType: 'platform', metadata: { reset: true } });

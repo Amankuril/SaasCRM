@@ -161,6 +161,11 @@ export function AutoRepliesPage() {
           ) : rows.length === 0 ? (
           <EmptyState icon={<Zap className="size-5" />} title={status || q ? 'No auto replies match' : 'No keyword triggers yet'}>
             {status || q ? 'Try another filter or search.' : 'Create one to answer common questions instantly, like “price list” or “timings”.'}
+            {!(status || q) && canManage && (
+              <Button onClick={() => navigate('new')}>
+                <Plus className="size-4" /> Create keyword trigger
+              </Button>
+            )}
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">

@@ -227,7 +227,7 @@ export function AudiencePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-slate-200 bg-surface px-4 pt-4 pb-3 sm:px-6">
+      <div className="border-b border-slate-200 bg-surface px-4 pt-4 pb-3 sm:px-6 lg:px-8">
         <h1 className="text-2xl leading-8 font-medium text-ink">Audience</h1>
         <p className="mt-0.5 text-sm text-slate-500">List view of all customers across lifecycle stages — search, filter &amp; export</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -323,7 +323,7 @@ export function AudiencePage() {
       </div>
 
       {(error != null || notice) && (
-        <div className="space-y-2 px-4 pt-3 sm:px-6">
+        <div className="space-y-2 px-4 pt-3 sm:px-6 lg:px-8">
           {error != null && <Alert>{errorMessage(error)}</Alert>}
           {notice && (
             <Alert tone="success">
@@ -340,7 +340,7 @@ export function AudiencePage() {
 
       {selected.size > 0 && editable && <BulkBar count={selected.size} busy={bulk.isPending} onAction={(body) => bulk.mutate(body)} onClear={() => setSelected(new Set())} />}
 
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-6 lg:px-8">
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {audience.isPending ? (
             <Spinner />
@@ -446,7 +446,7 @@ export function AudiencePage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-surface px-4 py-3 text-sm text-slate-600 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-surface px-4 py-3 text-sm text-slate-600 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <span>{total ? `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total} customers` : '0 customers'}</span>
           <div className="w-28">

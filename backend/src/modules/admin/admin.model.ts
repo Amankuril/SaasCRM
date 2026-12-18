@@ -49,8 +49,8 @@ const platformSettingsSchema = new Schema(
       logoVersion: { type: String, default: null },
       // Accent colour (buttons, links, active menu).
       brandColor: { type: String, default: DEFAULT_BRAND_COLOR },
-      // soft: dimmed off-white surfaces (default). warm: cream. bright: pure white.
-      surface: { type: String, enum: ['soft', 'warm', 'bright'], default: 'soft' },
+      // bright: white cards on a light grey page (default). soft: dimmed off-white. warm: cream.
+      surface: { type: String, enum: ['soft', 'warm', 'bright'], default: 'bright' },
     },
     // Date (Reminder) module: visibility and the one-time unlock offer.
     dateReminders: {

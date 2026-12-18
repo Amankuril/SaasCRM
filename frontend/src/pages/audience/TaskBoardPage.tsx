@@ -99,7 +99,7 @@ export function TaskBoardPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6 lg:px-8">
         <div>
           <h1 className="text-2xl leading-8 font-medium text-ink">Ticket / Task Board</h1>
           <p className="mt-0.5 text-sm text-slate-500">Manage tickets &amp; tasks together — drag to change stage, click to view details</p>
@@ -172,7 +172,7 @@ export function TaskBoardPage() {
       {columns.isPending || tasks.isPending ? (
         <Spinner />
       ) : view === 'board' ? (
-        <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex h-full items-start gap-4">
             {cols.map((col) => {
               const tone = STAGE_TONE[col.color] ?? STAGE_TONE.gray;
@@ -237,7 +237,7 @@ export function TaskBoardPage() {
           </div>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6 lg:px-8">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
             {all.length === 0 ? (
               <p className="py-12 text-center text-sm text-slate-500">No tickets or tasks yet.</p>

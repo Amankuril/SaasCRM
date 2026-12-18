@@ -9,26 +9,39 @@
 @theme {
   --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* Graphite ramp. `slate-*` keeps its name so every page follows this one definition. */
-  --color-slate-50: #eef0f2;
-  --color-slate-100: #e6e8eb;
-  --color-slate-200: #d9dce0;
-  --color-slate-300: #d4d4d8;
-  --color-slate-400: #74747b;
-  --color-slate-500: #62626a;
-  --color-slate-600: #4a4a51;
-  --color-slate-700: #37373d;
-  --color-slate-800: #242428;
-  --color-slate-900: #18181b;
-  --color-slate-950: #0f0f10;
-  --color-ink: #171719;
+  /*
+   * Neutral ramp (QA palette, Dec 2026). `slate-*` keeps its name so every page follows this one
+   * definition. Muted text (500) never goes lighter than #475467; borders are #E4E7EC.
+   */
+  --color-slate-50: #f9fafb;
+  --color-slate-100: #f2f4f7;
+  --color-slate-200: #e4e7ec;
+  --color-slate-300: #d0d5dd;
+  --color-slate-400: #667085;
+  --color-slate-500: #475467;
+  --color-slate-600: #344054;
+  --color-slate-700: #2b3445;
+  --color-slate-800: #1d2939;
+  --color-slate-900: #101828;
+  --color-slate-950: #0c111d;
+  --color-ink: #101828;
 
   /*
-   * Surfaces. `surface`: cards, inputs, menus. `canvas`: the page behind them.
-   * Defaults are the "soft" tone; Admin → Branding can switch to warm or bright at runtime.
+   * Surfaces. `surface`: cards, inputs, menus (pure white). `canvas`: the page behind them.
+   * Admin → Branding can switch to warm or soft at runtime.
    */
-  --color-surface: #f5f6f7;
-  --color-canvas: #e8eaed;
+  --color-surface: #ffffff;
+  --color-canvas: #f5f7fa;
+
+  /* Status colours, one meaning each. */
+  --color-info: #2563eb;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+  --color-success: #16a34a;
+
+  /* Body copy is 14px (text-sm); the smallest text is 13px, never 12. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
 
   /* Brand accent (600 carries white text). Overridden at runtime from Admin → Branding. */
   --color-brand-50: #eef8f3;
@@ -49,11 +62,12 @@
   --font-weight-semibold: 550;
   --font-weight-bold: 600;
 
+  --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
   --radius-3xl: 1.25rem;
 
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.04);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.04);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.08);
   --shadow-xl: 0 12px 32px rgb(0 0 0 / 0.1);

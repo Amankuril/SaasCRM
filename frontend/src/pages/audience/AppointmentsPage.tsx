@@ -88,7 +88,7 @@ export function AppointmentsPage() {
   const error = list.error ?? setStatus.error ?? remove.error ?? exportCsv.error;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl leading-8 font-medium text-ink">Appointments</h1>

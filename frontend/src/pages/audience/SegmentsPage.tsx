@@ -24,7 +24,7 @@ export function SegmentsPage() {
   const tagOf = new Map((tags.data ?? []).map((t) => [t.id, t]));
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
       <h1 className="text-2xl leading-8 font-medium text-ink">Segments</h1>
       <p className="mt-0.5 mb-5 text-sm text-slate-500">Saved filters. Membership updates by itself; use them in Audience or as a campaign audience.</p>
       {remove.error != null && (

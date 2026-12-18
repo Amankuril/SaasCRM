@@ -72,7 +72,7 @@ export function PipelinePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-6 lg:px-8">
         <div>
           <h1 className="text-2xl leading-8 font-medium text-ink">Sales pipeline</h1>
           <p className="mt-0.5 max-w-md text-sm text-slate-500">Drag customers across lifecycle stages to track your sales pipeline</p>
@@ -93,7 +93,7 @@ export function PipelinePage() {
           </div>
         </div>
       </div>
-      <p className="px-4 pt-2 text-sm text-slate-600 sm:px-6">
+      <p className="px-4 pt-2 text-sm text-slate-600 sm:px-6 lg:px-8">
         {totalCustomers} customers across {list.length} stages
       </p>
       <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900 sm:mx-6">
@@ -113,7 +113,7 @@ export function PipelinePage() {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6 lg:px-8">
         {stages.isPending ? (
           <Spinner />
         ) : (

@@ -209,11 +209,14 @@ export function BillingPage() {
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
-        {plans.map((p) => {
+        {plans.map((p, idx) => {
           const current = sub.planCode === p.code && sub.access && sub.status !== 'trialing' && sub.cycle === cycle && !sub.cancelAtPeriodEnd;
           const buyable = provider === 'sandbox' || p.purchasable[cycle];
+          // Growth is the one we steer people to: badge and the only filled button.
+          const popular = p.code === 'growth' || (!plans.some((x) => x.code === 'growth') && plans.length === 3 && idx === 1);
           return (
-            <Card key={p.code} className={cn('flex flex-col p-5', sub.planCode === p.code && 'ring-2 ring-brand-500')}>
+            <Card key={p.code} className={cn('relative flex flex-col p-5', popular && 'border-brand-600 ring-1 ring-brand-600', sub.planCode === p.code && 'ring-2 ring-brand-500')}>
+              {popular && <span className="absolute -top-2.5 right-4 rounded-full bg-brand-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">Most popular</span>}
               <p className="text-base font-semibold text-ink">{p.name}</p>
               <p className="mt-1 min-h-10 text-xs text-slate-500">{p.description}</p>
               <p className="mt-3">
@@ -234,7 +237,7 @@ export function BillingPage() {
                 ))}
               </ul>
               {manage && (
-                <Button className="mt-4" variant={current ? 'secondary' : 'primary'} disabled={current || !buyable} loading={checkout.isPending && checkout.variables?.code === p.code} onClick={() => checkout.mutate(p)}>
+                <Button className="mt-4" variant={current || !popular ? 'secondary' : 'primary'} disabled={current || !buyable} loading={checkout.isPending && checkout.variables?.code === p.code} onClick={() => checkout.mutate(p)}>
                   {current ? 'Current plan' : !buyable ? 'Not available yet' : sub.planCode === p.code ? 'Renew' : 'Choose'}
                 </Button>
               )}

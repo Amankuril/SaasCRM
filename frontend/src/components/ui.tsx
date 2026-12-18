@@ -94,7 +94,7 @@ export function Field({
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-xl border border-slate-200 bg-surface', className)}>{children}</div>;
+  return <div className={cn('rounded-xl border border-slate-200 bg-surface shadow-xs', className)}>{children}</div>;
 }
 
 type BadgeTone = 'gray' | 'green' | 'amber' | 'red' | 'blue';
@@ -103,7 +103,7 @@ const badgeTones: Record<BadgeTone, string> = {
   green: 'bg-brand-50 text-brand-700 ring-brand-600/20',
   amber: 'bg-amber-50 text-amber-800 ring-amber-600/20',
   red: 'bg-red-50 text-red-700 ring-red-600/20',
-  blue: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+  blue: 'bg-blue-50 text-blue-700 ring-blue-600/20',
 };
 
 export function Badge({ tone = 'gray', children }: { tone?: BadgeTone; children: ReactNode }) {

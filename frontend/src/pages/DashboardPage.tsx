@@ -535,15 +535,29 @@ function SetupCard({ base, contacts, canConnect }: { base: string; contacts: num
       {action}
     </li>
   );
+  const done = 1 + (contacts > 0 ? 1 : 0);
   return (
-    <Card>
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 className="text-sm font-semibold text-ink">Finish setting up</h2>
-        <p className="mt-0.5 text-sm text-slate-500">Connect WhatsApp to start messaging customers.</p>
+    <Card className="overflow-hidden border-brand-200">
+      <div className="flex flex-wrap items-center gap-4 border-b border-brand-100 bg-brand-50 px-5 py-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold text-ink">Finish setting up</h2>
+          <p className="mt-0.5 text-sm text-slate-600">Connect your WhatsApp Business number to start messaging customers.</p>
+          <div className="mt-3 flex items-center gap-3">
+            <div className="h-2 w-48 max-w-full overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={done} aria-label="Setup progress">
+              <div className="h-full rounded-full bg-brand-600" style={{ width: `${(done / 3) * 100}%` }} />
+            </div>
+            <span className="text-sm font-medium text-slate-700 tabular-nums">{done} of 3 done</span>
+          </div>
+        </div>
+        {canConnect && (
+          <Link to={`${base}/whatsapp`} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700">
+            Connect WhatsApp
+          </Link>
+        )}
       </div>
       <ul className="divide-y divide-slate-100">
         {step(true, 'Create your workspace', 'Business details, timezone and currency.')}
-        {step(false, 'Connect your WhatsApp Business number', 'Link the number your customers already message.', canConnect ? <WidgetLink to={`${base}/whatsapp`}>Connect</WidgetLink> : undefined)}
+        {step(false, 'Connect your WhatsApp Business number', 'Link the number your customers already message.')}
         {step(contacts > 0, 'Import your contacts', contacts > 0 ? `${contacts} contact(s) in this workspace.` : 'Upload a CSV of customers with tags and consent.', contacts === 0 ? <WidgetLink to={`${base}/audience`}>Import</WidgetLink> : undefined)}
       </ul>
     </Card>

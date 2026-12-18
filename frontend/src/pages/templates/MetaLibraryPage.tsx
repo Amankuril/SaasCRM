@@ -74,7 +74,7 @@ export function MetaLibraryPage() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <TemplatesHeader title="Meta library" description="Pre-written utility templates from Meta. They are approved instantly once you fill in your links and numbers." />
-      <div className="space-y-4 px-4 py-4 sm:px-6">
+      <div className="space-y-4 px-4 py-4 sm:px-6 lg:px-8">
         {connection.loaded && !connection.connected && <NotConnectedAlert />}
         <div className="flex flex-wrap gap-2">
           <div className="relative w-full sm:w-72">

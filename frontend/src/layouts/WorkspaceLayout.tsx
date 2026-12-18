@@ -175,7 +175,7 @@ export function WorkspaceLayout() {
                 </ErrorBoundary>
               </div>
             ) : (
-              <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+              <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
                 <ErrorBoundary resetKey={pathname}>
                   <Outlet />
                 </ErrorBoundary>
@@ -281,7 +281,7 @@ function Sidebar({ open, onNavigate, compact }: { open: boolean; onNavigate: () 
       )}
     >
       <div className={cn('flex h-14 shrink-0 items-center justify-between px-4', rail && 'lg:justify-center lg:px-2')}>
-        <Logo />
+        <Logo compact={rail} />
         <button className="rounded-md p-1 text-slate-500 hover:bg-slate-100 lg:hidden" onClick={onNavigate} aria-label="Close menu">
           <X className="size-5" />
         </button>

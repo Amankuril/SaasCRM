@@ -31,7 +31,7 @@ export function BroadcastLayout() {
         </div>
       ) : (
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+          <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
             <Outlet />
           </div>
         </div>

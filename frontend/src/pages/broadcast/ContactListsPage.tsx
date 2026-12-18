@@ -183,6 +183,11 @@ export function ContactListsPage() {
           ) : lists.data.lists.length === 0 ? (
               <EmptyState icon={<ListChecks className="size-5" />} title={q ? 'No lists match' : 'No contact lists yet'}>
                 {q ? 'Try another search.' : 'Create a list, then add contacts to it one by one or from a CSV.'}
+                {!q && canManage && (
+                  <Button onClick={() => setCreating(true)}>
+                    <Plus className="size-4" /> New list
+                  </Button>
+                )}
               </EmptyState>
             ) : (
               <div className="overflow-x-auto">

@@ -15,14 +15,14 @@ export interface Branding {
   logoUrl: string | null;
 }
 
-export const DEFAULT_BRANDING: Branding = { appName: 'Connect CRM', brandColor: '#0a7d55', surface: 'soft', logoUrl: null };
+export const DEFAULT_BRANDING: Branding = { appName: 'Connect CRM', brandColor: '#0a7d55', surface: 'bright', logoUrl: null };
 const STORAGE_KEY = 'branding';
 
 /** Surface tones. `soft` (default) dims the bright whites; `bright` is the classic pure white. */
 export const SURFACES: Record<Surface, { label: string; description: string; vars: Record<string, string> }> = {
   soft: {
     label: 'Soft',
-    description: 'Dimmed grey-white. Easy on the eyes all day.',
+    description: 'Dimmed grey-white. Lower contrast; cards blend more into the page.',
     vars: { canvas: '#e8eaed', surface: '#f5f6f7', 'slate-50': '#eef0f2', 'slate-100': '#e6e8eb', 'slate-200': '#d9dce0' },
   },
   warm: {
@@ -31,9 +31,9 @@ export const SURFACES: Record<Surface, { label: string; description: string; var
     vars: { canvas: '#ebe8e2', surface: '#f7f5f1', 'slate-50': '#f1eee9', 'slate-100': '#e9e5de', 'slate-200': '#dcd7ce' },
   },
   bright: {
-    label: 'Bright',
-    description: 'Pure white cards on a near-white page.',
-    vars: { canvas: '#f4f4f5', surface: '#ffffff', 'slate-50': '#fafafa', 'slate-100': '#f4f4f5', 'slate-200': '#e8e8ea' },
+    label: 'Bright (recommended)',
+    description: 'Pure white cards with clear borders on a light grey page.',
+    vars: { canvas: '#f5f7fa', surface: '#ffffff', 'slate-50': '#f9fafb', 'slate-100': '#f2f4f7', 'slate-200': '#e4e7ec' },
   },
 };
 

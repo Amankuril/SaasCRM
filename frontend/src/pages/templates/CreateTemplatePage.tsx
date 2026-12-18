@@ -469,7 +469,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
           </div>
 
           {canManage && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-surface px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-surface px-4 py-3 sm:px-6 lg:px-8">
               {isDraft && (
                 <Button variant="secondary" onClick={() => saveDraft.mutate()} loading={saveDraft.isPending} disabled={submit.isPending}>
                   Save as Draft
