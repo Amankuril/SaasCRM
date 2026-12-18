@@ -12,6 +12,8 @@ import { findOrCreateContact, normalizePhone } from '../contacts/contact.service
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, Appointment, type AppointmentDoc } from './appointment.model.js';
+import { ClinicService, Doctor } from './clinic.model.js';
+import { onAppointmentChanged } from './clinic.service.js';
 
 const objectIdString = z.string().regex(/^[a-f0-9]{24}$/);
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,6 +22,7 @@ const listSchema = z.object({
   q: z.string().trim().max(100).optional(),
   source: z.enum(APPOINTMENT_SOURCES).optional(),
   status: z.enum(APPOINTMENT_STATUSES).optional(),
+  doctorId: objectIdString.optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   sort: z.enum(['newest', 'oldest']).default('newest'),
@@ -38,6 +41,10 @@ const appointmentInput = z
     durationMinutes: z.number().int().min(5).max(24 * 60).default(30),
     notes: z.string().trim().max(2000).default(''),
     assigneeId: objectIdString.nullable().default(null),
+    doctorId: objectIdString.nullable().default(null),
+    serviceId: objectIdString.nullable().default(null),
+    status: z.enum(['scheduled', 'confirmed', 'requested']).default('scheduled'),
+    source: z.enum(['manual', 'calling', 'whatsapp']).default('manual'),
   })
   .refine((v) => !!v.contactId || !!v.phone, { message: 'Choose a customer or enter a phone number.', path: ['phone'] });
 
@@ -47,6 +54,8 @@ const updateSchema = z.object({
   durationMinutes: z.number().int().min(5).max(24 * 60),
   notes: z.string().trim().max(2000),
   assigneeId: objectIdString.nullable(),
+  doctorId: objectIdString.nullable(),
+  serviceId: objectIdString.nullable(),
   status: z.enum(APPOINTMENT_STATUSES),
 });
 
@@ -55,6 +64,7 @@ async function buildFilter(workspaceId: Types.ObjectId, input: z.infer<typeof li
   const filter: Record<string, unknown> = { workspaceId };
   if (input.source) filter.source = input.source;
   if (input.status) filter.status = input.status;
+  if (input.doctorId) filter.doctorId = new Types.ObjectId(input.doctorId);
   if (input.from || input.to) filter.startAt = { ...(input.from ? { $gte: new Date(input.from) } : {}), ...(input.to ? { $lte: new Date(input.to) } : {}) };
   if (input.q) {
     const rx = { $regex: escapeRegex(input.q), $options: 'i' };
@@ -66,9 +76,10 @@ async function buildFilter(workspaceId: Types.ObjectId, input: z.infer<typeof li
 }
 
 async function serialize(workspaceId: Types.ObjectId, items: AppointmentDoc[]) {
-  const [contacts, users] = await Promise.all([
-    Contact.find({ workspaceId, _id: { $in: items.map((a) => a.contactId) } }).select('name profileName phoneE164').lean(),
+  const [contacts, users, doctors] = await Promise.all([
+    Contact.find({ workspaceId, _id: { $in: items.map((a) => a.contactId) } }).select('name profileName phoneE164 rm.status').lean(),
     User.find({ _id: { $in: items.map((a) => a.assigneeId).filter(Boolean) } }).select('name').lean(),
+    Doctor.find({ workspaceId, _id: { $in: items.map((a) => a.doctorId).filter(Boolean) } }).select('name').lean(),
   ]);
   const contactById = new Map(contacts.map((c) => [c._id.toString(), c]));
   const userName = new Map(users.map((u) => [u._id.toString(), u.name]));
@@ -86,8 +97,17 @@ async function serialize(workspaceId: Types.ObjectId, items: AppointmentDoc[]) {
       assignee: a.assigneeId ? { id: a.assigneeId.toString(), name: userName.get(a.assigneeId.toString()) ?? 'Former member' } : null,
       createdAt: a.createdAt,
       calendar: { synced: !!a.googleEventId, error: a.calendarError ?? null },
+      doctor: a.doctorId ? { id: a.doctorId.toString(), name: doctors.find((d) => String(d._id) === String(a.doctorId))?.name ?? 'Removed doctor' } : null,
+      serviceId: a.serviceId ? a.serviceId.toString() : null,
+      reply: a.reply ?? null,
+      leadStatus: c?.rm?.status ?? null,
     };
   });
+}
+
+async function checkClinic(workspaceId: Types.ObjectId, input: { doctorId?: string | null; serviceId?: string | null }) {
+  if (input.doctorId && !(await Doctor.exists({ _id: input.doctorId, workspaceId }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { doctorId: ['Choose a doctor.'] });
+  if (input.serviceId && !(await ClinicService.exists({ _id: input.serviceId, workspaceId }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { serviceId: ['Choose a service.'] });
 }
 
 async function checkAssignee(workspaceId: Types.ObjectId, assigneeId: string | null | undefined) {
@@ -143,6 +163,7 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
   const input = parse(appointmentInput, req.body);
   const workspaceId = req.workspace!._id;
   await checkAssignee(workspaceId, input.assigneeId);
+  await checkClinic(workspaceId, input);
   let contactId: Types.ObjectId;
   if (input.contactId) {
     const contact = await Contact.findOne({ _id: input.contactId, workspaceId }).select('_id').lean();
@@ -163,10 +184,14 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     durationMinutes: input.durationMinutes,
     notes: input.notes,
     assigneeId: input.assigneeId,
-    source: 'manual',
+    doctorId: input.doctorId,
+    serviceId: input.serviceId,
+    status: input.status,
+    source: input.source,
     createdBy: req.user!._id,
   });
   syncAppointmentLater(workspaceId, appointment._id);
+  await onAppointmentChanged(workspaceId, appointment, null, req.user!.name);
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.status(201).json({ appointment: (await serialize(workspaceId, [appointment]))[0] });
 });
@@ -175,14 +200,21 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   const appointment = await load(req);
   const input = parse(updateSchema.partial(), req.body);
   await checkAssignee(req.workspace!._id, input.assigneeId);
+  await checkClinic(req.workspace!._id, input);
+  const previous = appointment.status;
   const { startAt, status, ...rest } = input;
   appointment.set(rest);
-  if (startAt) appointment.startAt = new Date(startAt);
+  if (startAt && new Date(startAt).getTime() !== appointment.startAt.getTime()) {
+    appointment.rescheduledFrom = appointment.startAt;
+    appointment.startAt = new Date(startAt);
+    appointment.set({ reminder24At: null, reminder2At: null, reply: null });
+  }
   if (status && status !== appointment.status) appointment.set({ status, statusChangedAt: new Date() });
   // A new time means a new reminder.
   if (startAt) appointment.whatsappReminderAt = null;
   await appointment.save();
   syncAppointmentLater(req.workspace!._id, appointment._id);
+  await onAppointmentChanged(req.workspace!._id, appointment, previous, req.user!.name);
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.json({ appointment: (await serialize(req.workspace!._id, [appointment]))[0] });
 });

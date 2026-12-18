@@ -5,6 +5,45 @@ import { publishDomainEvents, type DomainEvent } from '../events/domainEvents.js
 export const CONSENT_STATUSES = ['unknown', 'opted_in', 'opted_out'] as const;
 
 /** The audience/identity layer shared by inbox, campaigns, flows and reports. */
+/** RMDialer lead fields, kept as RMDialer sends them (status names are RMDialer's own). */
+const rmLeadSchema = new Schema(
+  {
+    leadId: { type: String, default: null },
+    status: { type: String, default: null },
+    source: { type: String, default: null },
+    subSource: { type: String, default: null },
+    interest: { type: String, default: null },
+    products: { type: [String], default: [] },
+    budget: { type: String, default: null },
+    dealValue: { type: Number, default: null },
+    expectedCloseDate: { type: Date, default: null },
+    company: { type: String, default: null },
+    city: { type: String, default: null },
+    note: { type: String, default: null },
+    assignedTo: { type: new Schema({ id: String, name: String }, { _id: false }), default: null },
+    branchId: { type: String, default: null },
+    dialerOutcome: { type: String, default: null },
+    called: { type: Boolean, default: false },
+    callCount: { type: Number, default: 0 },
+    talkSeconds: { type: Number, default: 0 },
+    lastCallAt: { type: Date, default: null },
+    lastInteractionAt: { type: Date, default: null },
+    nextFollowupAt: { type: Date, default: null },
+    remarkCount: { type: Number, default: 0 },
+    latestRemark: { type: String, default: null },
+    noShowCount: { type: Number, default: 0 },
+    extra: { type: Schema.Types.Mixed, default: {} },
+    rmCreatedAt: { type: Date, default: null },
+    rmUpdatedAt: { type: Date, default: null },
+    origin: { type: String, enum: ['rmdialer', 'zeta'], default: 'rmdialer' },
+    // Last values we pushed to RMDialer, so its "lead edited" echo is not treated as a new change.
+    pushedStatus: { type: String, default: null },
+    pushedAt: { type: Date, default: null },
+    excluded: { type: Boolean, default: false },
+  },
+  { _id: false },
+);
+
 const contactSchema = new Schema(
   {
     workspaceId: workspaceIdField,
@@ -40,6 +79,8 @@ const contactSchema = new Schema(
       adTitle: { type: String, default: null },
       at: { type: Date, default: null },
     },
+    // The matching RMDialer lead (calling app), when the workspace uses the RMDialer module.
+    rm: { type: rmLeadSchema, default: null },
   },
   { timestamps: true },
 );
@@ -100,6 +141,9 @@ contactSchema.index({ workspaceId: 1, lists: 1 });
 contactSchema.index({ workspaceId: 1, lifecycleStage: 1 });
 contactSchema.index({ workspaceId: 1, createdAt: -1 });
 contactSchema.index({ workspaceId: 1, 'attribution.source': 1 });
+contactSchema.index({ workspaceId: 1, 'rm.leadId': 1 }, { sparse: true });
+contactSchema.index({ workspaceId: 1, 'rm.status': 1 });
+contactSchema.index({ workspaceId: 1, 'rm.nextFollowupAt': 1 });
 
 export type ContactDoc = HydratedDocument<InferSchemaType<typeof contactSchema>>;
 export const Contact = model('Contact', contactSchema);
@@ -131,6 +175,9 @@ export function toPublicContact(c: ContactDoc | (InferSchemaType<typeof contactS
         }
       : null,
     lastInboundAt: c.lastInboundAt ?? null,
+    rm: c.rm?.status != null || c.rm?.leadId
+      ? { leadId: c.rm.leadId ?? null, status: c.rm.status ?? null, source: c.rm.source ?? null, assignedTo: c.rm.assignedTo?.name ?? null, callCount: c.rm.callCount ?? 0, lastCallAt: c.rm.lastCallAt ?? null, nextFollowupAt: c.rm.nextFollowupAt ?? null }
+      : null,
     createdAt: c.createdAt,
   };
 }

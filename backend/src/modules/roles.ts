@@ -30,6 +30,9 @@ const PERMISSIONS = {
   'forms:manage': ['owner', 'admin'],
   'developer:manage': ['owner', 'admin'],
   'audit:read': ['owner', 'admin'],
+  // Calling (RMDialer): agents see their own leads and calls; managers see all; settings for owner/admin.
+  'calling:view': ['owner', 'admin', 'manager', 'agent', 'analyst'],
+  'calling:manage': ['owner', 'admin'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

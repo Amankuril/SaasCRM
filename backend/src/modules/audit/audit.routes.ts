@@ -13,7 +13,7 @@ export const AUDIT_CATEGORIES = {
   campaigns: /^(campaign|contact_list)\./,
   team: /^(member|invitation)\./,
   contacts: /^(contacts?|conversation)\./,
-  settings: /^(workspace|billing|api_key|webhook|fbads|admin)\./,
+  settings: /^(workspace|billing|api_key|webhook|fbads|admin|rmdialer)\./,
 } as const;
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

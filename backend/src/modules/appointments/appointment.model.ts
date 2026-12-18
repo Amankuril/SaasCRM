@@ -1,9 +1,10 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 
-export const APPOINTMENT_STATUSES = ['scheduled', 'confirmed', 'completed', 'cancelled', 'no_show'] as const;
+// requested: booked online, waiting for the front desk; checked_in: patient arrived.
+export const APPOINTMENT_STATUSES = ['requested', 'scheduled', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show'] as const;
 // ai_assistant: booked by the AI agent in chat; flow: a Flow Builder step; manual / api as named.
-export const APPOINTMENT_SOURCES = ['ai_assistant', 'flow', 'manual', 'api'] as const;
+export const APPOINTMENT_SOURCES = ['ai_assistant', 'flow', 'manual', 'api', 'booking_page', 'calling', 'whatsapp'] as const;
 
 const appointmentSchema = new Schema(
   {
@@ -23,6 +24,15 @@ const appointmentSchema = new Schema(
     calendarError: { type: String, default: null },
     /** When the WhatsApp reminder went out (it is sent once). */
     whatsappReminderAt: { type: Date, default: null },
+    doctorId: { type: Schema.Types.ObjectId, ref: 'Doctor', default: null },
+    serviceId: { type: Schema.Types.ObjectId, ref: 'ClinicService', default: null },
+    branch: { type: String, trim: true, maxlength: 100, default: '' },
+    /** Clinic reminders (24 hours and 2 hours before), each sent once. */
+    reminder24At: { type: Date, default: null },
+    reminder2At: { type: Date, default: null },
+    /** The patient's answer to a reminder. */
+    reply: { type: String, enum: ['confirmed', 'cancelled', 'reschedule', null], default: null },
+    rescheduledFrom: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -30,6 +40,7 @@ appointmentSchema.plugin(tenantScoped);
 appointmentSchema.index({ workspaceId: 1, startAt: 1 });
 appointmentSchema.index({ workspaceId: 1, contactId: 1 });
 appointmentSchema.index({ status: 1, startAt: 1, whatsappReminderAt: 1 });
+appointmentSchema.index({ workspaceId: 1, doctorId: 1, startAt: 1 });
 
 export type AppointmentDoc = HydratedDocument<InferSchemaType<typeof appointmentSchema>>;
 export const Appointment = model('Appointment', appointmentSchema);

@@ -18,6 +18,8 @@ import { can, type Role } from '../roles.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { credentialsOf, getConnection, markConnectionAuthError } from '../whatsapp/connection.service.js';
 import { ProviderError, type AccountHealth } from '../whatsapp/provider/types.js';
+import { RmIntegration } from '../rmdialer/rm.model.js';
+import { FollowUp } from '../audience/followUp.model.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
 
 const DAY = 86_400_000;
@@ -265,6 +267,23 @@ dashboardRouter.get('/notifications', requirePermission('workspace:read'), async
   for (const c of failedCampaigns) items.push({ id: `campaign-${c._id.toString()}`, tone: 'red', title: `Broadcast failed: ${c.name}`, detail: 'Open the broadcast to see why and retry.', path: `broadcast/campaigns/${c._id.toString()}`, at: c.updatedAt });
   for (const t of rejectedTemplates) items.push({ id: `template-${t._id.toString()}`, tone: 'amber', title: `Template rejected: ${t.name}`, detail: 'Meta did not approve this template. Edit and resubmit it.', path: 'templates', at: t.updatedAt });
   if (appointments > 0) items.push({ id: `appointments-${appointments}`, tone: 'blue', title: `${appointments} appointment(s) in the next 24 hours`, detail: 'See who is coming in.', path: 'flows?tab=appointments', at: null });
+
+  // Calling (RMDialer): sync health, overdue follow-ups, new leads nobody called.
+  const rm = await RmIntegration.findOne({ workspaceId }).lean();
+  if (rm && rm.status !== 'setup' && rm.status !== 'paused') {
+    if (rm.status === 'error') {
+      const expired = /expired|plan/i.test(rm.lastError ?? '');
+      items.push({ id: `rm-${expired ? 'plan' : 'token'}`, tone: 'red', title: expired ? 'RMDialer plan expired' : 'RMDialer token stopped working', detail: rm.lastError ?? 'Open Calling → Settings and paste a fresh API token.', path: 'calling/settings', at: rm.lastErrorAt ?? null });
+    } else if (rm.healthAlertAt && (!rm.lastEventAt || rm.healthAlertAt > rm.lastEventAt)) {
+      items.push({ id: `rm-webhook-${rm.healthAlertAt.getTime()}`, tone: 'amber', title: 'No live call updates from RMDialer', detail: 'In RMDialer → Post Data, press Resume on any paused event. We keep catching up every night.', path: 'calling/settings', at: rm.healthAlertAt });
+    }
+    const [overdue, uncalled] = await Promise.all([
+      FollowUp.countDocuments({ workspaceId, status: 'open', dueAt: { $lt: now } }),
+      Contact.countDocuments({ workspaceId, 'rm.origin': { $ne: null }, 'rm.callCount': { $in: [0, null] }, 'rm.excluded': { $ne: true }, createdAt: { $gte: new Date(now.getTime() - DAY), $lt: new Date(now.getTime() - (rm.speedToLeadMinutes ?? 5) * 60_000) } }),
+    ]);
+    if (overdue > 0) items.push({ id: `rm-overdue-${overdue}`, tone: 'amber', title: `${overdue} follow-up(s) overdue`, detail: 'Call these leads back.', path: 'calling/followups?bucket=overdue', at: null });
+    if (uncalled > 0) items.push({ id: `rm-uncalled-${uncalled}`, tone: 'red', title: `${uncalled} new lead(s) not called yet`, detail: `Nobody called them within ${rm.speedToLeadMinutes ?? 5} minutes.`, path: 'calling/leads?called=no&range=today', at: null });
+  }
 
   res.json({ notifications: items });
 });

@@ -38,6 +38,8 @@ import { calendarRouter } from '../integrations/calendar.routes.js';
 import { reminderRouter } from '../reminders/reminder.routes.js';
 import { rescheduleWorkspace } from '../reminders/reminder.service.js';
 import { dashboardRouter } from './dashboard.routes.js';
+import { rmRouter } from '../rmdialer/rm.routes.js';
+import { clinicRouter } from '../appointments/clinic.routes.js';
 import { cannedReplyRouter } from '../inbox/cannedReply.routes.js';
 
 const workspaceFields = {
@@ -118,6 +120,8 @@ scoped.use('/follow-ups', followUpRouter);
 scoped.use('/tasks', taskRouter);
 scoped.use('/task-columns', taskColumnRouter);
 scoped.use('/appointments', appointmentRouter);
+scoped.use('/rmdialer', rmRouter);
+scoped.use('/clinic', clinicRouter);
 scoped.use('/tags', tagRouter);
 scoped.use('/conversations', conversationRouter);
 scoped.use('/canned-replies', cannedReplyRouter);

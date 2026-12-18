@@ -14,6 +14,12 @@ import { runDailyTriggers } from '../modules/sequences/sequence.daily.js';
 import { autoSync, runSync } from '../modules/fbads/fbads.service.js';
 import { processLead } from '../modules/fbads/fbleads.service.js';
 import { sendAppointmentReminders } from '../modules/integrations/calendar.service.js';
+import { processRmEvent } from '../modules/rmdialer/rm.ingest.js';
+import { processRmSync, scheduleSyncs } from '../modules/rmdialer/rm.sync.js';
+import { processRmPush } from '../modules/rmdialer/rm.push.js';
+import { rmAutomationTick } from '../modules/rmdialer/rm.automation.js';
+import '../modules/rmdialer/rm.listeners.js';
+import { sendClinicReminders } from '../modules/appointments/clinic.service.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { registerProcessor, registerRepeating } from './queue.js';
@@ -76,3 +82,14 @@ registerProcessor('appointments.remind', async () => {
   await sendAppointmentReminders();
 });
 registerRepeating('appointments.remind', 60_000);
+// RMDialer: stored webhook deliveries, Outbound API syncs, pushes to the Custom Webhook,
+// and a minute tick (nightly reconcile, health, follow-up / recall rules, daily summary).
+registerProcessor('rm.event', processRmEvent);
+registerProcessor('rm.sync', processRmSync);
+registerProcessor('rm.push', processRmPush);
+registerProcessor('rm.tick', async () => {
+  await scheduleSyncs();
+  await rmAutomationTick();
+  await sendClinicReminders();
+});
+registerRepeating('rm.tick', 60_000);

@@ -12,6 +12,11 @@ const followUpSchema = new Schema(
     status: { type: String, enum: ['open', 'done'], default: 'open' },
     completedAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    // RMDialer follow-up this mirrors (synced both ways when the module is on).
+    rmFollowupId: { type: String, default: null },
+    source: { type: String, enum: ['zeta', 'rmdialer', 'automation'], default: 'zeta' },
+    rmCreatedBy: { type: String, default: null },
+    reminderSentAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -19,6 +24,7 @@ const followUpSchema = new Schema(
 followUpSchema.plugin(tenantScoped);
 followUpSchema.index({ workspaceId: 1, status: 1, dueAt: 1 });
 followUpSchema.index({ workspaceId: 1, contactId: 1, status: 1 });
+followUpSchema.index({ workspaceId: 1, rmFollowupId: 1 }, { sparse: true });
 
 export type FollowUpDoc = HydratedDocument<InferSchemaType<typeof followUpSchema>>;
 export const FollowUp = model('FollowUp', followUpSchema);
@@ -32,6 +38,7 @@ export function toPublicFollowUp(f: FollowUpDoc | (InferSchemaType<typeof follow
     assigneeId: f.assigneeId ? String(f.assigneeId) : null,
     status: f.status,
     completedAt: f.completedAt ?? null,
+    source: f.source ?? 'zeta',
     createdAt: f.createdAt,
   };
 }

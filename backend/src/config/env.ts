@@ -59,6 +59,8 @@ export const envSchema = z.object({
   // WhatsApp Flows JSON version used for published forms (check Meta's docs for the current one).
   META_FLOW_JSON_VERSION: z.string().regex(/^\d+\.\d+$/).default('6.3'),
   META_APP_SECRET: optionalString,
+  // RMDialer calling app (per-workspace tokens are entered in the app; only the host is global).
+  RMDIALER_BASE_URL: z.string().url().default('https://app.rmdialer.com'),
   // Embedded Signup ("Connect WhatsApp with Facebook"): Meta App ID + the Facebook Login
   // for Business configuration id. Without both, businesses connect manually.
   META_APP_ID: optionalString,
