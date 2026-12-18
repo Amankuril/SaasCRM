@@ -59,22 +59,29 @@ export function TagChip({ tag, onRemove }: { tag: Pick<Tag, 'name' | 'color'>; o
 }
 
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  // Never taller than the screen: the header (title + close) stays put and the body scrolls.
+  // Below `sm` it opens as a sheet: wide dialogs fill the screen, small ones rise from the bottom.
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4" onClick={onClose}>
       <div
-        className={cn('w-full rounded-2xl bg-surface p-5 shadow-xl sm:p-6', wide ? 'max-w-3xl' : 'max-w-md')}
+        className={cn(
+          'flex w-full flex-col overflow-hidden bg-surface shadow-xl sm:max-h-[90vh] sm:rounded-2xl',
+          wide ? 'h-[100dvh] max-w-3xl sm:h-auto' : 'max-h-[92dvh] max-w-md rounded-t-2xl',
+        )}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 className="text-base font-semibold text-ink">{title}</h2>
-          <button onClick={onClose} className="rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+          <h2 className="min-w-0 truncate text-base font-semibold text-ink" title={title}>
+            {title}
+          </h2>
+          <button onClick={onClose} className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
             <X className="size-4" />
           </button>
         </div>
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">{children}</div>
       </div>
     </div>
   );

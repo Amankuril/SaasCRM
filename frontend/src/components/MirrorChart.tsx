@@ -102,6 +102,16 @@ export function MirrorChart({ days }: { days: MirrorDay[] }) {
             ))}
             {hover !== null && <rect x={cx(hover) - slot / 2} y={PAD.top} width={slot} height={innerH} fill="var(--color-slate-100)" rx={4} />}
             <line x1={PAD.left} x2={width - PAD.right} y1={mid} y2={mid} stroke="var(--color-slate-300)" />
+            <text x={PAD.left - 8} y={mid} dy="0.32em" textAnchor="end" className="fill-slate-500 text-[11px] tabular-nums">
+              0
+            </text>
+            {/* Which side is which: sent above the 0 line, received below it. */}
+            <text x={PAD.left + 4} y={PAD.top + 2} dy="0.7em" className="text-[11px] font-medium" fill={SENT}>
+              ↑ Sent
+            </text>
+            <text x={PAD.left + 4} y={H - PAD.bottom - 4} className="text-[11px] font-medium" fill={RECEIVED}>
+              ↓ Received
+            </text>
             {days.map((d, i) => (
               <g key={d.day}>
                 {d.sent > 0 && <path d={bar(cx(i) - barW / 2, Math.max(2, d.sent * scale - 1), true)} fill={SENT} />}

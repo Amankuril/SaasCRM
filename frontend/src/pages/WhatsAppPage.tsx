@@ -8,9 +8,11 @@ import { ApiError, api, type ChatMessage, type ConnectionPayload, type MessageTe
 import { SignupCancelled, launchEmbeddedSignup } from '../lib/facebook';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { useAuth } from '../auth/AuthContext';
 
 export function WhatsAppPage() {
   const { workspace, can } = useWorkspace();
+  const { user } = useAuth();
   // Result of a Facebook signup, kept here because the connect card unmounts once connected.
   const [signup, setSignup] = useState<{ pin: string | null; warning: string | null } | null>(null);
   const query = useQuery({
@@ -26,7 +28,7 @@ export function WhatsAppPage() {
   return (
     <>
       <PageHeader title="WhatsApp" description="Your WhatsApp Business number, its health, and a test console." />
-      {sandbox && (
+      {sandbox && user?.isPlatformAdmin && (
         <div className="mb-6">
           <Alert tone="info">
             <strong>Sandbox mode.</strong> The server is using a simulated WhatsApp provider: any credentials work, no real messages are sent, and delivery

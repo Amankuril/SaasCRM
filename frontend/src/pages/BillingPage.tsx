@@ -107,17 +107,18 @@ export function BillingPage() {
   return (
     <>
       <PageHeader title="Billing & usage" description={`Your ${brandName()} plan. WhatsApp conversation charges are billed by Meta directly to your WhatsApp Business account.`} />
-      {provider === 'sandbox' && (
+      {/* Server setup notes are for the platform team only, never for businesses. */}
+      {provider === 'sandbox' && user?.isPlatformAdmin && (
         <div className="mb-4">
           <Alert tone="info">
-            <strong>Sandbox billing.</strong> Checkout is simulated and no money moves. Set <code>BILLING_PROVIDER=razorpay</code> for real payments.
+            <strong>Sandbox billing (visible to platform admins only).</strong> Checkout is simulated and no money moves. Set <code>BILLING_PROVIDER=razorpay</code> for real payments.
           </Alert>
         </div>
       )}
-      {provider === 'razorpay' && query.data.razorpayKeyId?.startsWith('rzp_test_') && (
+      {provider === 'razorpay' && query.data.razorpayKeyId?.startsWith('rzp_test_') && user?.isPlatformAdmin && (
         <div className="mb-4">
           <Alert tone="info">
-            <strong>Razorpay test mode.</strong> Payments use test cards and no real money moves.
+            <strong>Razorpay test mode (visible to platform admins only).</strong> Payments use test cards and no real money moves. Put live <code>rzp_live_</code> keys on the production server.
           </Alert>
         </div>
       )}

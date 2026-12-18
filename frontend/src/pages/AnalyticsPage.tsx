@@ -62,10 +62,10 @@ function Report({ data: a }: { data: Analytics }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Stat label="Messages sent" value={sent.toLocaleString('en-IN')} />
         <Stat label="Messages received" value={a.messages.inbound.toLocaleString('en-IN')} />
-        <Stat label="Delivery rate" value={pct(a.messages.deliveryRate)} hint="Delivered or read, of sends WhatsApp reported on" />
+        <Stat label="Delivery rate" value={pct(a.messages.deliveryRate)} hint="Delivered or read, of every message sent (failed included)" />
         <Stat label="Read rate" value={pct(a.messages.readRate)} hint="Read, of delivered (only if the customer shares read receipts)" />
         <Stat label="New contacts" value={a.contacts.new.toLocaleString('en-IN')} hint={`${a.contacts.total.toLocaleString('en-IN')} total`} />
-        <Stat label="Failed sends" value={(a.messages.outbound.failed ?? 0).toLocaleString('en-IN')} hint={pct(a.messages.failureRate)} />
+        <Stat label="Failed sends" value={(a.messages.outbound.failed ?? 0).toLocaleString('en-IN')} hint={pct(a.messages.failureRate)} bad={(a.messages.outbound.failed ?? 0) > 0} />
       </div>
 
       <Card className="p-5">
@@ -186,12 +186,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+function Stat({ label, value, hint, bad = false }: { label: string; value: ReactNode; hint?: string; bad?: boolean }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-surface p-3">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-ink tabular-nums">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${bad ? 'text-red-600' : 'text-ink'}`}>{value}</p>
+      {hint && <p className={`mt-0.5 text-[11px] ${bad ? 'text-red-600' : 'text-slate-500'}`}>{hint}</p>}
     </div>
   );
 }

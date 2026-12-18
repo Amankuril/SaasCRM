@@ -11,6 +11,7 @@ import { Flow } from '../flows/flow.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { GoogleAccount, SheetCampaign } from '../integrations/sheets.model.js';
 import { Message } from '../messages/message.model.js';
+import { outboundStats } from '../messages/outboundStats.js';
 import { ReminderRecord, ReminderSend, ReminderSetup } from '../reminders/reminder.model.js';
 import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { can, type Role } from '../roles.js';
@@ -48,24 +49,20 @@ function windowOf(range: RangeKey, timeZone: string) {
 async function overview(workspaceId: Types.ObjectId, timeZone: string, range: RangeKey) {
   const now = Date.now();
   const { since, prevSince } = windowOf(range, timeZone);
-  const outbound = { workspaceId, direction: 'outbound', createdAt: { $gte: since } };
-  const [contacts, conversationsToday, conversationsWeek, sent, delivered, read, failed, activeFlows, campaignsRunning, openChats] = await Promise.all([
+  const [contacts, conversationsToday, conversationsWeek, out, activeFlows, campaignsRunning, openChats] = await Promise.all([
     Contact.countDocuments({ workspaceId }),
     Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: startOfToday(timeZone) } }),
     Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: since } }),
-    Message.countDocuments({ ...outbound, status: { $in: ['sent', 'delivered', 'read'] } }),
-    Message.countDocuments({ ...outbound, status: { $in: ['delivered', 'read'] } }),
-    Message.countDocuments({ ...outbound, status: 'read' }),
-    Message.countDocuments({ ...outbound, status: 'failed' }),
+    // Same counting as Analytics: every attempt is "sent", failures included.
+    outboundStats(workspaceId, since),
     Flow.countDocuments({ workspaceId, status: 'active' }),
     Campaign.countDocuments({ workspaceId, status: { $in: ['running', 'scheduled'] } }),
     // Open chats: customers inside the 24-hour window, as in the inbox.
     Conversation.countDocuments({ workspaceId, lastInboundAt: { $gte: new Date(now - DAY) } }),
   ]);
   // The period before, for "vs the period before".
-  const prev = { workspaceId, direction: 'outbound', createdAt: { $gte: prevSince, $lt: since } };
-  const [prevSent, newContacts, prevNewContacts, activeCustomers, optedOut, activeReminders, remindersDue, received, keywordTriggers, stageRows] = await Promise.all([
-    Message.countDocuments({ ...prev, status: { $in: ['sent', 'delivered', 'read'] } }),
+  const [prevOut, newContacts, prevNewContacts, activeCustomers, optedOut, activeReminders, remindersDue, received, keywordTriggers, stageRows] = await Promise.all([
+    outboundStats(workspaceId, prevSince, since),
     Contact.countDocuments({ workspaceId, createdAt: { $gte: since } }),
     Contact.countDocuments({ workspaceId, createdAt: { $gte: prevSince, $lt: since } }),
     Contact.countDocuments({ workspaceId, lastInboundAt: { $gte: since } }),
@@ -84,7 +81,7 @@ async function overview(workspaceId: Types.ObjectId, timeZone: string, range: Ra
     conversationsToday,
     conversationsWeek,
     openChats,
-    messages: { sent, delivered, read, failed, received, prevSent },
+    messages: { sent: out.attempted, delivered: out.delivered, read: out.read, failed: out.failed, pending: out.pending, deliveryRate: out.deliveryRate, received, prevSent: prevOut.attempted },
     customers: { total: contacts, new: newContacts, prevNew: prevNewContacts, active: activeCustomers, optedOut, stages: stageRows.map((r) => ({ stage: r._id ?? 'none', count: r.n })) },
     activeFlows,
     campaignsRunning,
@@ -98,7 +95,7 @@ async function overview(workspaceId: Types.ObjectId, timeZone: string, range: Ra
 async function trend(workspaceId: Types.ObjectId, timezone: string, days = 14) {
   const now = Date.now();
   const rows = await Message.aggregate<{ _id: { day: string; direction: string }; n: number }>([
-    { $match: { workspaceId, createdAt: { $gte: new Date(now - days * DAY) }, status: { $ne: 'failed' } } },
+    { $match: { workspaceId, createdAt: { $gte: new Date(now - days * DAY) } } },
     { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone } }, direction: '$direction' }, n: { $sum: 1 } } },
   ]);
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });

@@ -11,6 +11,7 @@ import { Contact } from '../contacts/contact.model.js';
 import { Flow, FlowExecution } from '../flows/flow.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { Message } from '../messages/message.model.js';
+import { summarizeOutbound } from '../messages/outboundStats.js';
 import { ConversationCycle } from './analytics.model.js';
 
 const querySchema = z.object({ days: z.coerce.number().int().refine((d) => [7, 30, 90].includes(d), 'Use 7, 30 or 90.').default(30) });
@@ -73,8 +74,8 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
       outbound[r._id.status] = (outbound[r._id.status] ?? 0) + r.n;
     }
   }
-  const reached = (outbound.delivered ?? 0) + (outbound.read ?? 0);
-  const settled = reached + (outbound.sent ?? 0) + (outbound.failed ?? 0);
+  const { total: _total, ...byStatus } = outbound;
+  const out = summarizeOutbound(byStatus);
   const keys = dayKeys(since, days, timezone);
   const byDay = new Map(keys.map((k) => [k, { day: k, inbound: 0, outbound: 0 }]));
   for (const r of dailyRows) {
@@ -165,9 +166,9 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
     messages: {
       inbound,
       outbound,
-      deliveryRate: settled ? reached / settled : null,
-      readRate: reached ? (outbound.read ?? 0) / reached : null,
-      failureRate: settled ? (outbound.failed ?? 0) / settled : null,
+      deliveryRate: out.deliveryRate,
+      readRate: out.readRate,
+      failureRate: out.failureRate,
       daily: [...byDay.values()],
     },
     inbox: {

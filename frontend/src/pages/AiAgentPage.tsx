@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Selec
 import { ApiError, api, type AgentDecision, type AiSettings, type KnowledgeSource } from '../lib/api';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { useAuth } from '../auth/AuthContext';
 
 const textarea =
   'block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm  focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none disabled:bg-slate-100';
@@ -13,6 +14,7 @@ type Tab = 'settings' | 'knowledge' | 'test';
 
 export function AiAgentPage() {
   const { workspace, can } = useWorkspace();
+  const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('settings');
   const query = useQuery({
     queryKey: ['ai-settings', workspace.id],
@@ -36,10 +38,11 @@ export function AiAgentPage() {
         description="Answers customer questions from your knowledge base and hands off to the team when it isn't sure."
         actions={settings.enabled ? <Badge tone="green">{settings.autoReply ? 'On · auto-replying' : 'On · drafts & flows only'}</Badge> : <Badge>Off</Badge>}
       />
-      {provider === 'sandbox' && (
+      {/* Server setup notes are for the platform team only, never for businesses. */}
+      {provider === 'sandbox' && user?.isPlatformAdmin && (
         <div className="mb-4">
           <Alert tone="info">
-            <strong>Sandbox AI.</strong> The server uses a simulated model that replies with the best matching knowledge snippet. Set <code>AI_PROVIDER=anthropic</code> to use Claude.
+            <strong>Sandbox AI (visible to platform admins only).</strong> The server uses a simulated model that replies with the best matching knowledge snippet. Set <code>AI_PROVIDER=anthropic</code> to use Claude.
           </Alert>
         </div>
       )}
@@ -50,7 +53,7 @@ export function AiAgentPage() {
           <Stat label="Answered" value={u.byOutcome.answered ?? 0} />
           <Stat label="Handed off" value={(u.byOutcome.handoff ?? 0) + (u.byOutcome.escalated ?? 0) + (u.byOutcome.capped ?? 0)} />
           <Stat label="Errors" value={u.byOutcome.error ?? 0} />
-          <Stat label="Tokens in / out" value={`${(u.inputTokens / 1000).toFixed(1)}k / ${(u.outputTokens / 1000).toFixed(1)}k`} />
+          <Stat label="Tokens in / out" value={`${tokens(u.inputTokens)} / ${tokens(u.outputTokens)}`} />
         </div>
       )}
 
@@ -79,8 +82,15 @@ export function AiAgentPage() {
   );
 }
 
+/** 0, 950, 12.4k, 1.2M */
+const tokens = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`);
+
 function SettingsTab({ settings, provider }: { settings: AiSettings; provider: string }) {
   const { workspace, can } = useWorkspace();
+  const { user } = useAuth();
+  // AI runs on the platform key and is billed through the plan. Businesses only see the key field
+  // when no platform key is set up (or they already added their own); platform admins always see it.
+  const showKey = !!user?.isPlatformAdmin || settings.apiKey?.source === 'workspace' || (!settings.apiKey && provider !== 'sandbox');
   const queryClient = useQueryClient();
   const editable = can('ai:manage') && workspace.status !== 'suspended';
   const [form, setForm] = useState(settings);
@@ -187,7 +197,7 @@ function SettingsTab({ settings, provider }: { settings: AiSettings; provider: s
 
       <fieldset disabled={!editable} className="space-y-6">
         <Card className="space-y-4 p-5">
-          <h2 className="text-sm font-semibold text-ink">Model &amp; API key</h2>
+          <h2 className="text-sm font-semibold text-ink">{showKey ? 'Model & API key' : 'Model'}</h2>
           <Field label="Claude model" htmlFor="ai-model" hint="Opus is the most capable; Sonnet and Haiku are faster and cheaper.">
             <Select id="ai-model" value={form.model} onChange={(e) => set({ model: e.target.value as AiSettings['model'] })}>
               <option value="claude-opus-5-5">Claude Opus 5.5</option>
@@ -195,6 +205,8 @@ function SettingsTab({ settings, provider }: { settings: AiSettings; provider: s
               <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
             </Select>
           </Field>
+          {!showKey && <p className="text-xs text-slate-500">AI replies are included in your plan. See the AI reply allowance under Billing &amp; usage.</p>}
+          {showKey && (
           <div className="space-y-1.5 text-sm">
             <p className="font-medium text-slate-700">Anthropic API key</p>
             <p className="text-slate-600">
@@ -215,6 +227,7 @@ function SettingsTab({ settings, provider }: { settings: AiSettings; provider: s
               </button>
             )}
           </div>
+          )}
         </Card>
         {editable && (
           <Button type="submit" className="w-full" loading={save.isPending}>

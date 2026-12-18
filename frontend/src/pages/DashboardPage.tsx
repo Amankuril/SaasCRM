@@ -234,7 +234,13 @@ export function DashboardPage() {
 
           <section aria-label="Overview" className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
             <Stat icon={Send} label="Messages sent" value={num(o.messages.sent)} hint={change(o.messages.sent, o.messages.prevSent, range)} to={can('conversations:view_all') ? `${base}/analytics` : undefined} />
-            <Stat icon={CheckCheck} label="Delivered" value={pct(o.messages.delivered, o.messages.sent)} hint={`${num(o.messages.delivered)} of ${num(o.messages.sent)} sent`} />
+            <Stat
+              icon={CheckCheck}
+              label="Delivered"
+              value={pct(o.messages.delivered, o.messages.sent)}
+              hint={o.messages.failed ? `${num(o.messages.delivered)} of ${num(o.messages.sent)} sent · ${num(o.messages.failed)} failed` : `${num(o.messages.delivered)} of ${num(o.messages.sent)} sent`}
+              tone={o.messages.sent === 0 ? undefined : o.messages.failed > 0 ? 'bad' : 'good'}
+            />
             <Stat icon={Eye} label="Read" value={pct(o.messages.read, o.messages.sent)} hint={`${num(o.messages.read)} read ${r.period}`} />
             <Stat icon={MessageSquare} label="Replies received" value={num(o.messages.received)} hint={`${num(o.conversationsWeek)} chats active ${r.period}`} to={`${base}/inbox?v=all`} />
             <Stat icon={Clock} label="Open chats" value={num(o.openChats)} hint="Inside the 24-hour window" to={`${base}/inbox`} />
@@ -418,14 +424,17 @@ function automations(o: DashboardData['overview']): string {
   return [...part(o.activeFlows, 'flow'), ...part(o.activeReminders, 'reminder'), ...part(o.keywordTriggers, 'keyword trigger'), ...part(o.campaignsRunning, 'broadcast')].join(', ');
 }
 
-function Stat({ icon: Icon, label, value, hint, to }: { icon: LucideIcon; label: string; value: string; hint: string; to?: string }) {
+function Stat({ icon: Icon, label, value, hint, to, tone }: { icon: LucideIcon; label: string; value: string; hint: string; to?: string; tone?: 'good' | 'bad' }) {
   const body = (
     <Card className={cn('h-full p-5', to && 'transition-colors hover:border-slate-400')}>
       <p className="flex items-center gap-2 text-sm text-slate-500">
-        <Icon className="size-4 text-slate-400" strokeWidth={1.5} /> {label}
+        <span className={cn('flex size-7 items-center justify-center rounded-full', tone === 'bad' ? 'bg-red-50 text-red-600' : tone === 'good' ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-500')}>
+          <Icon className="size-4" strokeWidth={1.75} />
+        </span>
+        {label}
       </p>
-      <p className="mt-2 text-3xl leading-9 font-medium text-ink tabular-nums">{value}</p>
-      <p className="mt-1 line-clamp-2 text-xs text-slate-500">{hint}</p>
+      <p className={cn('mt-2 text-3xl leading-9 font-medium tabular-nums', tone === 'bad' ? 'text-red-600' : 'text-ink')}>{value}</p>
+      <p className={cn('mt-1 line-clamp-2 text-xs', tone === 'bad' ? 'text-red-600' : 'text-slate-500')}>{hint}</p>
     </Card>
   );
   return to ? (
@@ -437,7 +446,7 @@ function Stat({ icon: Icon, label, value, hint, to }: { icon: LucideIcon; label:
   );
 }
 
-/** Sent, delivered, read: the same ticks people know from WhatsApp, each as a share of what was sent. */
+/** Sent (every attempt, failed included), delivered, read: the same ticks people know from WhatsApp, each as a share of what was sent. */
 function DeliveryLadder({ m }: { m: DashboardData['overview']['messages'] }) {
   const steps: { status: TickStatus; label: string; value: number }[] = [
     { status: 'sent', label: 'Sent', value: m.sent },
@@ -462,8 +471,11 @@ function DeliveryLadder({ m }: { m: DashboardData['overview']['messages'] }) {
       <dl className="flex justify-between gap-4 border-t border-slate-200 pt-4 text-sm">
         <div className="flex items-center gap-2">
           <Ticks status="failed" className={m.failed ? '' : 'opacity-40'} />
-          <dt className="text-slate-500">Failed</dt>
-          <dd className="font-medium text-ink tabular-nums">{num(m.failed)}</dd>
+          <dt className={m.failed ? 'text-red-600' : 'text-slate-500'}>Failed</dt>
+          <dd className={cn('font-medium tabular-nums', m.failed ? 'text-red-600' : 'text-ink')}>
+            {num(m.failed)}
+            {m.failed > 0 && <span className="ml-1 font-normal">({pct(m.failed, m.sent)})</span>}
+          </dd>
         </div>
         <div className="flex items-center gap-2">
           <dt className="text-slate-500">Received</dt>

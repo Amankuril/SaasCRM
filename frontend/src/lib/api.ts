@@ -289,7 +289,8 @@ export interface DashboardData {
     conversationsToday: number;
     conversationsWeek: number;
     openChats: number;
-    messages: { sent: number; delivered: number; read: number; failed: number; received: number; prevSent: number };
+    /** `sent` counts every attempt, failed included, exactly as Analytics does. */
+    messages: { sent: number; delivered: number; read: number; failed: number; pending: number; deliveryRate: number | null; received: number; prevSent: number };
     activeFlows: number;
     campaignsRunning: number;
     activeReminders: number;

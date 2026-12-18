@@ -405,10 +405,25 @@ function Pager({ page, totalPages, onChange }: { page: number; totalPages: numbe
 
 function ViewModal({ template: t, onClose }: { template: MessageTemplate; onClose: () => void }) {
   const { workspace } = useWorkspace();
+  // On phones the two columns become tabs, preview first, so the bubble is not pushed below the details.
+  const [pane, setPane] = useState<'preview' | 'details'>('preview');
   return (
     <Modal title={t.name} onClose={onClose} wide>
+      <div className="mb-4 flex gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:hidden" role="tablist">
+        {(['preview', 'details'] as const).map((v) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={pane === v}
+            onClick={() => setPane(v)}
+            className={cn('flex-1 rounded-md px-3 py-1.5', pane === v ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}
+          >
+            {v === 'preview' ? 'Preview' : 'Details'}
+          </button>
+        ))}
+      </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <dl className="space-y-3 text-sm">
+        <dl className={cn('space-y-3 text-sm', pane !== 'details' && 'max-sm:hidden')}>
           <Row label="Status">
             <StatusPill status={t.status} />
           </Row>
@@ -452,7 +467,9 @@ function ViewModal({ template: t, onClose }: { template: MessageTemplate; onClos
             </Link>
           )}
         </dl>
-        <TemplatePreview components={t.components} />
+        <div className={cn('max-h-[60vh] self-start overflow-y-auto overscroll-contain rounded-xl max-sm:max-h-none', pane !== 'preview' && 'max-sm:hidden')}>
+          <TemplatePreview components={t.components} />
+        </div>
       </div>
     </Modal>
   );
