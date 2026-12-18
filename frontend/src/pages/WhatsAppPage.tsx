@@ -9,6 +9,7 @@ import { SignupCancelled, launchEmbeddedSignup } from '../lib/facebook';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { useAuth } from '../auth/AuthContext';
+import { formatPhone } from '../lib/phone';
 
 export function WhatsAppPage() {
   const { workspace, can } = useWorkspace();
@@ -542,8 +543,8 @@ function MessageLog() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-slate-800">
-                  {m.contact?.name ?? m.contact?.phone}{' '}
-                  {m.contact?.name && <span className="font-normal text-slate-400">{m.contact.phone}</span>}
+                  {m.contact?.name ?? formatPhone(m.contact?.phone)}{' '}
+                  {m.contact?.name && <span className="font-normal text-slate-400">{formatPhone(m.contact.phone)}</span>}
                 </p>
                 <p className="truncate text-slate-600">{summary(m)}</p>
                 {m.error && <p className="mt-0.5 text-xs text-red-600">{m.error.title}: {m.error.message}</p>}

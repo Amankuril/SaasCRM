@@ -11,6 +11,7 @@ import { ApiError, api, type Contact } from '../lib/api';
 import { useTags } from '../lib/hooks';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { formatPhone } from '../lib/phone';
 
 interface ContactPage {
   contacts: Contact[];
@@ -144,7 +145,7 @@ export function ContactsPage() {
                     <tr key={c.id} onClick={() => setSelected(c.id)} className="cursor-pointer hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-800">{c.displayName}</p>
-                        <p className="text-xs text-slate-500">{c.phone}</p>
+                        <p className="text-xs text-slate-500">{formatPhone(c.phone)}</p>
                       </td>
                       <td className="hidden px-4 py-3 md:table-cell">
                         <div className="flex flex-wrap gap-1">

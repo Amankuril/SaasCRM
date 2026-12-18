@@ -6,6 +6,7 @@ import { api, type FollowUp } from '../../lib/api';
 import { useMembers } from '../../lib/hooks';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { FollowUpDialog, useInvalidateAudience } from './cells';
+import { formatPhone } from '../../lib/phone';
 
 type Tab = 'overdue' | 'today' | 'upcoming' | 'done';
 const TABS: { key: Tab; label: string }[] = [
@@ -69,7 +70,7 @@ export function FollowUpsPage() {
                   <div className="min-w-0 flex-1">
                     <p className={cn('font-medium text-slate-800', f.status === 'done' && 'text-slate-400 line-through')}>{f.note || 'Follow up'}</p>
                     <button type="button" onClick={() => f.contact && setOpen({ id: f.contact.id, name: f.contact.name })} className="text-xs text-slate-500 hover:underline">
-                      {f.contact?.name ?? 'Deleted contact'} · {f.contact?.phone}
+                      {f.contact?.name ?? 'Deleted contact'} · {formatPhone(f.contact?.phone)}
                     </button>
                   </div>
                   <span className={cn('text-xs whitespace-nowrap', overdue ? 'font-medium text-red-600' : 'text-slate-500')}>{new Date(f.dueAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>

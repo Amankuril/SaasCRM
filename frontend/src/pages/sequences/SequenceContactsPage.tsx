@@ -11,6 +11,7 @@ import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { ENROLLMENT_BADGE, OUTCOME_LABEL, StatusBadge } from './shared';
 import { brandName } from '../../lib/branding';
+import { formatPhone } from '../../lib/phone';
 
 type Filter = EnrollmentStatus | 'all';
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '—');
@@ -148,7 +149,7 @@ export function SequenceContactsPage() {
                     <tr key={r.enrollmentId} onClick={() => setOpen(r.enrollmentId)} className="cursor-pointer hover:bg-slate-50">
                       <td className="px-4 py-2.5">
                         <p className="font-medium text-ink">{r.contact?.name ?? r.contact?.phone ?? 'Deleted contact'}</p>
-                        {r.contact?.name && <p className="text-xs text-slate-500">{r.contact.phone}</p>}
+                        {r.contact?.name && <p className="text-xs text-slate-500">{formatPhone(r.contact.phone)}</p>}
                       </td>
                       <td className="px-4 py-2.5">
                         <Badge tone={badge.tone}>{badge.label}</Badge>
@@ -233,7 +234,7 @@ function HistoryDrawer({ sequenceId, enrollmentId, onClose }: { sequenceId: stri
         <div className="flex items-start gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0 flex-1">
             <h2 className="font-semibold text-ink">{d?.contact?.name ?? d?.contact?.phone ?? 'Contact'}</h2>
-            {d?.contact?.name && <p className="text-xs text-slate-500">{d.contact.phone}</p>}
+            {d?.contact?.name && <p className="text-xs text-slate-500">{formatPhone(d.contact.phone)}</p>}
           </div>
           <button onClick={onClose} className="rounded-full p-1 text-slate-500 ring-1 ring-slate-300 hover:bg-slate-50" aria-label="Close">
             <X className="size-4" />

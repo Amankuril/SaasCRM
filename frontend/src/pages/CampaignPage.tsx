@@ -9,6 +9,7 @@ import { useTags } from '../lib/hooks';
 import { formatInZone } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { CAMPAIGN_STATUS, funnel } from './CampaignsPage';
+import { formatPhone } from '../lib/phone';
 
 export function CampaignPage() {
   const { campaignId } = useParams();
@@ -397,8 +398,8 @@ function CampaignReport({ campaign }: { campaign: Campaign }) {
               {recipients.data.recipients.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-slate-800">{r.name ?? r.phone}</p>
-                    {r.name && <p className="text-xs text-slate-500">{r.phone}</p>}
+                    <p className="font-medium text-slate-800">{r.name ?? formatPhone(r.phone)}</p>
+                    {r.name && <p className="text-xs text-slate-500">{formatPhone(r.phone)}</p>}
                     {r.error && (
                       <p className="text-xs text-red-600">
                         {r.error.title}: {r.error.message}

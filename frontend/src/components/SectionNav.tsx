@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { NavLink } from 'react-router';
+import { ScrollRow } from './ScrollRow';
 import { cn } from './ui';
 
 export interface SectionItem {
@@ -23,7 +24,7 @@ const itemClass = (active: boolean, soon = false) =>
 /** The one secondary navigation of the app: a tab row under the top bar, the same in every area. */
 export function SectionNav({ label, items, className }: { label: string; items: SectionItem[]; className?: string }) {
   return (
-    <nav aria-label={label} className={cn('no-scrollbar flex shrink-0 gap-6 overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-surface px-4 sm:px-6', className)}>
+    <ScrollRow as="nav" aria-label={label} wrapperClassName="shrink-0" className={cn('flex gap-6 overflow-y-hidden border-b border-slate-200 bg-surface px-4 sm:px-6', className)}>
       {items.map((item) => {
         const body = (
           <>
@@ -51,6 +52,6 @@ export function SectionNav({ label, items, className }: { label: string; items: 
           </NavLink>
         );
       })}
-    </nav>
+    </ScrollRow>
   );
 }

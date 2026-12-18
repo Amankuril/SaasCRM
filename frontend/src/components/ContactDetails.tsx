@@ -7,6 +7,7 @@ import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { CONSENT_LABEL, useStageOptions, TagChip } from './crm';
 import { Alert, Button, Field, Input, Select, errorMessage, fieldError } from './ui';
+import { formatPhone } from '../lib/phone';
 
 /** Editable CRM card for one contact. Saves field-by-field (stage, tags...) or via the form. */
 export function ContactDetails({ contact, compact = false }: { contact: Contact; compact?: boolean }) {
@@ -46,7 +47,7 @@ export function ContactDetails({ contact, compact = false }: { contact: Contact;
 
       <div>
         <p className="text-xs text-slate-500">Phone</p>
-        <p className="font-medium text-slate-800">{contact.phone}</p>
+        <p className="font-medium text-slate-800">{formatPhone(contact.phone)}</p>
         {contact.profileName && <p className="text-xs text-slate-500">WhatsApp name: {contact.profileName}</p>}
       </div>
 

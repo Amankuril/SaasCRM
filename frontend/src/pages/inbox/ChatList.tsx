@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { TagChip, initials, relativeTime } from '../../components/crm';
 import { Alert, Button, EmptyState, Select, Spinner, cn, errorMessage } from '../../components/ui';
+import { ScrollRow } from '../../components/ScrollRow';
 import { api, type ConversationStatus, type ConversationSummary } from '../../lib/api';
 import { useTags } from '../../lib/hooks';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -12,6 +13,7 @@ import { NewChatModal } from './ConversationPanel';
 import { NAV_LISTS, type NavList } from './navLists';
 import { AssignListsDialog } from '../broadcast/ListDialogs';
 import { snoozeLabel, snoozeOptions, useInboxCounts, useInboxRefresh, useNow, useTeam, windowLeftLabel, windowUrgent } from './shared';
+import { formatPhone } from '../../lib/phone';
 
 type WindowTab = 'active' | 'rolling';
 /** Quick filter tabs above the general chat lists. */
@@ -156,7 +158,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
           <FilterPopover anchor={filterAnchor} onClose={() => setFilterAnchor(null)} value={filters} defaults={defaults} onChange={setFilters} showStatus={!isAi && !quickOn} showWindow={!isAi && !windowOnly} />
         </div>
         {isAi ? (
-          <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-sm">
+          <ScrollRow fade="from-slate-100" wrapperClassName="overflow-hidden rounded-xl" className="flex gap-1 bg-slate-100 p-1 text-sm">
             {(
               [
                 ['all', 'All', counts.data?.ai.all],
@@ -170,9 +172,9 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
                 {n !== undefined && <span className="rounded-md bg-slate-200/70 px-1.5 text-[11px]">{n}</span>}
               </button>
             ))}
-          </div>
+          </ScrollRow>
         ) : quickOn ? (
-          <div className="flex overflow-x-auto border-b border-slate-200 text-sm [scrollbar-width:none]" role="tablist" aria-label="Filter chats">
+          <ScrollRow className="flex border-b border-slate-200 text-sm" role="tablist" aria-label="Filter chats">
             {(Object.keys(QUICK) as QuickTab[]).map((k) => {
               const n = k === 'unread' ? counts.data?.unread.chats : k === 'mine' ? counts.data?.unread.mine : k === 'unassigned' ? counts.data?.unread.unassigned : undefined;
               return (
@@ -182,7 +184,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
                 </button>
               );
             })}
-          </div>
+          </ScrollRow>
         ) : null}
       </div>
 
@@ -356,7 +358,7 @@ function LeadRow({ c, active, checked, selecting, onToggle, onOpen }: { c: Conve
             {c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
           </span>
         </span>
-        <span className="mt-0.5 block truncate font-mono text-xs text-slate-500">{c.contact?.phone}</span>
+        <span className="mt-0.5 block truncate text-xs tabular-nums text-slate-500">{formatPhone(c.contact?.phone)}</span>
         {tagList.length > 0 && (
           <span className="mt-1.5 flex flex-wrap gap-1">
             {tagList.slice(0, 3).map((t) => (

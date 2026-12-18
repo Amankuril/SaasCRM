@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Modal } from '../../components/crm';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { SkeletonRows } from '../../components/feedback';
+import { ScrollRow } from '../../components/ScrollRow';
 import { Alert, Button, EmptyState, Input, LoadError, Select, cn, errorMessage } from '../../components/ui';
 import { api, type MessageTemplate, type TemplatePage } from '../../lib/api';
 import { formatDate } from '../../lib/options';
@@ -122,7 +123,7 @@ export function AllTemplatesPage() {
         )}
         {actionError != null && <Alert>{errorMessage(actionError)}</Alert>}
 
-        <div className="no-scrollbar flex gap-1 overflow-x-auto p-px" role="tablist">
+        <ScrollRow fade="from-canvas" className="flex gap-1 p-px" role="tablist" aria-label="Template status">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -137,7 +138,7 @@ export function AllTemplatesPage() {
               {t.label}
             </button>
           ))}
-        </div>
+        </ScrollRow>
 
         <div className="flex flex-wrap gap-2">
           <div className="relative w-full sm:w-80">
@@ -172,7 +173,51 @@ export function AllTemplatesPage() {
               {filtered ? 'Try another tab or search.' : connection.connected ? 'Sync your existing templates from WhatsApp or create a new one.' : 'Templates appear here once WhatsApp is connected.'}
             </EmptyState>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phones: one card per template so status and actions stay on screen. */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {data!.templates.map((t) => (
+                <li key={t.id} className="space-y-2 px-4 py-3">
+                  <div className="flex items-start gap-2">
+                    <button
+                      onClick={() => favorite.mutate(t)}
+                      className={cn('mt-0.5 rounded p-0.5', t.isFavorite ? 'text-amber-400' : 'text-slate-300 hover:text-slate-500')}
+                      aria-label={t.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                    >
+                      <Star className={cn('size-4', t.isFavorite && 'fill-current')} />
+                    </button>
+                    <button onClick={() => setViewing(t)} className="min-w-0 flex-1 text-left">
+                      <span className="block truncate font-medium text-slate-800">{t.name}</span>
+                      <span className="block text-xs text-slate-500">
+                        {CATEGORY_LABEL[t.category] ?? t.category} · {t.language}
+                      </span>
+                    </button>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <StatusPill status={t.status} />
+                      {t.notSyncedSince && <NotSyncedChip />}
+                    </div>
+                  </div>
+                  {t.rejectedReason && t.status !== 'APPROVED' && <p className="ml-7 text-xs text-red-600">{reasonText(t.rejectedReason)}</p>}
+                  <div className="ml-7 flex items-center gap-2">
+                    <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => setViewing(t)}>
+                      <Eye className="size-3.5" /> Preview
+                    </Button>
+                    {canManage && (
+                      <Button variant="secondary" className="h-8 px-3 text-xs" disabled={!isEditable(t)} onClick={() => navigate(`${t.id}/edit`)}>
+                        <Pencil className="size-3.5" /> Edit
+                      </Button>
+                    )}
+                    <span className="ml-auto flex items-center text-slate-500">
+                      <IconButton label="API code" onClick={() => setCoding(t)}>
+                        <Code2 className="size-4" />
+                      </IconButton>
+                      {canManage && <RowMenu template={t} onDuplicate={() => duplicate.mutate(t)} onContribute={() => contribute.mutate(t)} onDelete={() => setDeleting(t)} />}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[960px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs text-slate-500 [&>th]:font-normal">
@@ -257,6 +302,7 @@ export function AllTemplatesPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {data && data.total > 0 && (

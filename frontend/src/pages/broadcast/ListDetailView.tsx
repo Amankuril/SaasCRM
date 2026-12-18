@@ -9,6 +9,7 @@ import { useTags } from '../../lib/hooks';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { AddContactDialog, AssignListsDialog } from './ListDialogs';
 import { initialsOf, longDate, toneFor } from './listUi';
+import { formatPhone } from '../../lib/phone';
 
 type SortKey = 'name' | 'phone' | 'createdAt';
 const PAGE_SIZE = 25;
@@ -242,7 +243,7 @@ export function ListDetailView({ list, onBack, actions }: { list: ContactList; o
                           {c.consent.status === 'opted_out' && <span className="rounded bg-red-50 px-1.5 py-0.5 text-[11px] font-medium text-red-600">Unsubscribed</span>}
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-mono text-xs text-slate-700">{c.phone}</td>
+                      <td className="px-3 py-3 text-xs tabular-nums text-slate-700">{formatPhone(c.phone)}</td>
                       <td className="px-3 py-3 text-slate-600">{longDate(c.createdAt)}</td>
                       <td className="px-3 py-3">
                         {c.tags.length ? (

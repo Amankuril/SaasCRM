@@ -9,6 +9,7 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { ImportDialog } from './ImportDialog';
 import { Pager } from './Pager';
 import { RECURRENCE_LABEL, dateTime, ruleIdText } from './shared';
+import { formatPhone } from '../../lib/phone';
 
 const STATUS: Record<ReminderRecord['status'], { badge: string; label: string }> = {
   active: { badge: 'active', label: 'Scheduled' },
@@ -153,7 +154,7 @@ export function ReminderContacts({ setup, category, timezone, url, canManage, lo
                     )}
                     <td className="px-4 py-3">
                       <span className="block font-medium text-ink">{r.name || 'No name'}</span>
-                      <span className="block text-xs text-slate-500">{r.phone}</span>
+                      <span className="block text-xs text-slate-500">{formatPhone(r.phone)}</span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-slate-700">
                       {r.eventDateLabel}

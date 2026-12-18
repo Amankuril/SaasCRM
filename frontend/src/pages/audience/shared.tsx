@@ -8,6 +8,7 @@ import { Alert, Button, Input, Select, cn, errorMessage } from '../../components
 import { api, type ChatSource, type PipelineStage, type StageColor } from '../../lib/api';
 import { useStages } from '../../lib/hooks';
 import { DIAL_CODES } from '../../lib/options';
+import { formatPhone } from '../../lib/phone';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
 export const SOURCE_INFO: Record<ChatSource, { label: string; icon: typeof Send; tone: string }> = {
@@ -34,11 +35,10 @@ export function splitPhone(e164: string): { iso: string | null; digits: string }
 }
 
 export function PhoneCell({ phone }: { phone: string }) {
-  const { iso, digits } = splitPhone(phone);
+  const { iso } = splitPhone(phone);
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap">
-      {iso && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">{iso}</span>}
-      <span className="font-mono text-[13px] text-slate-700">{digits}</span>
+    <span className="whitespace-nowrap text-slate-700 tabular-nums" title={iso ? `${iso} number` : undefined}>
+      {formatPhone(phone)}
     </span>
   );
 }

@@ -6,6 +6,7 @@ import { Alert, Button, EmptyState, Field, Input, Spinner, errorMessage, LoadErr
 import { api, type FormCategory, type WaForm } from '../../lib/api';
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { formatPhone } from '../../lib/phone';
 
 export const FORM_STATUS = {
   draft: { label: 'Draft', tone: 'gray' },
@@ -180,7 +181,7 @@ export function SubmissionsDialog({ form, onClose }: { form: Pick<WaForm, 'id' |
                   <tr key={s.id} className={s.valid ? '' : 'bg-red-50/50'}>
                     <td className="px-4 py-2.5">
                       <p className="font-medium text-slate-800">{s.contact?.name || '—'}</p>
-                      <p className="text-xs text-slate-500">{s.contact?.phone}</p>
+                      <p className="text-xs text-slate-500">{formatPhone(s.contact?.phone)}</p>
                       {!s.valid && <p className="text-xs text-red-600">{s.issues.join(' ')}</p>}
                     </td>
                     {query.data.columns.map((c) => (

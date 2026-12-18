@@ -8,6 +8,7 @@ import { api, type ReminderCounts, type ReminderLog } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Pager } from './Pager';
 import { dateTime, occurrenceText, ruleIdText } from './shared';
+import { formatPhone } from '../../lib/phone';
 
 type Filter = '' | 'upcoming' | 'sent' | 'pending' | 'failed' | 'skipped';
 const EMPTY: Record<Filter, string> = {
@@ -95,7 +96,7 @@ export function ReminderLogTab({ url, timezone, canManage, live }: { url: string
                   <tr key={l.id} className="transition-colors hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <span className="block font-medium text-ink">{l.name || 'No name'}</span>
-                      <span className="block text-xs text-slate-500">{l.phone}</span>
+                      <span className="block text-xs text-slate-500">{formatPhone(l.phone)}</span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-slate-700">{occurrenceText(l.occurrence)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-slate-700">{ruleIdText(l.ruleId)}</td>

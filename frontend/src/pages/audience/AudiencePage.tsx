@@ -231,7 +231,7 @@ export function AudiencePage() {
         <h1 className="text-2xl leading-8 font-medium text-ink">Audience</h1>
         <p className="mt-0.5 text-sm text-slate-500">List view of all customers across lifecycle stages — search, filter &amp; export</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <div className="relative w-40 transition-[width] focus-within:w-64">
+          <div className="relative w-full transition-[width] sm:w-40 sm:focus-within:w-64 max-sm:order-first">
             <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
             <Input aria-label="Search customers" placeholder="Search" value={filters.q ?? ''} onChange={(e) => setFilters({ ...filters, q: e.target.value || undefined })} className="pl-9" />
           </div>
@@ -239,23 +239,28 @@ export function AudiencePage() {
             <SlidersHorizontal className="size-4" /> Filters
             {filterCount > 0 && <span className="rounded-full bg-slate-900 px-1.5 text-xs text-white">{filterCount}</span>}
           </Button>
+          {/* Phones keep Search, Filters and + Customer in view; the rest moves into the "…" menu. */}
           {can('campaigns:manage') && (
-            <Button variant="secondary" onClick={() => setSavingSegment(true)}>
+            <Button variant="secondary" className="max-md:hidden" onClick={() => setSavingSegment(true)}>
               <Bookmark className="size-4" /> Create segment
             </Button>
           )}
-          <AddedMenu value={filters} onChange={setFilters} />
-          <Button variant="secondary" onClick={() => void audience.refetch()}>
+          <span className="max-md:hidden">
+            <AddedMenu value={filters} onChange={setFilters} />
+          </span>
+          <Button variant="secondary" className="max-md:hidden" onClick={() => void audience.refetch()}>
             <RefreshCw className={cn('size-4', audience.isFetching && 'animate-spin')} /> Refresh
           </Button>
           {editable && (
-            <Button variant="secondary" onClick={() => sync.mutate()} loading={sync.isPending} title="Mark people who replied to a broadcast as broadcast leads">
+            <Button variant="secondary" className="max-md:hidden" onClick={() => sync.mutate()} loading={sync.isPending} title="Mark people who replied to a broadcast as broadcast leads">
               {!sync.isPending && <RefreshCw className="size-4" />} Sync campaigns
             </Button>
           )}
-          <ColumnsMenu columns={columns} onChange={setColumns} fields={fieldList} />
+          <span className="max-md:hidden">
+            <ColumnsMenu columns={columns} onChange={setColumns} fields={fieldList} />
+          </span>
           {can('contacts:export') && (
-            <Button variant="secondary" onClick={() => exportCsv.mutate()} loading={exportCsv.isPending}>
+            <Button variant="secondary" className="max-md:hidden" onClick={() => exportCsv.mutate()} loading={exportCsv.isPending}>
               {!exportCsv.isPending && <Download className="size-4" />} Export
             </Button>
           )}
@@ -268,6 +273,24 @@ export function AudiencePage() {
             <MoreHorizontal className="size-4" />
           </Button>
           <Popover anchor={moreAnchor} open={moreOpen} onClose={() => setMoreOpen(false)} width={200} align="right">
+            {can('campaigns:manage') && (
+              <button type="button" onClick={() => (setMoreOpen(false), setSavingSegment(true))} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50 md:hidden">
+                <Bookmark className="size-4" /> Create segment
+              </button>
+            )}
+            <button type="button" onClick={() => (setMoreOpen(false), void audience.refetch())} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50 md:hidden">
+              <RefreshCw className="size-4" /> Refresh
+            </button>
+            {editable && (
+              <button type="button" onClick={() => (setMoreOpen(false), sync.mutate())} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50 md:hidden">
+                <RefreshCw className="size-4" /> Sync campaigns
+              </button>
+            )}
+            {can('contacts:export') && (
+              <button type="button" onClick={() => (setMoreOpen(false), exportCsv.mutate())} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50 md:hidden">
+                <Download className="size-4" /> Export
+              </button>
+            )}
             {can('contacts:import') && (
               <button type="button" onClick={() => (setMoreOpen(false), setModal('import'))} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50">
                 <Upload className="size-4" /> Import CSV
@@ -326,7 +349,37 @@ export function AudiencePage() {
               {filterCount || filters.q ? 'Try clearing a filter.' : 'Customers appear here when they message you, are imported, or are added to a contact list.'}
             </EmptyState>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* Phones: a card per customer (name, phone, stage, owner) instead of a sideways-scrolling table. */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {rows.map((row) => (
+                <li key={row.id} className={cn('flex gap-3 px-3 py-3', selected.has(row.id) && 'bg-sky-50/40')}>
+                  <input
+                    type="checkbox"
+                    className="mt-2.5"
+                    aria-label={`Select ${row.displayName}`}
+                    checked={selected.has(row.id)}
+                    onChange={() => {
+                      const next = new Set(selected);
+                      if (next.has(row.id)) next.delete(row.id);
+                      else next.add(row.id);
+                      setSelected(next);
+                    }}
+                  />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      {cell(row, 'customer')}
+                    </div>
+                    <div className="text-sm">{cell(row, 'phone')}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {cell(row, 'stage')}
+                      {cell(row, 'owner')}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500">
                   <tr>
@@ -388,6 +441,7 @@ export function AudiencePage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

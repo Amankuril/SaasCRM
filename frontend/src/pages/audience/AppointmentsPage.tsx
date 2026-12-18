@@ -9,6 +9,7 @@ import { useMembers } from '../../lib/hooks';
 import { DIAL_CODES } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover, avatarTone, initials } from './shared';
+import { formatPhone } from '../../lib/phone';
 
 const SOURCE_LABEL: Record<AppointmentSource, string> = { ai_assistant: 'AI assistant', flow: 'Flow', manual: 'Added by team', api: 'API' };
 const STATUS: Record<AppointmentStatus, { label: string; tone: string }> = {
@@ -191,7 +192,7 @@ export function AppointmentsPage() {
                           <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(a.id))}>{initials(a.contact?.name ?? '?')}</span>
                           <div>
                             <p className="font-medium text-slate-800">{a.contact?.name ?? 'Deleted customer'}</p>
-                            <p className="font-mono text-xs text-slate-500">{a.contact?.phone}</p>
+                            <p className="text-xs tabular-nums text-slate-500">{formatPhone(a.contact?.phone)}</p>
                           </div>
                         </div>
                       </td>
@@ -407,7 +408,7 @@ export function AppointmentDialog({ appointment, defaultAt, onClose, initialCont
         {err != null && <Alert>{fieldError(err, 'phone') ?? fieldError(err, 'service') ?? errorMessage(err)}</Alert>}
         {appointment ? (
           <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
-            <span className="font-medium text-slate-800">{appointment.contact?.name ?? 'Deleted customer'}</span> <span className="font-mono text-xs text-slate-500">{appointment.contact?.phone}</span>
+            <span className="font-medium text-slate-800">{appointment.contact?.name ?? 'Deleted customer'}</span> <span className="text-xs tabular-nums text-slate-500">{formatPhone(appointment.contact?.phone)}</span>
           </div>
         ) : (
           <div>

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Eye,
   Bold,
   ChevronLeft,
   Copy,
@@ -23,8 +24,9 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Modal } from '../../components/crm';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
 import { ApiError, api, type MessageTemplate, type TemplateType, type WaForm } from '../../lib/api';
@@ -145,9 +147,10 @@ function TypePicker({ onPick }: { onPick: (type: TemplateType) => void }) {
 
 function PreviewPanel({ children }: { children: ReactNode }) {
   return (
-    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-surface p-4 lg:block xl:w-80">
+    <aside className="hidden w-80 shrink-0 flex-col border-l border-slate-200 bg-surface p-4 lg:flex xl:w-96">
       <p className="mb-3 text-center text-xs font-semibold text-slate-500">Preview</p>
-      {children}
+      {/* The column stays put while the form scrolls; a long message scrolls inside it. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-xl">{children}</div>
       <p className="mt-3 text-center text-xs text-slate-500">This needs to be approved by WhatsApp before sending.</p>
     </aside>
   );
@@ -229,6 +232,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
   const err = submit.error ?? saveDraft.error;
   const isFieldError = err instanceof ApiError && err.code === 'VALIDATION_ERROR';
 
+  const [previewing, setPreviewing] = useState(false);
   const preview = (
     <TemplatePreview
       components={previewComponents(form)}
@@ -456,10 +460,12 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
               </>
             )}
 
-            <div className="lg:hidden">
-              <p className="mb-2 text-xs font-semibold text-slate-500">Preview</p>
-              {preview}
-            </div>
+            {!canManage && (
+              <div className="lg:hidden">
+                <p className="mb-2 text-xs font-semibold text-slate-500">Preview</p>
+                {preview}
+              </div>
+            )}
           </div>
 
           {canManage && (
@@ -477,10 +483,19 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
                 {submitted ? 'Save & Resubmit' : 'Submit for Approval'}
               </Button>
               {!connection.connected && connection.loaded && <span className="text-xs text-slate-500">Connect WhatsApp to submit. You can still save a draft.</span>}
+              <Button variant="secondary" className="ml-auto lg:hidden" onClick={() => setPreviewing(true)}>
+                <Eye className="size-4" /> Preview
+              </Button>
             </div>
           )}
         </div>
         <PreviewPanel>{preview}</PreviewPanel>
+        {previewing && (
+          <Modal title="Preview" onClose={() => setPreviewing(false)}>
+            {preview}
+            <p className="mt-3 text-center text-xs text-slate-500">This needs to be approved by WhatsApp before sending.</p>
+          </Modal>
+        )}
       </div>
     </div>
   );
@@ -506,6 +521,13 @@ function BodyEditor({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const values = examplesFor(text, examples);
+  // Grows with the text between 6 and 14 lines, then scrolls.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 136), 296)}px`;
+  }, [text]);
 
   const wrap = (mark: string) => {
     const el = ref.current;
@@ -557,16 +579,16 @@ function BodyEditor({
         <textarea
           ref={ref}
           id={id}
-          rows={5}
+          rows={6}
           maxLength={max}
           value={text}
           onChange={(e) => onText(e.target.value)}
           placeholder="Hi {{1}}, thanks for your order! ..."
-          className="block w-full resize-y border-0 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          className="block max-h-[296px] min-h-[136px] w-full resize-y overflow-y-auto border-0 px-3 py-2 text-sm leading-5 text-slate-900 placeholder:text-slate-400 focus:outline-none"
         />
         <div className="flex justify-between border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
           <span>Use {'{{1}}'}, {'{{2}}'} for variables</span>
-          <span>
+          <span className={cn('tabular-nums', text.length > max * 0.88 && 'font-medium text-red-600')}>
             {text.length}/{max}
           </span>
         </div>

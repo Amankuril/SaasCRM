@@ -4,6 +4,7 @@ import { useDeferredValue, useState } from 'react';
 import { api, type Contact } from '../lib/api';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { Input, cn } from './ui';
+import { formatPhone } from '../lib/phone';
 
 export interface PickedContact {
   id: string;
@@ -27,7 +28,7 @@ export function ContactPicker({ value, onChange, id, disabled }: { value: Picked
     return (
       <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm">
         <span className="font-medium text-slate-800">{value.name}</span>
-        <span className="font-mono text-xs text-slate-500">{value.phone}</span>
+        <span className="text-xs tabular-nums text-slate-500">{formatPhone(value.phone)}</span>
         {!disabled && (
           <button type="button" onClick={() => onChange(null)} className="ml-auto rounded p-0.5 text-slate-400 hover:text-ink" aria-label="Clear customer">
             <X className="size-4" />
@@ -64,7 +65,7 @@ export function ContactPicker({ value, onChange, id, disabled }: { value: Picked
                 className={cn('flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-slate-50')}
               >
                 <span className="flex-1 truncate text-slate-800">{c.displayName}</span>
-                <span className="font-mono text-xs text-slate-500">{c.phone}</span>
+                <span className="text-xs tabular-nums text-slate-500">{formatPhone(c.phone)}</span>
               </button>
             </li>
           ))}

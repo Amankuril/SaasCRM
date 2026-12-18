@@ -10,6 +10,7 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { AddContactDialog, AssignListsDialog, NewListDialog } from './ListDialogs';
 import { ListDetailView } from './ListDetailView';
 import { initialsOf, longDate, toneFor } from './listUi';
+import { formatPhone } from '../../lib/phone';
 
 type Tab = 'lists' | 'contacts' | 'unsubscribed';
 
@@ -274,7 +275,7 @@ export function ContactListsPage() {
                         </td>
                       )}
                       <td className="px-3 py-3 font-medium text-slate-800">{c.name || c.profileName || <span className="font-normal text-slate-400">—</span>}</td>
-                      <td className="px-3 py-3 font-mono text-xs text-slate-600">{c.phone}</td>
+                      <td className="px-3 py-3 text-xs tabular-nums text-slate-600">{formatPhone(c.phone)}</td>
                       <td className="px-3 py-3">
                         {c.lists.length ? (
                           <div className="flex flex-wrap gap-1">

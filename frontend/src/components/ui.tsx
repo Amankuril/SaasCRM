@@ -9,7 +9,8 @@ export function cn(...classes: (string | false | null | undefined)[]) {
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const buttonStyles: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700',
+  // Disabled primaries turn grey, so a pale green never reads as "can't press".
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:opacity-100 disabled:hover:bg-slate-300',
   secondary: 'border border-slate-300 bg-surface text-slate-700 hover:bg-slate-100',
   ghost: 'text-slate-600 hover:bg-slate-100 hover:text-ink',
   danger: 'border border-red-200 bg-surface text-red-600 hover:bg-red-50',

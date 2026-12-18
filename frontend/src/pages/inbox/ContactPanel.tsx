@@ -28,6 +28,7 @@ import { ContactDetails } from '../../components/ContactDetails';
 import { Dialog } from '../../components/Dialog';
 import { STAGE_TONE, TagChip, initials } from '../../components/crm';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage } from '../../components/ui';
+import { formatPhone } from '../../lib/phone';
 import { api, type BoardTask, type Contact, type ContactJourney, type ContactList, type ConversationSummary, type FollowUp, type TimelineItem } from '../../lib/api';
 import { useStages, useTags } from '../../lib/hooks';
 import { useAuth } from '../../auth/AuthContext';
@@ -53,11 +54,8 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-/** "+91 98765 43210" with a flag for Indian numbers. */
-export function prettyPhone(e164: string) {
-  const m = /^\+91(\d{5})(\d{5})$/.exec(e164);
-  return m ? `🇮🇳 +91 ${m[1]} ${m[2]}` : e164;
-}
+/** "+91 98765 43210". */
+export const prettyPhone = (e164: string) => formatPhone(e164);
 
 /** Right-hand "Contact Info" card: quick actions, and every detail about the customer. */
 export function ContactPanel({ conv, contact, writable, onUpdate, onClose }: { conv: ConversationSummary; contact: Contact; writable: boolean; onUpdate: Update; onClose: () => void }) {

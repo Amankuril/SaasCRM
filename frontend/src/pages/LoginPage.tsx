@@ -53,12 +53,17 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
     }
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Autofilled fields may not have reached state yet: read what the form actually holds.
+    const form = new FormData(e.currentTarget);
+    const em = (email || String(form.get('email') ?? '')).trim();
+    const pw = password || String(form.get('password') ?? '');
+    if (!em || !pw) return setError(new Error('Enter your email and password.'));
     setSubmitting(true);
     setError(null);
     try {
-      const start = await login(email.trim(), password);
+      const start = await login(em, pw);
       if (!start.otpRequired) return void (await finish(start.challengeToken));
       onChallenge(start);
       clearEndedReason();
@@ -99,7 +104,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
           <label htmlFor="email" className="block text-sm font-medium text-slate-700">
             Work email
           </label>
-          <AuthInput id="email" type="email" autoComplete="email" autoFocus={!email} placeholder="you@company.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <AuthInput id="email" name="email" type="email" autoComplete="email" autoFocus={!email} placeholder="you@company.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
@@ -110,9 +115,10 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
               Forgot password?
             </Link>
           </div>
-          <PasswordInput id="password" autoComplete="current-password" autoFocus={!!email} placeholder="Your password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="password" name="password" autoComplete="current-password" autoFocus={!!email} placeholder="Your password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
-        <Button type="submit" className="w-full rounded-xl py-3 text-base" loading={submitting} disabled={!email.trim() || !password}>
+        {/* Not disabled on empty fields: browser autofill fills them without telling React, and `required` already checks. */}
+        <Button type="submit" className="w-full rounded-xl py-3 text-base" loading={submitting}>
           Continue <ArrowRight className="size-4" />
         </Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
