@@ -25,6 +25,9 @@ const templateSchema = new Schema(
     wabaId: { type: String, default: null },
     // Submitted by us and not listed by Meta yet.
     awaitingRemoteSince: { type: Date, default: null },
+    // Meta stopped listing it (deleted there, or it belongs to a previously connected account).
+    // Kept so nothing is lost on a reconnect; it can't be sent until a sync finds it again.
+    notSyncedSince: { type: Date, default: null },
     components: { type: [Schema.Types.Mixed], default: [] },
     syncedAt: { type: Date, default: null },
     // What the builder was used for (custom, carousel, otp...). Inferred from components when null.
@@ -108,6 +111,7 @@ export function toPublicTemplate(t: TemplateDoc, usage?: { campaigns: number; fl
     statusUpdatedAt: t.statusUpdatedAt ?? null,
     statusHistory: (t.statusHistory ?? []).map((h) => ({ status: h.status, at: h.at, source: h.source, reason: h.reason ?? null })),
     wabaId: t.wabaId ?? null,
+    notSyncedSince: t.notSyncedSince ?? null,
     components,
     variables: templateVariables(components),
     requirements: { ...sendRequirements(components), defaultLocation: locationOf(t.defaultLocation) },

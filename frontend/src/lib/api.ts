@@ -269,6 +269,8 @@ export interface WhatsAppConnection {
   messagingLimitTier: string | null;
   status: 'connected' | 'error';
   lastError: string | null;
+  lastErrorReason: 'token_expired' | 'access_revoked' | 'number_changed' | 'unknown' | null;
+  lastErrorAt: string | null;
   lastSyncAt: string | null;
   lastWebhookAt: string | null;
   connectedVia: 'embedded_signup' | 'manual';
@@ -380,6 +382,8 @@ export type TemplateType = 'CUSTOM' | 'FLOW' | 'AUTHENTICATION' | 'LIMITED_TIME_
 export interface MessageTemplate {
   id: string;
   providerTemplateId: string | null;
+  /** Meta no longer lists it under the connected account; kept locally, cannot be sent. */
+  notSyncedSince?: string | null;
   name: string;
   language: string;
   category: string;

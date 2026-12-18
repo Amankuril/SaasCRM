@@ -149,6 +149,7 @@ async function mirror(workspaceId: Types.ObjectId, conn: ConnectionDoc, remote: 
       draft: null,
       // Meta lists it now, so a later absence really means it was deleted.
       awaitingRemoteSince: null,
+      notSyncedSince: null,
       syncedAt: startedAt,
     });
     try {
@@ -158,7 +159,7 @@ async function mirror(workspaceId: Types.ObjectId, conn: ConnectionDoc, remote: 
       if ((err as { code?: number }).code !== 11000) throw err;
       const winner = await MessageTemplate.findOneAndUpdate(
         { workspaceId, name: r.name, language: r.language },
-        { $set: { providerTemplateId: r.providerTemplateId, wabaId: conn.wabaId, category: r.category, status: normalizeStatus(r.status), rejectedReason: r.rejectedReason, components: r.components, awaitingRemoteSince: null, syncedAt: startedAt } },
+        { $set: { providerTemplateId: r.providerTemplateId, wabaId: conn.wabaId, category: r.category, status: normalizeStatus(r.status), rejectedReason: r.rejectedReason, components: r.components, awaitingRemoteSince: null, notSyncedSince: null, syncedAt: startedAt } },
         { new: true },
       );
       if (winner) keep.add(winner.id as string);
@@ -171,16 +172,21 @@ async function mirror(workspaceId: Types.ObjectId, conn: ConnectionDoc, remote: 
 
   // An automatic check that gets an empty list is more likely a hiccup than "everything was deleted".
   if (!remote.length && source !== 'manual') return result;
-  // Templates deleted in Meta (or belonging to a previously connected account) disappear locally too.
-  const removed = await MessageTemplate.deleteMany({
-    workspaceId,
-    _id: { $nin: [...keep] },
-    providerTemplateId: { $ne: null },
-    status: { $ne: 'DRAFT' },
-    createdAt: { $lt: startedAt },
-    $or: [{ awaitingRemoteSince: null }, { awaitingRemoteSince: { $lt: new Date(startedAt.getTime() - FRESH_MS) } }, { wabaId: { $nin: [conn.wabaId, null] } }],
-  });
-  result.removed = removed.deletedCount;
+  // Templates Meta no longer lists (deleted there, or from a previously connected account) are
+  // never deleted here: they are marked "Not synced", so a disconnect or account switch loses nothing.
+  const removed = await MessageTemplate.updateMany(
+    {
+      workspaceId,
+      _id: { $nin: [...keep] },
+      providerTemplateId: { $ne: null },
+      status: { $ne: 'DRAFT' },
+      notSyncedSince: null,
+      createdAt: { $lt: startedAt },
+      $or: [{ awaitingRemoteSince: null }, { awaitingRemoteSince: { $lt: new Date(startedAt.getTime() - FRESH_MS) } }, { wabaId: { $nin: [conn.wabaId, null] } }],
+    },
+    { $set: { notSyncedSince: startedAt } },
+  );
+  result.removed = removed.modifiedCount;
   return result;
 }
 

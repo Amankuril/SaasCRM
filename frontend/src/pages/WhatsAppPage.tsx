@@ -15,6 +15,7 @@ export function WhatsAppPage() {
   const { user } = useAuth();
   // Result of a Facebook signup, kept here because the connect card unmounts once connected.
   const [signup, setSignup] = useState<{ pin: string | null; warning: string | null } | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const query = useQuery({
     queryKey: ['whatsapp', workspace.id],
     queryFn: () => api.get<ConnectionPayload>(`/workspaces/${workspace.id}/whatsapp/connection`),
@@ -58,7 +59,15 @@ export function WhatsAppPage() {
             </Alert>
           )}
           {connection ? (
-            <ConnectionCard connection={connection} canManage={can('provider:manage') && writable} />
+            <>
+              <ConnectionCard connection={connection} canManage={can('provider:manage') && writable} onReconnect={() => setReconnecting(true)} />
+              {connection.status === 'error' && reconnecting && can('provider:manage') && writable && (
+                <ConnectCard sandbox={sandbox} embeddedSignup={embeddedSignup} onSignedUp={(r) => {
+                    setReconnecting(false);
+                    setSignup(r);
+                  }} />
+              )}
+            </>
           ) : can('provider:manage') && writable ? (
             <ConnectCard sandbox={sandbox} embeddedSignup={embeddedSignup} onSignedUp={setSignup} />
           ) : (
@@ -241,9 +250,16 @@ function RegisterNumber() {
   );
 }
 
+const REASON_TEXT: Record<NonNullable<WhatsAppConnection['lastErrorReason']>, string> = {
+  token_expired: 'The access token expired.',
+  access_revoked: 'Access was removed in Meta: the app was taken off the business portfolio, or a permission was revoked.',
+  number_changed: 'The number was moved, deleted or re-registered in Meta.',
+  unknown: 'WhatsApp rejected the saved credentials.',
+};
+
 const QUALITY_TONE: Record<string, 'green' | 'amber' | 'red'> = { GREEN: 'green', YELLOW: 'amber', RED: 'red' };
 
-function ConnectionCard({ connection, canManage }: { connection: WhatsAppConnection; canManage: boolean }) {
+function ConnectionCard({ connection, canManage, onReconnect }: { connection: WhatsAppConnection; canManage: boolean; onReconnect: () => void }) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const invalidate = () => {
@@ -273,8 +289,16 @@ function ConnectionCard({ connection, canManage }: { connection: WhatsAppConnect
       {connection.status === 'error' && (
         <div className="mt-4">
           <Alert>
-            WhatsApp rejected the saved credentials{connection.lastError ? `: ${connection.lastError}` : '.'} Sending is paused. Disconnect and connect again with a valid
-            token.
+            <p className="font-medium">
+              Disconnected{connection.lastErrorAt ? ` on ${formatDate(connection.lastErrorAt, true)}` : ''}. {REASON_TEXT[connection.lastErrorReason ?? 'unknown']}
+            </p>
+            <p className="mt-1">Messages, broadcasts and automations are paused until you reconnect. Use Connect with Facebook, or a permanent System User token: temporary tokens stop working after 24 hours.</p>
+            {connection.lastError && <p className="mt-1 text-xs opacity-80">Meta said: {connection.lastError}</p>}
+            {canManage && (
+              <Button className="mt-3" onClick={onReconnect}>
+                <RefreshCw className="size-4" /> Reconnect
+              </Button>
+            )}
           </Alert>
         </div>
       )}

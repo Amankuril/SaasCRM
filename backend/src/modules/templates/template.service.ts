@@ -412,10 +412,12 @@ export async function editTemplate(conn: ConnectionDoc, user: UserDoc, template:
 
 /** Deletes on WhatsApp first (when submitted), then locally. */
 export async function deleteTemplate(conn: ConnectionDoc | null, template: TemplateDoc): Promise<void> {
-  if (template.providerTemplateId) {
+  // Not synced: Meta no longer has it under the connected account, so only the local copy goes.
+  const remote = template.providerTemplateId && !template.notSyncedSince && (!template.wabaId || !conn || template.wabaId === conn.wabaId);
+  if (remote) {
     assertConnected(conn);
     try {
-      await whatsappProvider().deleteTemplate(credentialsOf(conn), { providerTemplateId: template.providerTemplateId, name: template.name });
+      await whatsappProvider().deleteTemplate(credentialsOf(conn), { providerTemplateId: template.providerTemplateId!, name: template.name });
     } catch (err) {
       throw providerToAppError(err, 'Could not delete this template on WhatsApp');
     }

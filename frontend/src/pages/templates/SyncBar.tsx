@@ -45,7 +45,7 @@ export function SyncBar({ canManage, onSynced }: { canManage: boolean; onSynced:
   const sync = useMutation({
     mutationFn: () => api.post<{ synced: number; added: number; updated: number; removed: number }>(`/workspaces/${workspace.id}/templates/sync`),
     onSuccess: (r) => {
-      const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.removed && `${r.removed} removed`].filter(Boolean);
+      const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.removed && `${r.removed} marked not synced`].filter(Boolean);
       onSynced(`Checked ${r.synced} template${r.synced === 1 ? '' : 's'} with Meta: ${parts.length ? parts.join(', ') : 'everything is up to date'}.`);
     },
     onError: (e) => toast.error(e),

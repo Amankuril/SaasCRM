@@ -10,7 +10,7 @@ import { api, type MessageTemplate, type TemplatePage } from '../../lib/api';
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { CATEGORY_LABEL, TYPE_INFO, languageLabel } from './templateForm';
-import { SyncBar } from './SyncBar';
+import { SyncBar, useTemplateSync } from './SyncBar';
 import { NotConnectedAlert, humanize, StatusPill, TemplatesHeader, TypePill, useConnection } from './shared';
 
 const TABS: { key: string; label: string }[] = [
@@ -208,7 +208,10 @@ export function AllTemplatesPage() {
                       <td className="px-3 py-3 text-slate-600">{CATEGORY_LABEL[t.category] ?? t.category}</td>
                       <td className="px-3 py-3 text-slate-600">{t.language}</td>
                       <td className="px-3 py-3">
-                        <StatusPill status={t.status} />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <StatusPill status={t.status} />
+                          {t.notSyncedSince && <NotSyncedChip />}
+                        </div>
                       </td>
                       <td className="px-3 py-3">
                         <TypePill type={t.type} />
@@ -425,8 +428,18 @@ function ViewModal({ template: t, onClose }: { template: MessageTemplate; onClos
       <div className="grid gap-5 sm:grid-cols-2">
         <dl className={cn('space-y-3 text-sm', pane !== 'details' && 'max-sm:hidden')}>
           <Row label="Status">
-            <StatusPill status={t.status} />
+            <span className="flex flex-wrap items-center gap-1">
+              <StatusPill status={t.status} />
+              {t.notSyncedSince && <NotSyncedChip />}
+            </span>
           </Row>
+          {t.notSyncedSince && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Meta no longer lists this template under the connected WhatsApp account (since {formatDate(t.notSyncedSince, true)}). It is kept here but cannot be sent. If you reconnected
+              the original account, press Check now.
+            </p>
+          )}
+          <LastChecked />
           {t.rejectedReason && (
             <Row label="Rejection reason">
               <span className="text-red-600">{reasonText(t.rejectedReason)}</span>
@@ -472,6 +485,44 @@ function ViewModal({ template: t, onClose }: { template: MessageTemplate; onClos
         </div>
       </div>
     </Modal>
+  );
+}
+
+function NotSyncedChip() {
+  return (
+    <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-800 ring-1 ring-amber-200" title="Meta no longer lists this template under the connected account">
+      Not synced
+    </span>
+  );
+}
+
+/** When Meta was last asked about statuses, with a manual "Check now". */
+function LastChecked() {
+  const { workspace, can } = useWorkspace();
+  const queryClient = useQueryClient();
+  const sync = useTemplateSync();
+  const check = useMutation({
+    mutationFn: () => api.post(`/workspaces/${workspace.id}/templates/sync`),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['templates', workspace.id] });
+      void queryClient.invalidateQueries({ queryKey: ['template-sync', workspace.id] });
+    },
+  });
+  const s = sync.data;
+  if (!s) return null;
+  return (
+    <Row label="Last checked with Meta">
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>{s.lastSyncedAt ? formatDate(s.lastSyncedAt, true) : 'Not yet'}</span>
+        {s.connected && can('templates:manage') && (
+          <button type="button" onClick={() => check.mutate()} disabled={check.isPending} className="text-xs font-medium text-brand-700 hover:underline disabled:opacity-50">
+            {check.isPending ? 'Checking…' : 'Check now'}
+          </button>
+        )}
+      </span>
+      {!s.connected && <span className="mt-0.5 block text-xs text-amber-700">WhatsApp is disconnected, so statuses cannot refresh until you reconnect.</span>}
+      {check.error != null && <span className="mt-0.5 block text-xs text-red-600">{errorMessage(check.error)}</span>}
+    </Row>
   );
 }
 

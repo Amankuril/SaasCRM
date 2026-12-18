@@ -199,6 +199,9 @@ export function buildTemplateContent(template: TemplateDoc, headerParams: string
   if (template.status !== 'APPROVED') {
     throw new AppError(422, 'TEMPLATE_NOT_APPROVED', `Template "${template.name}" is ${template.status.toLowerCase()}, not approved.`);
   }
+  if (template.notSyncedSince) {
+    throw new AppError(422, 'TEMPLATE_NOT_SYNCED', `Template "${template.name}" is not on the connected WhatsApp account any more. Sync templates or pick another one.`);
+  }
   const components = template.components as TemplateComponent[];
   const requirements = sendRequirements(components);
   const details = checkSendValues(requirements, { headerParams, bodyParams, buttonParams, extras });

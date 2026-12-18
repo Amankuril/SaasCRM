@@ -2,6 +2,12 @@ import type { Types } from 'mongoose';
 import { decryptSecret, encryptSecret } from '../../lib/crypto.js';
 import { AppError, conflict } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { env } from '../../config/env.js';
+import { getMailer } from '../../lib/mailer.js';
+import { AuditLog } from '../audit/auditLog.model.js';
+import { User } from '../auth/user.model.js';
+import { WorkspaceMember } from '../workspaces/member.model.js';
+import { Workspace } from '../workspaces/workspace.model.js';
 import type { UserDoc } from '../auth/user.model.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { ProviderConnection, type ConnectionDoc } from './connection.model.js';
@@ -55,6 +61,8 @@ export async function connectWhatsApp(workspace: WorkspaceDoc, user: UserDoc, in
         ...info,
         status: 'connected',
         lastError: null,
+        lastErrorReason: null,
+        lastErrorAt: null,
         lastSyncAt: new Date(),
         connectedBy: user._id,
         connectedVia: input.connectedVia ?? 'manual',
@@ -104,19 +112,80 @@ export async function refreshConnection(conn: ConnectionDoc): Promise<Connection
     conn.set({ ...info, status: 'connected', lastError: null, lastSyncAt: new Date() });
   } catch (err) {
     if (err instanceof ProviderError && err.kind === 'auth') {
-      conn.set({ status: 'error', lastError: err.message });
-    } else {
-      throw providerToAppError(err, 'Could not reach WhatsApp');
+      await markConnectionAuthError(conn, err.message);
+      return (await getConnection(conn.workspaceId, true)) ?? conn;
     }
+    throw providerToAppError(err, 'Could not reach WhatsApp');
   }
   await conn.save();
   return conn;
 }
 
-/** Called when the provider rejects our token: stop sending until the owner reconnects. */
+export type DisconnectReason = 'token_expired' | 'access_revoked' | 'number_changed' | 'unknown';
+
+export const DISCONNECT_REASON_TEXT: Record<DisconnectReason, string> = {
+  token_expired: 'The access token expired.',
+  access_revoked: 'Access was removed in Meta (the app was removed from the business portfolio or the permission was revoked).',
+  number_changed: 'The phone number was moved, deleted or re-registered in Meta.',
+  unknown: 'WhatsApp rejected the saved credentials.',
+};
+
+/** Reads Meta's error text and says, in plain words, why the connection dropped. */
+export function classifyDisconnect(message: string): DisconnectReason {
+  const m = message.toLowerCase();
+  if (/expired|session has expired|code 463|subcode 463/.test(m)) return 'token_expired';
+  if (/phone number|phone_number|does not exist|unsupported get request|object with id/.test(m)) return 'number_changed';
+  if (/revoked|not authorized|has not authorized|permission|changed the password|deauthor|logged out|code 190/.test(m)) return 'access_revoked';
+  return 'unknown';
+}
+
+/**
+ * Called when the provider rejects our token: stop sending until the owner reconnects.
+ * Only the change from connected to error is recorded and emailed, so repeated failures stay quiet.
+ */
 export async function markConnectionAuthError(conn: ConnectionDoc, message: string): Promise<void> {
-  logger.warn({ workspaceId: conn.workspaceId.toString() }, 'WhatsApp credentials rejected; connection paused');
-  await ProviderConnection.updateOne({ _id: conn._id, workspaceId: conn.workspaceId }, { status: 'error', lastError: message });
+  const reason = classifyDisconnect(message);
+  logger.warn({ workspaceId: conn.workspaceId.toString(), reason }, 'WhatsApp credentials rejected; connection paused');
+  const changed = await ProviderConnection.updateOne(
+    { _id: conn._id, workspaceId: conn.workspaceId, status: { $ne: 'error' } },
+    { status: 'error', lastError: message, lastErrorReason: reason, lastErrorAt: new Date() },
+  );
+  if (!changed.modifiedCount) {
+    await ProviderConnection.updateOne({ _id: conn._id, workspaceId: conn.workspaceId }, { lastError: message });
+    return;
+  }
+  try {
+    await AuditLog.create({
+      workspaceId: conn.workspaceId,
+      actorUserId: null,
+      action: 'whatsapp.connection_lost',
+      targetType: 'connection',
+      targetId: conn.id,
+      metadata: { reason, detail: message, displayPhoneNumber: conn.displayPhoneNumber },
+    });
+    await notifyOwners(conn, reason);
+  } catch (err) {
+    logger.error({ err, workspaceId: conn.workspaceId.toString() }, 'Could not record or announce a lost WhatsApp connection');
+  }
+}
+
+async function notifyOwners(conn: ConnectionDoc, reason: DisconnectReason): Promise<void> {
+  const [workspace, owners] = await Promise.all([
+    Workspace.findById(conn.workspaceId).select('name').lean(),
+    WorkspaceMember.find({ workspaceId: conn.workspaceId, role: 'owner' }).select('userId').lean(),
+  ]);
+  const users = await User.find({ _id: { $in: owners.map((o) => o.userId) } }).select('email').lean();
+  const number = conn.displayPhoneNumber ?? 'Your WhatsApp number';
+  const url = `${env.APP_URL.replace(/\/$/, '')}/w/${conn.workspaceId.toString()}/whatsapp`;
+  const text = `${number} was disconnected from ${workspace?.name ?? 'your workspace'}. ${DISCONNECT_REASON_TEXT[reason]}\n\nMessages, broadcasts and automations are paused until you reconnect: ${url}`;
+  for (const u of users) {
+    try {
+      const html = text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/\n/g, '<br>');
+      await getMailer().send({ to: u.email, subject: `WhatsApp disconnected${workspace ? ` (${workspace.name})` : ''}`, text, html });
+    } catch (err) {
+      logger.warn({ err }, 'Disconnect email failed');
+    }
+  }
 }
 
 export function providerToAppError(err: unknown, prefix: string): AppError {

@@ -16,7 +16,7 @@ import { ReminderRecord, ReminderSend, ReminderSetup } from '../reminders/remind
 import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { can, type Role } from '../roles.js';
 import { MessageTemplate } from '../templates/template.model.js';
-import { credentialsOf, getConnection } from '../whatsapp/connection.service.js';
+import { credentialsOf, getConnection, markConnectionAuthError } from '../whatsapp/connection.service.js';
 import { ProviderError, type AccountHealth } from '../whatsapp/provider/types.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
 
@@ -147,6 +147,8 @@ dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) =
       conn.set({ displayPhoneNumber: health.displayPhoneNumber, verifiedName: health.verifiedName, qualityRating: health.qualityRating, messagingLimitTier: health.messagingLimitTier, lastSyncAt: new Date() });
       await conn.save();
     } catch (err) {
+      // A rejected token means the connection is gone: record why and tell the owners (once).
+      if (err instanceof ProviderError && err.kind === 'auth' && conn.status !== 'error') await markConnectionAuthError(conn, err.message);
       metaError = err instanceof ProviderError ? (err.kind === 'auth' ? 'WhatsApp rejected the saved access token. Reconnect the number on the WhatsApp page.' : `Meta could not be reached: ${err.message}`) : 'Meta could not be reached. Showing the last saved values.';
       if (!(err instanceof ProviderError)) logger.warn({ err, workspaceId: workspaceId.toString() }, 'Dashboard health check failed');
     }

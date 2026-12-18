@@ -31,11 +31,13 @@ export function useConnection() {
 
 export function NotConnectedAlert() {
   const { workspace } = useWorkspace();
+  const { data } = useConnection();
+  const lost = data?.connection?.status === 'error';
   return (
-    <Alert tone="info">
-      Connect a WhatsApp number to create and sync templates.{' '}
+    <Alert tone={lost ? 'error' : 'info'}>
+      {lost ? 'WhatsApp is disconnected, so template statuses cannot refresh and new templates cannot be submitted.' : 'Connect a WhatsApp number to create and sync templates.'}{' '}
       <Link to={`/w/${workspace.id}/whatsapp`} className="font-medium underline">
-        Go to WhatsApp setup
+        {lost ? 'Reconnect WhatsApp' : 'Go to WhatsApp setup'}
       </Link>
     </Alert>
   );

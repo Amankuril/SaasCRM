@@ -6,6 +6,7 @@ import {
   Bot,
   CalendarClock,
   ChevronDown,
+  ChevronRight,
   ChevronsUpDown,
   ClipboardList,
   Code2,
@@ -31,7 +32,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -122,6 +123,11 @@ export function WorkspaceLayout() {
   const fullBleed = inboxRoute || builderRoute || formBuilderRoute || templatesRoute || broadcastRoute || audienceRoute || sequencesRoute || facebookRoute;
   const { pathname } = useLocation();
   useRealtime(workspaceId!);
+  // Every page opens at the top, whatever the last page was scrolled to.
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
   const query = useQuery({
     queryKey: ['workspace', workspaceId],
@@ -146,12 +152,14 @@ export function WorkspaceLayout() {
       <div className="flex h-full">
         {/* Mobile backdrop */}
         {mobileOpen && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
-        <Sidebar open={mobileOpen} onNavigate={() => setMobileOpen(false)} />
+        {/* The inbox needs the width for its own columns, so the main menu folds to icons there. */}
+        <Sidebar open={mobileOpen} onNavigate={() => setMobileOpen(false)} compact={!!inboxRoute} />
 
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar onMenu={() => setMobileOpen(true)} />
 
-          <main className={cn('flex-1', fullBleed ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto')}>
+          <WhatsAppMobileBanner />
+          <main ref={mainRef} className={cn('flex-1', fullBleed ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto')}>
             <SupportBanner />
             <AnnouncementBanner />
             <PlanBanner />
@@ -234,39 +242,78 @@ function PlanBanner() {
   return <div className={cn('border-b px-6 py-2.5 text-sm', tone)}>{text}</div>;
 }
 
-function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
+const COLLAPSED_KEY = 'zc.nav.collapsed';
+
+function Sidebar({ open, onNavigate, compact }: { open: boolean; onNavigate: () => void; compact: boolean }) {
   const { user } = useAuth();
   const { workspace, membership } = useWorkspace();
   const can = (p?: Permission) => !p || membership.permissions.includes(p);
   const { pathname } = useLocation();
   const alsoActive = (item: NavItem) => (item.alsoActive ?? []).some((section) => pathname.startsWith(`/w/${workspace.id}/${section}`));
+  const isActive = (item: NavItem) => (item.to ? pathname.startsWith(`/w/${workspace.id}/${item.to}`) : pathname === `/w/${workspace.id}`) || alsoActive(item);
+  // Folded menu groups, remembered per browser. The group holding the open page always shows.
+  const [collapsed, setCollapsed] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
+  const toggleGroup = (section: string) => {
+    const next = collapsed.includes(section) ? collapsed.filter((s) => s !== section) : [...collapsed, section];
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    } catch {
+      /* per-browser preference only */
+    }
+  };
+  // `rail`: icons only on large screens (the mobile drawer always shows labels).
+  const rail = compact && !open;
+  const hideInRail = rail ? 'lg:hidden' : '';
 
   return (
     <aside
       className={cn(
-        'fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200 bg-slate-50 transition-transform lg:static lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200 bg-slate-50 transition-[transform,width] lg:static lg:translate-x-0',
         open ? 'translate-x-0' : '-translate-x-full',
+        rail && 'lg:w-16',
       )}
     >
-      <div className="flex h-14 shrink-0 items-center justify-between px-4">
+      <div className={cn('flex h-14 shrink-0 items-center justify-between px-4', rail && 'lg:justify-center lg:px-2')}>
         <Logo />
         <button className="rounded-md p-1 text-slate-500 hover:bg-slate-100 lg:hidden" onClick={onNavigate} aria-label="Close menu">
           <X className="size-5" />
         </button>
       </div>
 
-      <div className="px-3 pb-2">
+      <div className={cn('px-3 pb-2', hideInRail)}>
         <WorkspaceSwitcher onNavigate={onNavigate} />
       </div>
 
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 pt-2 pb-6" aria-label="Main">
+      <nav className={cn('flex-1 space-y-4 overflow-y-auto px-3 pt-2 pb-6', rail && 'lg:space-y-2 lg:px-2')} aria-label="Main">
         {NAV.map((group) => {
           const items = group.items.filter((i) => can(i.permission));
           if (items.length === 0) return null;
+          const foldable = group.section !== 'Overview';
+          const folded = foldable && collapsed.includes(group.section) && !items.some(isActive);
           return (
             <div key={group.section}>
-              <p className="px-2.5 pb-2 text-xs text-slate-400">{group.section}</p>
-              <ul className="space-y-0.5">
+              {foldable ? (
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.section)}
+                  aria-expanded={!folded}
+                  className={cn('flex w-full items-center gap-1 rounded px-2.5 pb-1.5 text-left text-xs text-slate-500 hover:text-slate-800', hideInRail)}
+                >
+                  {group.section}
+                  <ChevronRight className={cn('ml-auto size-3.5 transition-transform', !folded && 'rotate-90')} />
+                </button>
+              ) : (
+                <p className={cn('px-2.5 pb-1.5 text-xs text-slate-500', hideInRail)}>{group.section}</p>
+              )}
+              {rail && foldable && <div className="mx-2 mb-2 hidden border-t border-slate-200 lg:block" />}
+              <ul className={cn('space-y-0.5', folded && (rail ? 'max-lg:hidden' : 'hidden'))}>
                 {items.map((item) => (
                   <li key={item.label}>
                     {item.soon ? (
@@ -280,9 +327,11 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
                         to={`/w/${workspace.id}${item.to ? `/${item.to}` : ''}`}
                         end={!item.to}
                         onClick={onNavigate}
+                        title={rail ? item.label : undefined}
                         className={({ isActive }) =>
                           cn(
-                            'group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors',
+                            'group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors',
+                            rail && 'lg:justify-center lg:px-0',
                             isActive || alsoActive(item)
                               ? 'bg-surface font-medium text-ink ring-1 ring-slate-200 [&>svg]:text-brand-600'
                               : 'text-slate-600 hover:bg-slate-200/50 hover:text-ink [&>svg]:text-slate-400',
@@ -290,8 +339,8 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
                         }
                       >
                         <item.icon className="size-4 shrink-0" strokeWidth={1.5} />
-                        {item.label}
-                        {item.badge === 'inbox' && <InboxBadge />}
+                        <span className={cn('truncate', hideInRail)}>{item.label}</span>
+                        {item.badge === 'inbox' && <InboxBadge rail={rail} />}
                       </NavLink>
                     )}
                   </li>
@@ -303,10 +352,10 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
 
         {user?.isPlatformAdmin && (
           <div>
-            <p className="px-2.5 pb-2 text-xs text-slate-400">Platform</p>
-            <Link to="/admin" className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-slate-600 hover:bg-slate-200/50 hover:text-ink">
+            <p className={cn('px-2.5 pb-1.5 text-xs text-slate-500', hideInRail)}>Platform</p>
+            <Link to="/admin" title={rail ? 'Super Admin' : undefined} className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-slate-600 hover:bg-slate-200/50 hover:text-ink', rail && 'lg:justify-center lg:px-0')}>
               <ShieldCheck className="size-4 text-slate-400" strokeWidth={1.5} />
-              Super Admin
+              <span className={hideInRail}>Super Admin</span>
             </Link>
           </div>
         )}
@@ -339,7 +388,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const STATE = {
     loading: { dot: 'bg-slate-300', text: 'Checking WhatsApp…', className: 'border-slate-200 text-slate-500' },
     none: { dot: 'bg-amber-500', text: can('provider:manage') ? 'Connect WhatsApp' : 'WhatsApp not connected', className: 'border-amber-200 bg-amber-50 text-amber-800' },
-    error: { dot: 'bg-red-500', text: 'WhatsApp disconnected', className: 'border-red-200 bg-red-50 text-red-700' },
+    error: { dot: 'bg-red-500', text: can('provider:manage') ? 'WhatsApp disconnected · Reconnect' : 'WhatsApp disconnected', className: 'border-red-200 bg-red-50 text-red-700' },
     ok: { dot: 'bg-brand-500', text: conn?.displayPhoneNumber ?? 'WhatsApp connected', className: 'border-slate-200 text-slate-700 hover:bg-slate-50' },
   }[state];
 
@@ -366,6 +415,31 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
       <NotificationBell />
       <ProfileMenu />
     </header>
+  );
+}
+
+/** Phones only: the header pill is just a dot there, so say it in words under the header. */
+function WhatsAppMobileBanner() {
+  const { workspace, can } = useWorkspace();
+  const whatsapp = useQuery({
+    queryKey: ['whatsapp', workspace.id],
+    queryFn: () => api.get<ConnectionPayload>(`/workspaces/${workspace.id}/whatsapp/connection`),
+    staleTime: 60_000,
+  });
+  const { pathname } = useLocation();
+  if (whatsapp.isPending || whatsapp.error || pathname.endsWith('/whatsapp')) return null;
+  const conn = whatsapp.data.connection;
+  if (conn && conn.status !== 'error') return null;
+  const lost = conn?.status === 'error';
+  return (
+    <Link
+      to={`/w/${workspace.id}/whatsapp`}
+      className={cn('flex items-center gap-2 border-b px-4 py-2 text-sm sm:hidden', lost ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800')}
+    >
+      <MessageCircle className="size-4 shrink-0" />
+      <span className="flex-1">{lost ? 'WhatsApp disconnected' : 'WhatsApp not connected'}</span>
+      {can('provider:manage') && <span className="font-semibold underline">{lost ? 'Reconnect' : 'Connect'}</span>}
+    </Link>
   );
 }
 
@@ -547,7 +621,7 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-function InboxBadge() {
+function InboxBadge({ rail = false }: { rail?: boolean }) {
   const { workspace } = useWorkspace();
   const counts = useQuery({
     queryKey: ['conversation-counts', workspace.id],
@@ -555,7 +629,18 @@ function InboxBadge() {
   });
   // Chats with unread messages: drops the moment a chat is opened.
   const n = counts.data?.unread.chats ?? 0;
-  return n > 0 ? <span className="ml-auto text-xs font-medium text-brand-700 tabular-nums">{n}</span> : null;
+  if (n <= 0) return null;
+  return (
+    <span
+      aria-label={`${n} unread`}
+      className={cn(
+        'ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white tabular-nums',
+        rail && 'lg:absolute lg:top-0.5 lg:right-1 lg:ml-0 lg:h-4 lg:min-w-4 lg:px-1 lg:text-[10px]',
+      )}
+    >
+      {n > 99 ? '99+' : n}
+    </span>
+  );
 }
 
 function initials(name: string): string {

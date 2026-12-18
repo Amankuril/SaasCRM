@@ -18,6 +18,9 @@ const connectionSchema = new Schema(
     messagingLimitTier: { type: String, default: null },
     status: { type: String, enum: CONNECTION_STATUSES, default: 'connected' },
     lastError: { type: String, default: null },
+    // Why and when the connection last dropped: token_expired, access_revoked, number_changed or unknown.
+    lastErrorReason: { type: String, default: null },
+    lastErrorAt: { type: Date, default: null },
     lastSyncAt: { type: Date, default: null },
     lastWebhookAt: { type: Date, default: null },
     // Template status sync with Meta (see templates/templateSync.ts).
@@ -58,6 +61,8 @@ export function toPublicConnection(c: ConnectionDoc) {
     messagingLimitTier: c.messagingLimitTier,
     status: c.status,
     lastError: c.lastError,
+    lastErrorReason: c.lastErrorReason ?? null,
+    lastErrorAt: c.lastErrorAt ?? null,
     lastSyncAt: c.lastSyncAt,
     lastWebhookAt: c.lastWebhookAt,
     connectedVia: c.connectedVia,
