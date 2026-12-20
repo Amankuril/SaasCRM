@@ -3,7 +3,7 @@ import { env } from '../src/config/env.js';
 import { Contact } from '../src/modules/contacts/contact.model.js';
 import { FollowUp } from '../src/modules/audience/followUp.model.js';
 import { Message } from '../src/modules/messages/message.model.js';
-import { RmCall, RmEvent, RmIntegration, RmPush, RmRecording, RmRemark, RmRuleRun, RmStatusChange } from '../src/modules/rmdialer/rm.model.js';
+import { RmCall, RmEmployee, RmEvent, RmIntegration, RmPush, RmRecording, RmRemark, RmRuleRun, RmStatusChange } from '../src/modules/rmdialer/rm.model.js';
 import { normalizeCall, normalizeLead, records, rmDate } from '../src/modules/rmdialer/rm.normalize.js';
 import { MessageTemplate } from '../src/modules/templates/template.model.js';
 import { setWhatsAppProvider } from '../src/modules/whatsapp/provider/index.js';
@@ -36,7 +36,7 @@ beforeEach(() => {
     if (url.host === 'app.rmdialer.com' && url.pathname.startsWith('/api/datalake/outbound/')) {
       if (init?.headers && (init.headers as Record<string, string>).Authorization !== 'Bearer good-token') return new Response(JSON.stringify({ success: false, message: 'Invalid token' }), { status: 401 });
       const resource = url.pathname.split('/').pop();
-      const data = { leads: [LEAD], 'call-logs': [CALL], followups: [FOLLOWUP], remarks: [REMARK], recordings: [RECORDING], branches: [{ id: 7, name: 'mishra dental' }], employees: [{ id: 4068, name: 'Aarti', mobile: '+919000000001' }] }[resource ?? ''] ?? [];
+      const data = { leads: [LEAD], 'call-logs': [CALL], followups: [FOLLOWUP], remarks: [REMARK], recordings: [RECORDING], branches: [{ id: 7, branch_name: 'mishra dental', status: 'active', employee_count: 2 }], employees: [{ id: 4068, name: 'Aarti', mobile: '9000000001', country_code: '+91', is_active: true, branches: [{ id: 7, name: 'mishra dental' }] }, { id: 4069, name: 'Paused', mobile: '9000000002', country_code: '+91', is_active: false, branches: [] }] }[resource ?? ''] ?? [];
       return new Response(JSON.stringify(page(data)), { status: 200 });
     }
     if (url.host === 'app.rmdialer.com' && url.pathname === '/api/click-to-call') {
@@ -130,6 +130,10 @@ describe('rmdialer module', () => {
     const settings = (await api().get(`${ctx.base}/settings`).set(ctx.as).expect(200)).body;
     expect(settings.branches).toEqual([{ id: '7', name: 'mishra dental' }]);
     expect(settings.employees[0]).toMatchObject({ rmUserId: '4068', name: 'Aarti' });
+    // Real Outbound API shapes: branch_name, is_active, branches[].
+    const emps = await RmEmployee.find({ workspaceId: ctx.ws.id }).setOptions(scoped).lean();
+    expect(emps.find((e) => e.rmUserId === '4068')).toMatchObject({ rmBranchId: '7', active: true });
+    expect(emps.find((e) => e.rmUserId === '4069')).toMatchObject({ rmBranchId: null, active: false });
   });
 
   it('takes Post Data webhooks: secret check, missed call → lead + one WhatsApp, re-sends are harmless', async () => {
