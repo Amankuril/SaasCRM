@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "build:check": "tsc -b && vite build",
+    "dev": "node init && vite",
+    "build": "node init && vite build",
+    "build:check": "node init && tsc -b && vite build",
     "preview": "vite preview",
     "tunnel": "vite build && vite preview",
     "typecheck": "tsc -b --noEmit"

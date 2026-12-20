@@ -299,7 +299,7 @@ export async function upsertPaidClient(workspaceId: WsId, p: NonNullable<ReturnT
 export async function upsertBranches(workspaceId: WsId, rows: Record<string, unknown>[]): Promise<void> {
   for (const r of rows) {
     const id = str(r.id);
-    if (id) await RmBranch.updateOne({ workspaceId, rmBranchId: id }, { $set: { name: str(r.name) ?? '' }, $setOnInsert: { workspaceId } }, { upsert: true });
+    if (id) await RmBranch.updateOne({ workspaceId, rmBranchId: id }, { $set: { name: str(r.branch_name ?? r.name) ?? '' }, $setOnInsert: { workspaceId } }, { upsert: true });
   }
 }
 
@@ -307,10 +307,18 @@ export async function upsertEmployees(workspaceId: WsId, rows: Record<string, un
   for (const r of rows) {
     const id = str(r.id);
     if (!id) continue;
-    const branch = r.branch && typeof r.branch === 'object' ? str((r.branch as { id?: unknown }).id) : str(r.branch_id);
+    // Outbound API: `branches` is a list ({id, name} or ids); older shapes used branch / branch_id.
+    const first = Array.isArray(r.branches) ? (r.branches as unknown[])[0] : undefined;
+    const branch =
+      first !== undefined
+        ? str(first && typeof first === 'object' ? (first as { id?: unknown }).id : first)
+        : r.branch && typeof r.branch === 'object'
+          ? str((r.branch as { id?: unknown }).id)
+          : str(r.branch_id);
+    const activeRaw = r.is_active ?? r.active;
     await RmEmployee.updateOne(
       { workspaceId, rmUserId: id },
-      { $set: { name: str(r.name) ?? '', mobile: str(r.mobile ?? r.phone), rmBranchId: branch, active: r.active === undefined ? true : !!r.active }, $setOnInsert: { workspaceId } },
+      { $set: { name: str(r.name) ?? '', mobile: str(r.mobile ?? r.phone), rmBranchId: branch, active: activeRaw === undefined || activeRaw === null ? true : activeRaw === true || activeRaw === 1 || activeRaw === '1' || activeRaw === 'true' }, $setOnInsert: { workspaceId } },
       { upsert: true },
     );
   }
