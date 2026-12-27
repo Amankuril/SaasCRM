@@ -48,6 +48,9 @@ export interface SignupResult {
   phoneNumberId: string;
 }
 
+/** Facebook reports the number as the popup finishes; this long after the login code, it is not coming. */
+const NUMBER_WAIT_MS = 15_000;
+
 export class SignupCancelled extends Error {}
 
 /** Opens the Embedded Signup popup and resolves once both the code and the chosen number are known. */
@@ -58,7 +61,10 @@ export async function launchEmbeddedSignup(opts: { appId: string; configId: stri
     let code: string | null = null;
     let ids: { wabaId: string; phoneNumberId: string } | null = null;
 
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+
     const done = (fn: () => void) => {
+      clearTimeout(waiting);
       window.removeEventListener('message', onMessage);
       fn();
     };
@@ -98,6 +104,13 @@ export async function launchEmbeddedSignup(opts: { appId: string; configId: stri
           return;
         }
         code = c;
+        // Happens when the configuration id is a plain Facebook login, not WhatsApp Embedded Signup.
+        if (!ids) {
+          waiting = setTimeout(
+            () => done(() => reject(new Error('Facebook logged you in but did not send back a WhatsApp number. Try again and finish every step. If it keeps happening, the Embedded Signup configuration in the Meta app needs checking.'))),
+            NUMBER_WAIT_MS,
+          );
+        }
         maybeResolve();
       },
       { config_id: opts.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } },
