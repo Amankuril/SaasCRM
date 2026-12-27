@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ChevronDown, CornerDownLeft, FileText, Loader2, MessageCircle, Paperclip, Smile, Sparkles, StickyNote, Type, X, Zap } from 'lucide-react';
+import { ArrowUp, ChevronDown, CornerDownLeft, FileText, LayoutTemplate, Loader2, MessageCircle, Paperclip, Smile, Sparkles, StickyNote, Type, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { ButtonValueInputs, TemplateExtrasFields, emptyExtras, extrasPreview } from '../../components/TemplateSendFields';
@@ -54,7 +54,9 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
   const [bodyParams, setBodyParams] = useState<string[]>([]);
   const [buttonParams, setButtonParams] = useState<string[]>([]);
   const [extras, setExtras] = useState<TemplateExtras>({});
-  const useTemplate = mode === 'reply' && !windowOpen;
+  // Outside the 24-hour window only templates are allowed; inside it they are the agent's choice.
+  const [pickTemplate, setPickTemplate] = useState(false);
+  const useTemplate = mode === 'reply' && (!windowOpen || pickTemplate);
   const [suggestion, setSuggestion] = useState<AgentDecision | null>(null);
 
   const focusAt = (pos?: number) =>
@@ -66,10 +68,12 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
   useEffect(() => {
     const onCompose = (e: Event) => {
       setMode((e as CustomEvent<'reply' | 'note'>).detail);
+      setPickTemplate(false);
       focusAt();
     };
     const onCanned = () => {
       setMode('reply');
+      setPickTemplate(false);
       openCanned();
     };
     window.addEventListener(COMPOSE_EVENT, onCompose);
@@ -108,11 +112,16 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
       return api.post(`${base}/messages`, { type: 'text', text });
     },
     onSuccess: () => {
-      setText('');
-      setMentioned(new Map());
-      setAttachment(null);
-      setSuggestion(null);
-      setTemplateId('');
+      if (useTemplate) {
+        // A half-written reply stays in the box.
+        setTemplateId('');
+        setPickTemplate(false);
+      } else {
+        setText('');
+        setMentioned(new Map());
+        setAttachment(null);
+        setSuggestion(null);
+      }
       void queryClient.invalidateQueries({ queryKey: ['timeline', workspace.id, id] });
       void queryClient.invalidateQueries({ queryKey: ['conversation', workspace.id, id] });
       void queryClient.invalidateQueries({ queryKey: ['conversations', workspace.id] });
@@ -237,8 +246,13 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
             <ChevronDown className="size-3.5 text-slate-400" />
           </button>
           {!note && !windowOpen && <span className="text-xs text-amber-700">24-hour window closed: send an approved template</span>}
-          {!note && windowOpen && aiMode !== 'off' && (
-            <button type="button" onClick={() => suggest.mutate()} disabled={suggest.isPending} className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60">
+          {!note && !useTemplate && (
+            <button type="button" onClick={() => (send.reset(), setPicker(null), setPickTemplate(true))} className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100">
+              <LayoutTemplate className="size-3.5" /> Send template
+            </button>
+          )}
+          {!note && !useTemplate && aiMode !== 'off' && (
+            <button type="button" onClick={() => suggest.mutate()} disabled={suggest.isPending} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100 disabled:opacity-60">
               {suggest.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />} {suggest.isPending ? 'Thinking…' : 'Suggest reply'}
             </button>
           )}
@@ -266,7 +280,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
               ))}
             </Select>
             {template && (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid max-h-[40vh] gap-3 overflow-y-auto sm:grid-cols-2">
                 <div className="space-y-2">
                   {headerParams.map((v, i) => (
                     <Input key={`h${i}`} aria-label={`Header {{${i + 1}}}`} placeholder={`Header {{${i + 1}}}`} value={v} onChange={(e) => setHeaderParams(headerParams.map((x, j) => (j === i ? e.target.value : x)))} />
@@ -280,7 +294,12 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
                 <TemplatePreview components={template.components} headerParams={headerParams} bodyParams={bodyParams} {...extrasPreview(extras)} />
               </div>
             )}
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {windowOpen && (
+                <Button variant="secondary" onClick={() => (send.reset(), setPickTemplate(false), focusAt())}>
+                  Back to message
+                </Button>
+              )}
               <Button loading={send.isPending} disabled={!templateId} onClick={submit}>
                 Send template
               </Button>
@@ -395,7 +414,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
               ['note', 'Internal note', 'Only your team sees it', <StickyNote key="n" className="size-4 text-amber-600" />],
             ] as const
           ).map(([m, label, hint, icon]) => (
-            <button key={m} type="button" onClick={() => (setMode(m), setAnchor(null), focusAt())} className={cn('flex w-full items-start gap-2.5 rounded-md px-3 py-2 text-left hover:bg-slate-50', mode === m && 'bg-slate-50')}>
+            <button key={m} type="button" onClick={() => (setMode(m), setPickTemplate(false), setAnchor(null), focusAt())} className={cn('flex w-full items-start gap-2.5 rounded-md px-3 py-2 text-left hover:bg-slate-50', mode === m && 'bg-slate-50')}>
               <span className="mt-0.5">{icon}</span>
               <span>
                 <span className="block font-medium text-ink">{label}</span>
