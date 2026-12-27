@@ -145,6 +145,15 @@ export function DashboardPage() {
         </div>
       )}
 
+      {d?.health?.messagesWebhookMissing && (
+        <div className="mb-4">
+          <Alert>
+            <strong className="font-medium">Incoming messages are not reaching your inbox.</strong> Meta says the app is not subscribed to the message webhook, so messages customers send to this number will not show up here. In the Meta app, open WhatsApp
+            &gt; Configuration &gt; Webhook fields and subscribe to <strong className="font-medium">messages</strong>, or contact support.
+          </Alert>
+        </div>
+      )}
+
       {!d || !o ? (
         query.error != null ? (
           <Card>

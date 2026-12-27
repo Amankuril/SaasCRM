@@ -23,7 +23,7 @@ export class FakeProvider implements WhatsAppProvider {
   private counter = 0;
 
   async getAccountHealth() {
-    return { ...(await this.getPhoneNumber()), wabaName: 'Fake WABA', businessVerification: 'verified', accountReview: 'APPROVED', nameStatus: 'APPROVED', phoneStatus: 'CONNECTED', canSendMessage: 'AVAILABLE', issues: [], profilePictureUrl: null };
+    return { ...(await this.getPhoneNumber()), wabaName: 'Fake WABA', businessVerification: 'verified', accountReview: 'APPROVED', nameStatus: 'APPROVED', phoneStatus: 'CONNECTED', canSendMessage: 'AVAILABLE', messagesWebhookMissing: false, issues: [], profilePictureUrl: null };
   }
 
   async getPhoneNumber() {

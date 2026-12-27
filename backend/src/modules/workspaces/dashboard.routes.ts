@@ -207,6 +207,7 @@ dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) =
           qualityRating: health?.qualityRating ?? conn.qualityRating ?? null,
           phoneStatus: health?.phoneStatus ?? null,
           canSendMessage: health?.canSendMessage ?? null,
+          messagesWebhookMissing: health?.messagesWebhookMissing ?? false,
           issues: health?.issues ?? [],
           lastWebhookAt: conn.lastWebhookAt,
         }

@@ -131,6 +131,7 @@ export class SandboxProvider implements WhatsAppProvider {
       nameStatus: 'APPROVED',
       phoneStatus: 'CONNECTED',
       canSendMessage: 'AVAILABLE',
+      messagesWebhookMissing: false,
       issues: [],
       profilePictureUrl: null,
     };

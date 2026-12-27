@@ -65,6 +65,8 @@ export class MetaCloudProvider implements WhatsAppProvider {
       this.graph<{ data?: { profile_picture_url?: string }[] }>(creds, 'GET', `/${creds.phoneNumberId}/whatsapp_business_profile?fields=profile_picture_url`).catch(() => null),
     ]);
     const ENTITY: Record<string, string> = { PHONE_NUMBER: 'Phone number', WABA: 'WhatsApp Business Account', BUSINESS: 'Business', APP: 'App', MESSAGE_TEMPLATE: 'Template' };
+    // Only reported as a note, on an app that is otherwise AVAILABLE.
+    const messagesWebhookMissing = (phone.health_status?.entities ?? []).some((e) => e.entity_type === 'APP' && e.additional_info?.some((i) => /not subscribed to the messages? webhook/i.test(i)));
     const issues = (phone.health_status?.entities ?? []).flatMap((e) =>
       e.can_send_message === 'AVAILABLE'
         ? []
@@ -85,6 +87,7 @@ export class MetaCloudProvider implements WhatsAppProvider {
       nameStatus: phone.name_status ?? null,
       phoneStatus: phone.status ?? null,
       canSendMessage: phone.health_status?.can_send_message ?? null,
+      messagesWebhookMissing,
       issues,
       profilePictureUrl: profile?.data?.[0]?.profile_picture_url ?? null,
     };

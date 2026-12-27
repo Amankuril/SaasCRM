@@ -30,6 +30,8 @@ export interface AccountHealth extends PhoneNumberInfo {
   phoneStatus: string | null;
   /** AVAILABLE | LIMITED | BLOCKED */
   canSendMessage: string | null;
+  /** Meta says our app is not subscribed to the `messages` webhook: customer messages never reach us. */
+  messagesWebhookMissing: boolean;
   /** Meta warnings and restrictions, in plain words. */
   issues: { entity: string; message: string; solution: string | null }[];
   profilePictureUrl: string | null;

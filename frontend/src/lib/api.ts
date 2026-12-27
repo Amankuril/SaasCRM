@@ -343,6 +343,8 @@ export interface DashboardData {
     qualityRating: string | null;
     phoneStatus: string | null;
     canSendMessage: string | null;
+    /** Meta is not delivering customer messages to us: the app lacks the `messages` webhook. */
+    messagesWebhookMissing: boolean;
     issues: { entity: string; message: string; solution: string | null }[];
     lastWebhookAt: string | null;
   } | null;

@@ -79,4 +79,24 @@ describe('MetaCloudProvider', () => {
     const err = await new MetaCloudProvider().getPhoneNumber(creds).catch((e: unknown) => e);
     expect(err).toMatchObject({ kind: 'transient' });
   });
+
+  it.each([
+    [['Your app is not subscribed to the message webhook. This means you will not receive any messages sent to your phone number.'], true],
+    [undefined, false],
+  ])('reports whether the messages webhook is missing (%j)', async (additional_info, missing) => {
+    mockFetch(200, {
+      display_phone_number: '+91 98765 43210',
+      verified_name: 'Shop',
+      health_status: {
+        can_send_message: 'BLOCKED',
+        entities: [
+          { entity_type: 'WABA', can_send_message: 'BLOCKED', errors: [{ error_description: 'Payment error.', possible_solution: 'Add a payment method.' }] },
+          { entity_type: 'APP', can_send_message: 'AVAILABLE', additional_info },
+        ],
+      },
+    });
+    const health = await new MetaCloudProvider().getAccountHealth(creds);
+    expect(health.messagesWebhookMissing).toBe(missing);
+    expect(health.issues).toEqual([{ entity: 'WhatsApp Business Account', message: 'Payment error.', solution: 'Add a payment method.' }]);
+  });
 });
