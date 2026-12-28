@@ -795,7 +795,7 @@ function Attention({ title, rows, date }: { title: string; rows: OpsRow[]; date:
 
 export function Metric({ label, value, tone }: { label: string; value: ReactNode; tone: string }) {
   return (
-    <div className="rounded-xl bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200">
+    <div className="rounded-xl bg-surface p-4 shadow-card ring-1 ring-slate-200">
       <p className="text-xs text-slate-500">{label}</p>
       <p className={cn('mt-1.5 text-xl font-semibold tabular-nums', tone)}>{value}</p>
     </div>

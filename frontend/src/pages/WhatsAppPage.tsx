@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, CheckCheck, FlaskConical, MessageCircle, RefreshCw, Send, Unplug } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCheck, FlaskConical, ImageIcon, Link2, MessageCircle, RefreshCw, Send, Unplug } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { num } from '../components/charts';
+import { ConfirmDialog, Skeleton } from '../components/feedback';
 import { TemplatePreview } from '../components/TemplatePreview';
 import { ButtonValueInputs, TemplateExtrasFields, emptyExtras, extrasPreview, needsExtras } from '../components/TemplateSendFields';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, errorMessage, fieldError, LoadError } from '../components/ui';
-import { ApiError, api, type ChatMessage, type ConnectionPayload, type MessageTemplate, type TemplateExtras, type WhatsAppConnection } from '../lib/api';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, cn, errorMessage, fieldError, LoadError } from '../components/ui';
+import { ApiError, api, type BusinessProfile, type ChatMessage, type ConnectionPayload, type MessageTemplate, type TemplateExtras, type WhatsAppConnection, type WhatsAppOverview } from '../lib/api';
 import { SignupCancelled, SignupFailed, launchEmbeddedSignup } from '../lib/facebook';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { useAuth } from '../auth/AuthContext';
 import { formatPhone } from '../lib/phone';
+import { SpendSection } from './reports/spend';
 
 interface SignupOutcome {
   pin: string | null;
@@ -28,6 +32,12 @@ export function WhatsAppPage() {
     queryFn: () => api.get<ConnectionPayload>(`/workspaces/${workspace.id}/whatsapp/connection`),
   });
 
+  const overview = useQuery({
+    queryKey: ['whatsapp', workspace.id, 'overview'],
+    queryFn: () => api.get<{ overview: WhatsAppOverview | null }>(`/workspaces/${workspace.id}/whatsapp/overview`),
+    enabled: !!query.data?.connection,
+  });
+
   if (query.isPending) return <Spinner />;
   if (query.error) return <Alert>{errorMessage(query.error)}</Alert>;
   const { connection, sandbox, embeddedSignup } = query.data;
@@ -35,7 +45,7 @@ export function WhatsAppPage() {
 
   return (
     <>
-      <PageHeader title="WhatsApp" description="Your WhatsApp Business number, its health, and a test console." />
+      <PageHeader title="WhatsApp" description="Your number, business profile, templates and what Meta charges, on one page." />
       {sandbox && user?.isPlatformAdmin && (
         <div className="mb-6">
           <Alert tone="info">
@@ -72,8 +82,8 @@ export function WhatsAppPage() {
           )}
           {connection ? (
             <>
-              <ConnectionCard connection={connection} canManage={can('provider:manage') && writable} onReconnect={() => setReconnecting(true)} />
-              {connection.status === 'error' && reconnecting && can('provider:manage') && writable && (
+              <ConnectionCard connection={connection} canManage={can('provider:manage') && writable} overview={overview.data?.overview ?? null} loading={overview.isPending} reconnecting={reconnecting} onReconnect={() => setReconnecting(!reconnecting)} />
+              {reconnecting && can('provider:manage') && writable && (
                 <ConnectCard sandbox={sandbox} embeddedSignup={embeddedSignup} onSignedUp={(r) => {
                     setReconnecting(false);
                     setSignup(r);
@@ -89,7 +99,7 @@ export function WhatsAppPage() {
               </EmptyState>
             </Card>
           )}
-          {connection && can('messages:send') && writable && <SendTestCard />}
+          {connection && <ProfileCard editable={can('provider:manage') && writable} />}
         </div>
 
         <div className="space-y-6 lg:col-span-2">
@@ -99,10 +109,18 @@ export function WhatsAppPage() {
               customers have replied and nothing appears, contact support.
             </Alert>
           )}
+          {connection && <TemplatesCard overview={overview.data?.overview} error={overview.error} />}
+          {connection && <WebhookCard overview={overview.data?.overview} error={overview.error} />}
+          {connection && can('messages:send') && writable && <SendTestCard />}
           {connection && sandbox && can('provider:manage') && writable && <SimulateInboundCard />}
         </div>
       </div>
 
+      {connection && can('conversations:view_all') && (
+        <div className="mt-8">
+          <SpendSection />
+        </div>
+      )}
       {connection && (
         <div className="mt-6">
           <MessageLog />
@@ -329,9 +347,10 @@ const REASON_TEXT: Record<NonNullable<WhatsAppConnection['lastErrorReason']>, st
   unknown: 'WhatsApp rejected the saved credentials.',
 };
 
-const QUALITY_TONE: Record<string, 'green' | 'amber' | 'red'> = { GREEN: 'green', YELLOW: 'amber', RED: 'red' };
+const QUALITY: Record<string, { label: string; tone: 'green' | 'amber' | 'red' }> = { GREEN: { label: 'High', tone: 'green' }, YELLOW: { label: 'Medium', tone: 'amber' }, RED: { label: 'Low', tone: 'red' } };
 
-function ConnectionCard({ connection, canManage, onReconnect }: { connection: WhatsAppConnection; canManage: boolean; onReconnect: () => void }) {
+function ConnectionCard({ connection, overview: o, loading, canManage, reconnecting, onReconnect }: { connection: WhatsAppConnection; overview: WhatsAppOverview | null; loading: boolean; canManage: boolean; reconnecting: boolean; onReconnect: () => void }) {
+  const [confirming, setConfirming] = useState(false);
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const invalidate = () => {
@@ -380,34 +399,87 @@ function ConnectionCard({ connection, canManage, onReconnect }: { connection: Wh
         </div>
       )}
 
-      <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+      {o?.error && (
+        <div className="mt-4">
+          <Alert>{o.error}</Alert>
+        </div>
+      )}
+      <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
         <Stat label="Quality rating">
-          {connection.qualityRating ? <Badge tone={QUALITY_TONE[connection.qualityRating] ?? 'gray'}>{connection.qualityRating}</Badge> : '—'}
+          {connection.qualityRating && QUALITY[connection.qualityRating] ? <Badge tone={QUALITY[connection.qualityRating]!.tone}>{QUALITY[connection.qualityRating]!.label}</Badge> : 'Not rated yet'}
         </Stat>
-        <Stat label="Messaging limit">{connection.messagingLimitTier?.replace('TIER_', '') ?? '—'}</Stat>
-        <Stat label="Last webhook">{connection.lastWebhookAt ? formatDate(connection.lastWebhookAt, true) : 'None yet'}</Stat>
-        <Stat label="Checked">{connection.lastSyncAt ? formatDate(connection.lastSyncAt, true) : '—'}</Stat>
+        <Stat label="Messaging limit">{o?.limit.unlimited ? 'Unlimited' : o?.limit.max ? `${num(o.limit.max)} customers a day` : (connection.messagingLimitTier?.replace('TIER_', '') ?? 'Not available')}</Stat>
+        <Stat label="Business verification">
+          <MetaStatus value={o?.businessVerification} loading={loading} />
+        </Stat>
+        <Stat label="Sending">
+          <MetaStatus value={o?.canSendMessage} loading={loading} />
+        </Stat>
+        <Stat label="Number status">
+          <MetaStatus value={o?.phoneStatus} loading={loading} />
+        </Stat>
+        <Stat label="Display name">
+          <MetaStatus value={o?.nameStatus} loading={loading} />
+        </Stat>
       </dl>
+      {o && (
+        <div className="mt-4">
+          <p className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+            <span>Customers messaged with a template in the last 24 hours</span>
+            <span className="tabular-nums">
+              {num(o.limit.used)}
+              {o.limit.max ? ` of ${num(o.limit.max)}` : ''}
+            </span>
+          </p>
+          {o.limit.max && (
+            <div className="mt-1.5 h-2 rounded-full bg-slate-100" role="meter" aria-label="Messaging limit used" aria-valuenow={o.limit.used} aria-valuemin={0} aria-valuemax={o.limit.max}>
+              <div className={cn('h-full rounded-full', o.limit.used >= o.limit.max ? 'bg-red-500' : o.limit.used >= o.limit.max * 0.8 ? 'bg-amber-500' : 'bg-brand-600')} style={{ width: `${Math.min(100, (o.limit.used / o.limit.max) * 100)}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+      {o?.issues.map((issue, n) => (
+        <p key={n} className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <strong className="font-medium">{issue.entity}:</strong> {issue.message}
+          {issue.solution && <span className="block text-amber-800">{issue.solution}</span>}
+        </p>
+      ))}
       <p className="mt-3 text-xs text-slate-400">
         Phone number ID {connection.phoneNumberId} · WABA {connection.wabaId} · {connection.connectedVia === 'embedded_signup' ? 'connected with Facebook' : 'connected manually'}
         {connection.onBusinessApp && ' · also used in the WhatsApp Business app'}
+        {connection.lastSyncAt && ` · checked ${formatDate(connection.lastSyncAt, true)}`}
       </p>
 
       {canManage && (
         <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           <Button variant="secondary" loading={refresh.isPending} onClick={() => refresh.mutate()}>
-            <RefreshCw className="size-4" /> Refresh health
+            <RefreshCw className="size-4" /> Refresh
           </Button>
+          {connection.status !== 'error' && (
+            <Button variant="secondary" aria-expanded={reconnecting} onClick={onReconnect}>
+              <Link2 className="size-4" /> {reconnecting ? 'Close reconnect' : 'Reconnect'}
+            </Button>
+          )}
           <Button
             variant="danger"
             loading={disconnect.isPending}
-            onClick={() => {
-              if (window.confirm('Disconnect this WhatsApp number? Sending stops until you connect again. Message history is kept.')) disconnect.mutate();
-            }}
+            onClick={() => setConfirming(true)}
           >
             <Unplug className="size-4" /> Disconnect
           </Button>
         </div>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title="Disconnect this number?"
+          confirmLabel="Disconnect"
+          danger={false}
+          loading={disconnect.isPending}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => disconnect.mutate(undefined, { onSettled: () => setConfirming(false) })}
+        >
+          Sending, broadcasts and automations stop, and new customer messages do not arrive here until you connect again. Your chats, contacts and templates stay saved. The number is not deleted at Meta.
+        </ConfirmDialog>
       )}
     </Card>
   );
@@ -419,6 +491,200 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-xs text-slate-500">{label}</dt>
       <dd className="mt-1 font-medium text-slate-800">{children}</dd>
     </div>
+  );
+}
+
+const META_TONE: Record<string, 'green' | 'amber' | 'red'> = {
+  verified: 'green', approved: 'green', available_without_review: 'green', connected: 'green', available: 'green',
+  pending: 'amber', pending_review: 'amber', limited: 'amber', flagged: 'amber', not_verified: 'amber',
+  rejected: 'red', declined: 'red', blocked: 'red', banned: 'red', restricted: 'red', disconnected: 'red', failed: 'red',
+};
+
+/** A status as Meta reports it, in plain words. */
+function MetaStatus({ value, loading }: { value: string | null | undefined; loading: boolean }) {
+  if (loading) return <Skeleton className="h-5 w-20" />;
+  if (!value) return <span className="font-normal text-slate-500">Not available</span>;
+  const words = value.replace(/_/g, ' ').toLowerCase();
+  return <Badge tone={META_TONE[value.toLowerCase()] ?? 'gray'}>{words[0]!.toUpperCase() + words.slice(1)}</Badge>;
+}
+
+const PHOTO_TYPES = 'image/jpeg,image/png';
+
+/** What customers see when they open the business in WhatsApp. */
+function ProfileCard({ editable }: { editable: boolean }) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
+  const url = `/workspaces/${workspace.id}/whatsapp/profile`;
+  const key = ['whatsapp', workspace.id, 'profile'];
+  // Not refetched behind the form: that would throw away what is being typed.
+  const query = useQuery({ queryKey: key, queryFn: () => api.get<{ profile: BusinessProfile }>(url), staleTime: Infinity });
+  const [draft, setDraft] = useState<Partial<BusinessProfile>>({});
+  const save = useMutation({
+    mutationFn: () => api.put<{ profile: BusinessProfile }>(url, { ...draft, ...(draft.websites ? { websites: draft.websites.map((w) => w.trim()).filter(Boolean) } : {}) }),
+    onSuccess: (d) => {
+      queryClient.setQueryData(key, d);
+      setDraft({});
+    },
+  });
+  const photo = useMutation({ mutationFn: (file: File) => api.upload<{ profile: BusinessProfile }>(`${url}/photo`, file), onSuccess: (d) => queryClient.setQueryData(key, d) });
+  const saved = query.data?.profile;
+  const err = save.error;
+  const websites = draft.websites ?? saved?.websites ?? [];
+  const set = (patch: Partial<BusinessProfile>) => {
+    save.reset();
+    setDraft({ ...draft, ...patch });
+  };
+  const text = (field: 'about' | 'description' | 'address' | 'email', label: string, max: number, hint?: string) => (
+    <Field label={label} htmlFor={`wp-${field}`} hint={hint} error={fieldError(err, field)}>
+      <Input id={`wp-${field}`} maxLength={max} disabled={!editable} value={draft[field] ?? saved![field]} onChange={(e) => set({ [field]: e.target.value })} />
+    </Field>
+  );
+  return (
+    <Card className="p-5">
+      <h2 className="text-sm font-semibold text-ink">Business profile</h2>
+      <p className="mt-0.5 text-sm text-slate-500">What customers see when they open your business in WhatsApp.</p>
+      {query.isPending ? (
+        <Skeleton className="mt-4 h-48 w-full" />
+      ) : query.error ? (
+        <div className="mt-4 space-y-3">
+          <Alert>{errorMessage(query.error)}</Alert>
+          <Button variant="secondary" onClick={() => void query.refetch()}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <form
+          className="mt-4 space-y-4"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <div className="flex items-center gap-4">
+            {saved!.photoUrl ? <img src={saved!.photoUrl} alt="Current profile picture" className="size-16 rounded-full border border-slate-200 object-cover" /> : <span className="flex size-16 items-center justify-center rounded-full bg-slate-100 text-slate-400"><ImageIcon className="size-6" /></span>}
+            {editable && (
+              <div>
+                <label className={cn('inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-medium text-slate-700 focus-within:ring-3 focus-within:ring-brand-600/30 hover:bg-slate-100', photo.isPending && 'pointer-events-none opacity-60')}>
+                  {photo.isPending ? 'Uploading…' : 'Change picture'}
+                  <input
+                    type="file"
+                    accept={PHOTO_TYPES}
+                    className="sr-only"
+                    disabled={photo.isPending}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) photo.mutate(file);
+                    }}
+                  />
+                </label>
+                <p className="mt-1 text-xs text-slate-500">Square JPG or PNG, at least 640 by 640 pixels, up to 5 MB.</p>
+              </div>
+            )}
+          </div>
+          {photo.error != null && <Alert>{errorMessage(photo.error)}</Alert>}
+          {err != null && !(err instanceof ApiError && err.code === 'VALIDATION_ERROR') && <Alert>{errorMessage(err)}</Alert>}
+          {(save.isSuccess || photo.isSuccess) && Object.keys(draft).length === 0 && <Alert tone="success">Saved. WhatsApp can take a few minutes to show it.</Alert>}
+          {text('about', 'About', 139, 'The short line under your name.')}
+          <Field label="Description" htmlFor="wp-description" error={fieldError(err, 'description')}>
+            <textarea id="wp-description" rows={3} maxLength={512} disabled={!editable} value={draft.description ?? saved!.description} onChange={(e) => set({ description: e.target.value })} className="block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none disabled:bg-slate-100" />
+          </Field>
+          {text('address', 'Address', 256)}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {text('email', 'Email', 128)}
+            {[0, 1].map((n) => (
+              <Field key={n} label={n ? 'Second website' : 'Website'} htmlFor={`wp-site-${n}`} error={n === 0 ? fieldError(err, 'websites') : undefined}>
+                <Input id={`wp-site-${n}`} type="url" maxLength={256} disabled={!editable} placeholder="https://" value={websites[n] ?? ''} onChange={(e) => set({ websites: [0, 1].map((k) => (k === n ? e.target.value : (websites[k] ?? ''))) })} />
+              </Field>
+            ))}
+          </div>
+          {editable ? (
+            <Button type="submit" loading={save.isPending} disabled={Object.keys(draft).length === 0}>
+              Save profile
+            </Button>
+          ) : (
+            <p className="text-xs text-slate-500">Only the workspace owner can change this.</p>
+          )}
+        </form>
+      )}
+    </Card>
+  );
+}
+
+function TemplatesCard({ overview: o, error }: { overview: WhatsAppOverview | null | undefined; error: unknown }) {
+  const { workspace } = useWorkspace();
+  const t = o?.templates;
+  const rows = t ? [['Approved', t.approved, 'bg-brand-500'], ['In review', t.pending, 'bg-amber-500'], ['Rejected', t.rejected, 'bg-red-500'], ...(t.other ? [['Paused or draft', t.other, 'bg-slate-400']] : [])] as [string, number, string][] : [];
+  return (
+    <Card className="p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">Templates</h2>
+        <Link to={`/w/${workspace.id}/templates`} className="text-sm font-medium text-brand-700 hover:underline">
+          Open
+        </Link>
+      </div>
+      {error ? (
+        <p className="mt-3 text-sm text-slate-500">Could not be loaded: {errorMessage(error)}</p>
+      ) : !t ? (
+        <Skeleton className="mt-3 h-20 w-full" />
+      ) : t.total === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">No templates yet. You need an approved one to start a chat with a customer.</p>
+      ) : (
+        <>
+          <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+            {rows.filter(([, n]) => n > 0).map(([label, n, color]) => (
+              <div key={label} className={color} style={{ flexGrow: n }} title={`${label}: ${n}`} />
+            ))}
+          </div>
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {rows.map(([label, n, color]) => (
+              <li key={label} className="flex items-center gap-2 text-slate-600">
+                <span className={cn('size-2 rounded-full', color)} /> {label}
+                <span className="ml-auto font-medium text-ink tabular-nums">{num(n)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function WebhookCard({ overview: o, error }: { overview: WhatsAppOverview | null | undefined; error: unknown }) {
+  const w = o?.webhook;
+  const problem = w && (w.messagesSubscribed === false || w.accountSubscribed === false);
+  return (
+    <Card className="p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">Webhook health</h2>
+        {w && <Badge tone={problem ? 'red' : w.lastEventAt ? 'green' : 'gray'}>{problem ? 'Problem' : w.lastEventAt ? 'Working' : 'No events yet'}</Badge>}
+      </div>
+      <p className="mt-0.5 text-sm text-slate-500">How messages and delivery ticks reach this app.</p>
+      {error ? (
+        <p className="mt-3 text-sm text-slate-500">Could not be loaded: {errorMessage(error)}</p>
+      ) : !w ? (
+        <Skeleton className="mt-3 h-20 w-full" />
+      ) : (
+        <>
+          {problem && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Meta is not sending customer messages to this app. Press Reconnect, or contact support.</p>}
+          <dl className="mt-3 space-y-2 text-sm">
+            {[
+              ['Last event', w.lastEventAt ? formatDate(w.lastEventAt, true) : 'None yet'],
+              ['Account linked', w.accountSubscribed === null ? 'Could not be checked' : w.accountSubscribed ? 'Yes' : 'No'],
+              ['Customer messages', w.messagesSubscribed === null ? 'Could not be checked' : w.messagesSubscribed ? 'Received' : 'Not received'],
+              ['Received, last 24 hours', num(w.received24h)],
+              ['Failed to send, last 24 hours', num(w.failed24h)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-3">
+                <dt className="text-slate-500">{label}</dt>
+                <dd className="text-right font-medium text-slate-800">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </Card>
   );
 }
 

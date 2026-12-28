@@ -52,7 +52,7 @@ export const LABELS: Record<Group, { format: (d: string) => string; column: stri
 
 export function Kpi({ label, value, hint, accent, className }: { label: string; value: ReactNode; hint?: string; accent?: boolean; className?: string }) {
   return (
-    <div className={cn('rounded-xl border bg-surface p-3.5', accent ? 'border-brand-200' : 'border-slate-200', className)}>
+    <div className={cn('rounded-2xl border bg-surface p-3.5 shadow-card', accent ? 'border-brand-200' : 'border-slate-200', className)}>
       <p className="text-xs text-slate-500">{label}</p>
       <p className={cn('mt-1 text-xl font-semibold tabular-nums', accent ? 'text-brand-700' : 'text-ink')}>{value}</p>
       {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}

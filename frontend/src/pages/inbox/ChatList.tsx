@@ -153,7 +153,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
             title="Filters"
           >
             <Filter className="size-4" />
-            {filtered && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-brand-600 ring-2 ring-white" />}
+            {filtered && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-brand-600 ring-2 ring-surface" />}
           </button>
           <FilterPopover anchor={filterAnchor} onClose={() => setFilterAnchor(null)} value={filters} defaults={defaults} onChange={setFilters} showStatus={!isAi && !quickOn} showWindow={!isAi && !windowOnly} />
         </div>
@@ -269,7 +269,7 @@ function ChatRow({ c, now, countdown, active, checked, selecting, onToggle, onOp
         {checked ? <Check className="size-5" /> : <span className={cn(selecting ? 'hidden' : 'group-hover:hidden')}>{initials(name)}</span>}
         {!checked && <span className={cn('size-5 rounded-md border-2 border-slate-300 bg-surface', selecting ? 'block' : 'hidden group-hover:block')} />}
         {ai && !checked && (
-          <span className="absolute -right-0.5 -bottom-0.5 flex size-5 items-center justify-center rounded-full bg-brand-500 text-white ring-2 ring-white">
+          <span className="absolute -right-0.5 -bottom-0.5 flex size-5 items-center justify-center rounded-full bg-brand-500 text-white ring-2 ring-surface">
             <Bot className="size-3" />
           </span>
         )}

@@ -558,14 +558,14 @@ function PreviewModal({ graph, names, onClose }: { graph: FlowGraph; names: Name
     <Modal title="Preview flow" onClose={onClose}>
       <div className="space-y-3">
         <p className="text-xs text-slate-500">A walk-through of the draft. Nothing is sent; pick a path wherever the flow branches.</p>
-        <div className="h-80 space-y-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3 text-sm">
+        <div className="h-80 space-y-2 overflow-y-auto rounded-xl bg-wallpaper p-3 text-sm">
           {state.lines.map((l, i) =>
             l.from === 'note' ? (
               <p key={i} className="mx-auto w-fit max-w-full rounded-md bg-surface/70 px-2 py-0.5 text-center text-[11px] text-slate-500">
                 {l.text}
               </p>
             ) : (
-              <p key={i} className={cn('w-fit max-w-[80%] rounded-lg px-3 py-1.5 whitespace-pre-wrap shadow-sm', l.from === 'bot' ? 'bg-surface text-slate-800' : 'ml-auto bg-[#d9fdd3] text-slate-800')}>
+              <p key={i} className={cn('w-fit max-w-[80%] rounded-lg px-3 py-1.5 whitespace-pre-wrap shadow-sm', l.from === 'bot' ? 'bg-surface text-slate-800' : 'ml-auto bg-bubble text-slate-800')}>
                 {l.text}
               </p>
             ),
@@ -606,7 +606,7 @@ function RunsPanel({ executions, loading, nodeLabel }: { executions: FlowExecuti
   }
   return (
     <div className="flex-1 overflow-y-auto p-4">
-      <ul className="mx-auto max-w-4xl divide-y divide-slate-100 rounded-xl border border-slate-200 bg-surface">
+      <ul className="mx-auto max-w-4xl divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-surface shadow-card">
         {executions.map((e) => (
           <li key={e.id}>
             <button onClick={() => setOpen(open === e.id ? null : e.id)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-50">

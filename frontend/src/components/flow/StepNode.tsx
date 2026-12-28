@@ -39,7 +39,7 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
         issues && 'border-red-400 ring-2 ring-red-300/50',
       )}
     >
-      {node.type !== 'trigger' && <Handle type="target" position={Position.Top} className="!size-3 !border-2 !border-white !bg-slate-400" />}
+      {node.type !== 'trigger' && <Handle type="target" position={Position.Top} className="!size-3 !border-2 !border-surface !bg-slate-400" />}
       <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
         <span className={cn('flex size-6 items-center justify-center rounded-md ring-1', meta.accent)}>
           <Icon className="size-3.5" />
@@ -62,7 +62,7 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
           {outputs.map((o) => (
             <div key={o.id} className="relative px-3 py-1 text-right">
               <span className="block truncate text-[11px] font-medium text-slate-500">{o.label}</span>
-              <Handle type="source" id={o.id} position={Position.Right} className={cn('!size-3 !border-2 !border-white', o.id === 'no_reply' ? '!bg-slate-400' : '!bg-brand-600')} />
+              <Handle type="source" id={o.id} position={Position.Right} className={cn('!size-3 !border-2 !border-surface', o.id === 'no_reply' ? '!bg-slate-400' : '!bg-brand-600')} />
             </div>
           ))}
         </div>
@@ -75,7 +75,7 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
                 type="source"
                 id={o.id}
                 position={Position.Bottom}
-                className={cn('!size-3 !border-2 !border-white', o.id === 'no_reply' || o.id === 'false' || o.id === 'failed' ? '!bg-slate-400' : '!bg-brand-600')}
+                className={cn('!size-3 !border-2 !border-surface', o.id === 'no_reply' || o.id === 'false' || o.id === 'failed' ? '!bg-slate-400' : '!bg-brand-600')}
               />
             </div>
           ))}

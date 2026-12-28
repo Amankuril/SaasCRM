@@ -94,7 +94,7 @@ export function Field({
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-xl border border-slate-200 bg-surface shadow-xs', className)}>{children}</div>;
+  return <div className={cn('rounded-2xl border border-slate-200 bg-surface shadow-card', className)}>{children}</div>;
 }
 
 type BadgeTone = 'gray' | 'green' | 'amber' | 'red' | 'blue';
@@ -188,7 +188,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-brand-600' : 'bg-slate-300 hover:bg-slate-400')}
     >
-      <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow-sm transition-transform', checked && 'translate-x-4')} />
+      <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform', checked && 'translate-x-4')} />
     </button>
   );
 }

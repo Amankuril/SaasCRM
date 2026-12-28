@@ -174,7 +174,7 @@ export function ContactListsPage() {
           </div>
         )}
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
           {tab === 'lists' ? (
             lists.isPending ? (
               <Spinner />

@@ -117,7 +117,7 @@ export function AppointmentsPage() {
         </div>
       </div>
 
-      <div className="mt-5 grid overflow-hidden rounded-xl border border-slate-200 bg-surface sm:grid-cols-3">
+      <div className="mt-5 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card sm:grid-cols-3">
         <Stat icon={<CalendarDays className="size-5" />} tone="bg-sky-50 text-sky-600" label="Coming up" value={stats?.upcoming} />
         <Stat icon={<CheckCircle2 className="size-5" />} tone="bg-brand-50 text-brand-600" label="Done this month" value={stats?.doneThisMonth} />
         <Stat icon={<XCircle className="size-5" />} tone="bg-red-50 text-red-500" label="Cancelled" value={stats?.cancelled} />
@@ -190,7 +190,7 @@ export function AppointmentsPage() {
       ) : view !== 'table' ? (
         <DayWeekCalendar mode={view} date={date} onDate={setDate} items={items} tone={(a) => STATUS[a.status].tone} onOpen={setEditing} onSlot={editable ? (d) => (setNewAt(d), setEditing('new')) : undefined} />
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-surface">
+        <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-slate-50 text-left text-slate-600">
@@ -308,7 +308,7 @@ export function MonthCalendar({ month, onMonth, items, onOpen, onDay }: { month:
     byDay.set(key, [...(byDay.get(key) ?? []), a]);
   }
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-surface">
+    <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
         <Button variant="ghost" onClick={() => onMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month">
           <ChevronLeft className="size-4" />

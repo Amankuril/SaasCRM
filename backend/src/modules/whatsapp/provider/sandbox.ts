@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { parsePricing } from './metaWebhook.js';
 import {
+  type BusinessProfile,
+  type BusinessProfileUpdate,
   type PricingPoint,
   ProviderError,
   type NormalizedEvent,
@@ -136,6 +138,17 @@ export class SandboxProvider implements WhatsAppProvider {
       issues: [],
       profilePictureUrl: null,
     };
+  }
+
+  /** Kept in memory per number, so the editor behaves like the real one. */
+  private profiles = new Map<string, BusinessProfile>();
+
+  async getBusinessProfile(creds: ProviderCredentials): Promise<BusinessProfile> {
+    return this.profiles.get(creds.phoneNumberId) ?? { about: 'Available', description: '', address: '', email: '', websites: [], photoUrl: null };
+  }
+
+  async updateBusinessProfile(creds: ProviderCredentials, { photoHandle: _photo, ...fields }: BusinessProfileUpdate): Promise<void> {
+    this.profiles.set(creds.phoneNumberId, { ...(await this.getBusinessProfile(creds)), ...fields });
   }
 
   async getPhoneNumber(creds: ProviderCredentials) {

@@ -103,7 +103,7 @@ export function SheetDataPage() {
         )}
       </div>
 
-      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface sm:grid-cols-3 xl:grid-cols-6 xl:divide-x xl:divide-slate-200">
+      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card sm:grid-cols-3 xl:grid-cols-6 xl:divide-x xl:divide-slate-200">
         <Stat icon={<Database className="size-5" />} tone="bg-sky-50 text-sky-600" label="Total leads" value={c.rowCount} hint="From spreadsheet" />
         <Stat icon={<Clock className="size-5" />} tone="bg-amber-50 text-amber-600" label="Queued" value={n.queued} hint={n.queued ? 'Waiting for the send delay' : 'All processed'} />
         <Stat icon={<Send className="size-5" />} tone="bg-slate-100 text-slate-600" label="Sent" value={n.sent} hint={n.sent ? 'Awaiting delivery receipt' : 'No messages awaiting receipt'} />
@@ -146,7 +146,7 @@ export function SheetDataPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
         {rows.isPending ? (
           <Spinner />
         ) : rows.error ? (

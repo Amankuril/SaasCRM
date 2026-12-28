@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import {
   ProviderError,
+  type BusinessProfile,
+  type BusinessProfileUpdate,
   type OutboundMessage,
   type PricingPoint,
   type ProviderCredentials,
@@ -25,6 +27,19 @@ export class FakeProvider implements WhatsAppProvider {
 
   async getAccountHealth() {
     return { ...(await this.getPhoneNumber()), wabaName: 'Fake WABA', businessVerification: 'verified', accountReview: 'APPROVED', nameStatus: 'APPROVED', phoneStatus: 'CONNECTED', canSendMessage: 'AVAILABLE', messagesWebhookMissing: false, issues: [], profilePictureUrl: null };
+  }
+
+  profile: BusinessProfile = { about: 'Open 9 to 6', description: '', address: '', email: '', websites: [], photoUrl: null };
+  profileUpdates: BusinessProfileUpdate[] = [];
+
+  async getBusinessProfile() {
+    return this.profile;
+  }
+
+  async updateBusinessProfile(_creds: ProviderCredentials, update: BusinessProfileUpdate) {
+    this.profileUpdates.push(update);
+    const { photoHandle: _photo, ...fields } = update;
+    this.profile = { ...this.profile, ...fields };
   }
 
   async getPhoneNumber() {

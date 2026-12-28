@@ -6,8 +6,8 @@ export interface MirrorDay {
   received: number;
 }
 
-const SENT = '#0a7d55';
-const RECEIVED = '#2a78d6';
+const SENT = 'var(--chart-1)';
+const RECEIVED = 'var(--chart-2)';
 const H = 300;
 const PAD = { top: 16, right: 8, bottom: 28, left: 40 };
 
@@ -91,7 +91,7 @@ export function MirrorChart({ days }: { days: MirrorDay[] }) {
         </div>
       ) : (
         <div ref={wrap} className="relative min-w-0">
-          <svg width={width} height={H} role="img" aria-label="Messages sent and received per day" className="block max-w-full" onPointerLeave={() => setHover(null)}>
+          <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label="Messages sent and received per day" className="block max-w-full" onPointerLeave={() => setHover(null)}>
             {[max, max / 2, -max / 2, -max].map((v) => (
               <g key={v}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={mid - v * scale} y2={mid - v * scale} stroke="var(--color-slate-100)" />

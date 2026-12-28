@@ -121,7 +121,7 @@ function TypePicker({ onPick }: { onPick: (type: TemplateType) => void }) {
               <button
                 key={t.type}
                 onClick={() => onPick(t.type)}
-                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-surface p-4 text-left transition-colors hover:border-slate-400"
+                className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-surface shadow-card p-4 text-left transition-colors hover:border-slate-400"
               >
                 <t.icon className="mt-0.5 size-[18px] shrink-0 text-slate-500" strokeWidth={1.5} />
                 <span>
@@ -162,7 +162,7 @@ function StepNumber({ n }: { n: number }) {
 
 function Section({ n, title, optional, children }: { n: number; title: string; optional?: boolean; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-surface p-4 sm:p-5">
+    <section className="rounded-2xl border border-slate-200 bg-surface shadow-card p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex size-6 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{n}</span>

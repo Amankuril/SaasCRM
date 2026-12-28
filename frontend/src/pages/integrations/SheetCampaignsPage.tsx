@@ -52,7 +52,7 @@ export function SheetCampaignsPage() {
         )}
       </div>
 
-      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-slate-200">
+      <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-slate-200">
         <Stat label="Total campaigns" value={stats?.total} hint="Google Sheets connected" />
         <Stat label="Active" value={stats?.active} hint="Currently syncing" />
         <Stat label="Paused" value={stats?.paused} hint="Temporarily stopped" />
@@ -81,7 +81,7 @@ export function SheetCampaignsPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
         {list.isPending ? (
           <Spinner />
         ) : list.error ? (

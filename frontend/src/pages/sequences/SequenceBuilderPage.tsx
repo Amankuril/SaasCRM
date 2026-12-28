@@ -1416,7 +1416,7 @@ function PublishDialog({ seq, refs, onClose }: { seq: SequenceDetail; refs: Refs
                       : 'Branch';
             return (
               <li key={s.id} className="flex items-center gap-2">
-                <span className={cn('-ml-[25px] rounded-full p-1 ring-2 ring-white', meta.tone)}>
+                <span className={cn('-ml-[25px] rounded-full p-1 ring-2 ring-surface', meta.tone)}>
                   <meta.icon className="size-3" />
                 </span>
                 <span className="text-slate-700">{label}</span>

@@ -33,27 +33,9 @@ export const SURFACES: Record<Surface, { label: string; description: string; var
   bright: {
     label: 'Bright (recommended)',
     description: 'Pure white cards with clear borders on a light grey page.',
-    vars: { canvas: '#f5f7fa', surface: '#ffffff', 'slate-50': '#f9fafb', 'slate-100': '#f2f4f7', 'slate-200': '#e4e7ec' },
+    vars: { canvas: '#f4f6fb', surface: '#ffffff', 'slate-50': '#f8fafc', 'slate-100': '#f1f4f9', 'slate-200': '#e2e8f0' },
   },
 };
-
-/** The full brand ramp from one colour (its 600 shade). */
-function brandRamp(hex: string): Record<string, string> {
-  const tint = (p: number) => `color-mix(in oklab, ${hex} ${p}%, white)`;
-  const shade = (p: number) => `color-mix(in oklab, ${hex} ${p}%, black)`;
-  return {
-    'brand-50': tint(8),
-    'brand-100': tint(16),
-    'brand-200': tint(30),
-    'brand-300': tint(50),
-    'brand-400': tint(72),
-    'brand-500': tint(88),
-    'brand-600': hex,
-    'brand-700': shade(84),
-    'brand-800': shade(68),
-    'brand-900': shade(52),
-  };
-}
 
 let current: Branding = DEFAULT_BRANDING;
 /** Product name, for code outside React components. */
@@ -68,7 +50,11 @@ function faviconSvg(b: Branding): string {
 export function applyBranding(b: Branding) {
   current = b;
   const root = document.documentElement.style;
-  for (const [k, v] of Object.entries({ ...brandRamp(b.brandColor), ...SURFACES[b.surface].vars })) root.setProperty(`--color-${k}`, v);
+  // The ramp is mixed from these in index.css. The default green has a brighter accent than its button shade.
+  root.setProperty('--brand', b.brandColor);
+  root.setProperty('--brand-accent', b.brandColor === DEFAULT_BRANDING.brandColor ? '#12b76a' : `color-mix(in oklab, ${b.brandColor} 88%, white)`);
+  // Only the light theme uses the surface tone.
+  for (const [k, v] of Object.entries(SURFACES[b.surface].vars)) root.setProperty(`--light-${k}`, v);
   document.title = b.appName;
   let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) {

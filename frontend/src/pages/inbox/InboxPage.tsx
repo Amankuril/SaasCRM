@@ -148,15 +148,15 @@ export function InboxPage() {
           )}
         </>
       ) : section === 'tools' ? (
-        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
+        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface shadow-card">
           <ChatTools />
         </section>
       ) : section === 'groups' ? (
-        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
+        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface shadow-card">
           <GroupsPanel />
         </section>
       ) : (
-        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface">
+        <section className="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-slate-200 bg-surface shadow-card">
           <ComingSoonPanel kind="instagram" />
         </section>
       )}

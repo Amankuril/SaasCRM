@@ -201,8 +201,8 @@ function Report({ data, group, onGroup, onRefresh, refreshing }: { data: Message
             formatLabel={labels.format}
             firstColumn={labels.column}
             series={[
-              { key: 'incoming', label: 'Incoming', color: '#0a7d55', values: data.series.map((p) => p.incoming) },
-              { key: 'outgoing', label: 'Outgoing', color: '#334155', values: data.series.map((p) => p.outgoing) },
+              { key: 'incoming', label: 'Incoming', color: 'var(--chart-1)', values: data.series.map((p) => p.incoming) },
+              { key: 'outgoing', label: 'Outgoing', color: 'var(--chart-2)', values: data.series.map((p) => p.outgoing) },
             ]}
           />
         )}

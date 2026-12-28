@@ -325,6 +325,7 @@ function TicketDialog({ contact, onClose }: { contact: Contact; onClose: () => v
       void queryClient.invalidateQueries({ queryKey: ['contact-tickets', workspace.id, contact.id] });
       void queryClient.invalidateQueries({ queryKey: ['tasks', workspace.id] });
       void queryClient.invalidateQueries({ queryKey: ['contact-journey', workspace.id, contact.id] });
+      void queryClient.invalidateQueries({ queryKey: ['contact-profile', workspace.id, contact.id] });
       onClose();
     },
   });
@@ -371,7 +372,7 @@ function TicketDialog({ contact, onClose }: { contact: Contact; onClose: () => v
 
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-function FollowUpDialog({ contact, onClose }: { contact: Contact; onClose: () => void }) {
+export function FollowUpDialog({ contact, onClose }: { contact: Contact; onClose: () => void }) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const tomorrow = new Date();
@@ -687,7 +688,7 @@ function JourneyDialog({ contact, journey, loading, onClose }: { contact: Contac
         <ol className="relative space-y-4 border-l-2 border-slate-100 pl-5">
           {journey.items.map((i, k) => (
             <li key={k} className="relative">
-              <span className="absolute top-1 -left-[27px] size-3 rounded-full border-2 border-white bg-brand-500 ring-2 ring-brand-100" />
+              <span className="absolute top-1 -left-[27px] size-3 rounded-full border-2 border-surface bg-brand-500 ring-2 ring-brand-100" />
               <p className="text-sm font-medium text-ink">{i.title}</p>
               <p className="text-xs text-slate-500">
                 {new Date(i.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}

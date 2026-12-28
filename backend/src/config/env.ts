@@ -40,6 +40,8 @@ export const envSchema = z.object({
   AI_PROVIDER: z.enum(['anthropic', 'sandbox']).default('anthropic'),
   // Platform-wide key; a workspace may bring its own key instead (stored encrypted).
   ANTHROPIC_API_KEY: optionalString,
+  // Model behind the help assistant. It always uses the platform key above.
+  ASSISTANT_MODEL: z.string().default('claude-haiku-5-5'),
 
   // Subscription payments: `razorpay`, or `sandbox` (fake checkout, development/demos).
   BILLING_PROVIDER: z.enum(['razorpay', 'sandbox']).default('razorpay'),

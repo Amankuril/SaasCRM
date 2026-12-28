@@ -79,7 +79,7 @@ export function FormsListPage() {
             <StartCard icon={<FilePlus2 className="size-6" />} title="Blank form" hint="Start from scratch" onClick={() => setCreating('blank')} />
             <StartCard icon={<FileJson className="size-6" />} title="Paste Flow JSON" hint="Bring a flow from elsewhere" onClick={() => setCreating('json')} />
             {recent.map((f) => (
-              <div key={f.id} className="group relative flex h-32 flex-col rounded-xl border border-slate-200 bg-surface p-3 text-left transition-colors hover:border-slate-400">
+              <div key={f.id} className="group relative flex h-32 flex-col rounded-2xl border border-slate-200 bg-surface shadow-card p-3 text-left transition-colors hover:border-slate-400">
                 <Link to={`/w/${workspace.id}/forms/${f.id}`} className="absolute inset-0 rounded-xl" aria-label={`Open ${f.name}`} />
                 <Badge tone="green">Published</Badge>
                 <p className="mt-2 line-clamp-2 text-sm font-medium text-slate-800">{f.name}</p>
@@ -109,7 +109,7 @@ export function FormsListPage() {
             <Input aria-label="Search forms" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
           </div>
         </div>
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
           {list.isPending ? (
             <Spinner />
           ) : list.error ? (

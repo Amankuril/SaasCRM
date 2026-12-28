@@ -121,7 +121,7 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
         </span>
       )}
       <div className={cn('flex max-w-[75%] flex-col', out ? 'items-end' : 'items-start')}>
-        <div className={cn('rounded-2xl px-3.5 py-2.5 text-sm shadow-sm', out ? 'rounded-br-md bg-[#d9fdd3] text-slate-900' : 'rounded-bl-md bg-surface text-slate-800 ring-1 ring-slate-100')}>
+        <div className={cn('rounded-2xl px-3.5 py-2.5 text-sm shadow-sm', out ? 'rounded-br-md bg-bubble text-slate-900' : 'rounded-bl-md bg-surface text-slate-800 ring-1 ring-slate-100')}>
           {item.type === 'template' && <p className="mb-0.5 text-[11px] font-medium text-emerald-800">Template · {c.template?.name}</p>}
           {isMedia && (
             <p className="mb-1 inline-flex items-center gap-1.5 rounded-lg bg-black/5 px-2 py-1 text-xs text-slate-700">

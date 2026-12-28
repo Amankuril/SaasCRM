@@ -53,11 +53,13 @@ export function PipelinePage() {
   const list = stages.data ?? [];
   const totalCustomers = Object.values(totals).reduce((a, b) => a + b, 0);
 
+  const moveCard = (row: AudienceRow, to: string) => {
+    setMoved((m) => ({ ...m, [row.id]: { row: { ...row, lifecycleStage: to }, to } }));
+    move.mutate({ row, to });
+  };
   const dropCard = (to: string) => {
     setOverColumn(null);
-    if (!dragging || dragging.from === to) return setDragging(null);
-    setMoved((m) => ({ ...m, [dragging.row.id]: { row: { ...dragging.row, lifecycleStage: to }, to } }));
-    move.mutate({ row: dragging.row, to });
+    if (dragging && dragging.from !== to) moveCard(dragging.row, to);
     setDragging(null);
   };
   const dropStage = (target: PipelineStage) => {
@@ -101,7 +103,7 @@ export function PipelinePage() {
           <Info className="size-4" /> <strong>Click</strong> a card to view &amp; edit details.
         </span>
         <span>
-          <strong>Drag</strong> a card to move stage.
+          <strong>Drag</strong> a card, or use <strong>Move to</strong> on it, to change the stage.
         </span>
         <span>
           <strong>Drag</strong> the grip (⠿) on a column to reorder.
@@ -122,6 +124,8 @@ export function PipelinePage() {
               <PipelineColumn
                 key={stage.key}
                 stage={stage}
+                stages={list}
+                onMove={moveCard}
                 filters={filters}
                 editable={editable}
                 moved={moved}
@@ -147,6 +151,8 @@ export function PipelinePage() {
 
 function PipelineColumn({
   stage,
+  stages,
+  onMove,
   filters,
   editable,
   moved,
@@ -161,6 +167,8 @@ function PipelineColumn({
   onGripDragStart,
 }: {
   stage: PipelineStage;
+  stages: PipelineStage[];
+  onMove: (row: AudienceRow, to: string) => void;
   filters: AudienceFilters;
   editable: boolean;
   moved: Record<string, { row: AudienceRow; to: string }>;
@@ -205,7 +213,7 @@ function PipelineColumn({
         e.preventDefault();
         onDrop();
       }}
-      className={cn('flex max-h-full w-72 shrink-0 flex-col rounded-xl border bg-surface transition', highlighted ? 'border-slate-500 ring-2 ring-slate-300' : 'border-slate-200', draggingColumn && 'opacity-50')}
+      className={cn('flex max-h-full w-72 shrink-0 flex-col rounded-xl border bg-slate-50 transition', highlighted ? 'border-slate-500 ring-2 ring-slate-300' : 'border-slate-200', draggingColumn && 'opacity-50')}
     >
       <header className={cn('flex items-center gap-2 rounded-t-xl border-b border-slate-200 px-3 py-2.5', tone.soft)}>
         {editable && (
@@ -232,7 +240,7 @@ function PipelineColumn({
               onDragStart={() => onCardDragStart(row)}
               onDragEnd={onCardDragEnd}
               onClick={() => onOpen(row.id)}
-              className={cn('cursor-pointer rounded-xl border border-slate-200 bg-surface p-3  transition hover:border-slate-300 hover:shadow', moved[row.id] && 'opacity-70')}
+              className={cn('cursor-pointer rounded-xl border border-slate-200 bg-surface p-3 shadow-card transition hover:-translate-y-0.5 hover:shadow-lift', moved[row.id] && 'opacity-70')}
             >
               <div className="flex items-start gap-2.5">
                 <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(row.id))}>{initials(row.displayName)}</span>
@@ -250,6 +258,25 @@ function PipelineColumn({
                   <Clock className="size-3" /> {timeAgo(row.createdAt)}
                 </span>
               </div>
+              {/* Dragging needs a mouse: on touch screens and by keyboard the stage is picked from a list. */}
+              {editable && (
+                <select
+                  aria-label={`Move ${row.displayName} to another stage`}
+                  value=""
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => e.target.value && onMove(row, e.target.value)}
+                  className="zc-select mt-2 min-h-8 w-full rounded-lg border border-slate-200 bg-surface px-2 text-xs text-slate-600"
+                >
+                  <option value="">Move to…</option>
+                  {stages
+                    .filter((s) => s.key !== stage.key)
+                    .map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              )}
             </article>
           ))
         )}

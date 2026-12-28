@@ -146,7 +146,7 @@ export function Drawer({ title, onClose, children, actions }: { title: string; o
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
       <div className="flex h-full w-full max-w-xl flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-4">
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{title}</h2>
@@ -165,7 +165,7 @@ export function Kpi({ label, value, prev, hint }: { label: string; value: ReactN
   const current = typeof value === 'number' ? value : null;
   const delta = current != null && prev != null ? current - prev : null;
   return (
-    <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3">
+    <div className="rounded-2xl border border-slate-200 bg-surface shadow-card px-4 py-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-medium text-ink tabular-nums">{value}</p>
       {delta != null ? (

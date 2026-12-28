@@ -157,7 +157,7 @@ export function AdminHeader({ title, description, eyebrow, actions }: { title: R
 
 export function Panel({ title, description, actions, children, className, flush = false }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn('overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]', className)}>
+    <section className={cn('overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-card', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
           <div className="min-w-0">
@@ -260,7 +260,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext.Provider value={ask}>
       {children}
       {pending && (
-        <div className="fixed inset-0 z-[60] flex items-start justify-center bg-slate-900/50 p-4 sm:items-center" onMouseDown={() => close(null)}>
+        <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/50 p-4 sm:items-center" onMouseDown={() => close(null)}>
           <form
             role="alertdialog"
             aria-modal="true"

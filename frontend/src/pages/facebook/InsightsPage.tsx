@@ -119,7 +119,7 @@ export function InsightsPage() {
               <TrendChart
                 title={`${metric[0]!.toUpperCase()}${metric.slice(1)} by day`}
                 days={d!.series.map((p) => p.date)}
-                series={[{ key: metric, label: metric === 'spend' ? `Spend (${cur})` : metric[0]!.toUpperCase() + metric.slice(1), color: '#0a7d55', values: d!.series.map((p) => Math.round(p[metric] * 100) / 100) }]}
+                series={[{ key: metric, label: metric === 'spend' ? `Spend (${cur})` : metric[0]!.toUpperCase() + metric.slice(1), color: 'var(--chart-1)', values: d!.series.map((p) => Math.round(p[metric] * 100) / 100) }]}
               />
             )}
           </Card>

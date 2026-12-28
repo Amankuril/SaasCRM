@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/figtree';
+@import './theme.css';
 
 /*
  * Visual system
@@ -22,38 +23,43 @@
   --color-slate-600: #344054;
   --color-slate-700: #2b3445;
   --color-slate-800: #1d2939;
-  --color-slate-900: #101828;
+  --color-slate-900: #0f172a;
   --color-slate-950: #0c111d;
-  --color-ink: #101828;
+  --color-ink: #0f172a;
 
   /*
    * Surfaces. `surface`: cards, inputs, menus (pure white). `canvas`: the page behind them.
    * Admin → Branding can switch to warm or soft at runtime.
    */
   --color-surface: #ffffff;
-  --color-canvas: #f5f7fa;
+  --color-canvas: #f4f6fb;
+  /* The navigation, dark in every theme. */
+  --color-side: #0f172a;
+  /* Our own messages in a chat preview, and the wallpaper behind them. */
+  --color-bubble: #d9fdd3;
+  --color-wallpaper: #efeae2;
 
   /* Status colours, one meaning each. */
-  --color-info: #2563eb;
-  --color-warning: #d97706;
-  --color-danger: #dc2626;
-  --color-success: #16a34a;
+  --color-info: #3b82f6;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-success: #12b76a;
 
   /* Body copy is 14px (text-sm); the smallest text is 13px, never 12. */
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
 
-  /* Brand accent (600 carries white text). Overridden at runtime from Admin → Branding. */
-  --color-brand-50: #eef8f3;
-  --color-brand-100: #d8efe4;
-  --color-brand-200: #b5dfcb;
-  --color-brand-300: #85c9aa;
-  --color-brand-400: #4fb187;
-  --color-brand-500: #16a06f;
-  --color-brand-600: #0a7d55;
-  --color-brand-700: #07654a;
-  --color-brand-800: #06503b;
-  --color-brand-900: #053d2e;
+  /* Brand accent (600 carries white text). `--brand` comes from Admin → Branding. */
+  --color-brand-50: color-mix(in oklab, var(--brand, #0a7d55) 8%, white);
+  --color-brand-100: color-mix(in oklab, var(--brand, #0a7d55) 16%, white);
+  --color-brand-200: color-mix(in oklab, var(--brand, #0a7d55) 30%, white);
+  --color-brand-300: color-mix(in oklab, var(--brand, #0a7d55) 50%, white);
+  --color-brand-400: color-mix(in oklab, var(--brand, #0a7d55) 72%, white);
+  --color-brand-500: var(--brand-accent, #12b76a);
+  --color-brand-600: var(--brand, #0a7d55);
+  --color-brand-700: color-mix(in oklab, var(--brand, #0a7d55) 84%, black);
+  --color-brand-800: color-mix(in oklab, var(--brand, #0a7d55) 68%, black);
+  --color-brand-900: color-mix(in oklab, var(--brand, #0a7d55) 52%, black);
 
   /* The read tick. */
   --color-read: #1f8fd6;
@@ -68,6 +74,8 @@
 
   --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.06);
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.04);
+  --shadow-card: var(--card-shadow);
+  --shadow-lift: var(--card-shadow-lift);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.08);
   --shadow-xl: 0 12px 32px rgb(0 0 0 / 0.1);
@@ -127,8 +135,8 @@ body {
 
 /* WhatsApp chat wallpaper behind message previews. */
 .wa-wallpaper {
-  background-color: #efeae2;
-  background-image: radial-gradient(rgb(0 0 0 / 0.05) 1px, transparent 1px);
+  background-color: var(--color-wallpaper);
+  background-image: radial-gradient(rgb(128 128 128 / 0.14) 1px, transparent 1px);
   background-size: 14px 14px;
 }
 
@@ -170,6 +178,24 @@ body {
   }
 }
 
+/* Print (Analytics → PDF): only the page itself, always in light colours. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body,
+  #root,
+  #root :is(main, .print-flow) {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .print-keep {
+    break-inside: avoid;
+  }
+}
+
 /* Horizontal tab strips scroll without showing a scrollbar. */
 .no-scrollbar {
   scrollbar-width: none;
@@ -185,5 +211,26 @@ body {
     from {
       transform: scaleY(0);
     }
+  }
+}
+
+/* Charts draw themselves in once. The end state is the normal style, so nothing is missing if the animation never runs. */
+@media (prefers-reduced-motion: no-preference) {
+  .chart-draw {
+    animation: chart-draw 0.7s ease-out;
+  }
+  .chart-grow {
+    transform-origin: left;
+    animation: chart-grow 0.7s ease-out;
+  }
+}
+@keyframes chart-draw {
+  from {
+    stroke-dasharray: 0 264;
+  }
+}
+@keyframes chart-grow {
+  from {
+    transform: scaleX(0);
   }
 }

@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowRight, ChevronDown, Mail, MessageCircle, Phone, Search } from 'lucide-react';
+import { ArrowRight, ChevronDown, Mail, MessageCircle, Phone, Search, Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { openAssistant } from '../components/AssistantPanel';
 import { Alert, Button, Card, Field, Input, LoadError, PageHeader, Select, Spinner, Tabs, errorMessage, fieldError } from '../components/ui';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { ApiError, api } from '../lib/api';
@@ -11,6 +12,8 @@ interface Article {
   category: string;
   kind: 'guide' | 'faq';
   title: string;
+  /** Other words for the search, also in Hindi and Hinglish. */
+  keywords?: string;
   text: string;
   steps?: string[];
   note?: string;
@@ -25,7 +28,7 @@ interface HelpData {
 }
 
 const matches = (a: Article, words: string[]) => {
-  const text = [a.title, a.text, ...(a.steps ?? []), a.note ?? ''].join(' ').toLowerCase();
+  const text = [a.title, a.keywords ?? '', a.text, ...(a.steps ?? []), a.note ?? ''].join(' ').toLowerCase();
   return words.every((w) => text.includes(w));
 };
 
@@ -42,9 +45,17 @@ export function HelpPage() {
 
   return (
     <>
-      <PageHeader title="Help Center" description="Guides, answers and ways to reach our support team." />
+      <PageHeader
+        title="Help Center"
+        description="Guides, answers and ways to reach our support team."
+        actions={
+          <Button variant="secondary" onClick={() => openAssistant()}>
+            <Sparkles className="size-4" /> Ask the assistant
+          </Button>
+        }
+      />
       <div className="grid items-start gap-6 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
             <Input type="search" aria-label="Search help" className="pl-9" placeholder="Search, for example: template, campaign, ineligible" value={search} onChange={(e) => setSearch(e.target.value)} />

@@ -238,7 +238,7 @@ export function TaskBoardPage() {
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6 lg:px-8">
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
             {all.length === 0 ? (
               <p className="py-12 text-center text-sm text-slate-500">No tickets or tasks yet.</p>
             ) : (

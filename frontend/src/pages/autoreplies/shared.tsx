@@ -85,7 +85,7 @@ const SAMPLE = { name: 'Priya Sharma', first_name: 'Priya', phone: '+91 98111 12
 export const sampleText = (text: string) => text.replace(/\{\{\s*([a-z_.]+)\s*\}\}/gi, (m, k: string) => SAMPLE[k.toLowerCase()] ?? m);
 
 function Bubble({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('max-w-[85%] rounded-lg rounded-tr-none bg-[#d9fdd3] px-2.5 py-1.5 text-sm text-slate-800 shadow-sm', className)}>{children}</div>;
+  return <div className={cn('max-w-[85%] rounded-lg rounded-tr-none bg-bubble px-2.5 py-1.5 text-sm text-slate-800 shadow-sm', className)}>{children}</div>;
 }
 
 function ButtonRow({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {

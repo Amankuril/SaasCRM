@@ -61,7 +61,7 @@ export function DayWeekCalendar({ mode, date, onDate, items, tone, onOpen, onSlo
   const title = mode === 'day' ? first.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : `${first.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${addDays(first, 6).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-surface">
+    <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
         <Button variant="ghost" onClick={() => onDate(addDays(first, -step))} aria-label={mode === 'day' ? 'Previous day' : 'Previous week'}>
           <ChevronLeft className="size-4" />

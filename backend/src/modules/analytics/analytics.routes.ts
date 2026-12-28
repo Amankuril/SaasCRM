@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { Types } from 'mongoose';
 import { z } from 'zod';
+import { csvCell } from '../../lib/csv.js';
+import { badRequest } from '../../lib/errors.js';
 import { parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { AiUsage } from '../ai/ai.model.js';
@@ -12,9 +14,24 @@ import { Flow, FlowExecution } from '../flows/flow.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { Message } from '../messages/message.model.js';
 import { summarizeOutbound } from '../messages/outboundStats.js';
+import { addDays, daysBetween, isRealDate, localDate, zonedToUtc } from '../reminders/schedule.js';
 import { ConversationCycle } from './analytics.model.js';
+import { buildAnalyticsDetails, type Period } from './details.service.js';
 
-const querySchema = z.object({ days: z.coerce.number().int().refine((d) => [7, 30, 90].includes(d), 'Use 7, 30 or 90.').default(30) });
+const MAX_DAYS = 365;
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').refine(isRealDate, 'Not a real date.');
+const querySchema = z.object({ days: z.coerce.number().int().refine((d) => [7, 30, 90].includes(d), 'Use 7, 30 or 90.').default(30), from: day.optional(), to: day.optional() });
+
+/** Whole local days: from/to when given, else the last `days` days including today. */
+function readPeriod(raw: unknown, timezone: string): Period & { days: number } {
+  const q = parse(querySchema, raw);
+  const to = q.to ?? localDate(new Date(), timezone);
+  const from = q.from ?? addDays(to, 1 - q.days);
+  if (from > to) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { from: ['The start date must be on or before the end date.'] });
+  const days = daysBetween(from, to) + 1;
+  if (days > MAX_DAYS) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { from: [`Choose at most ${MAX_DAYS} days.`] });
+  return { from, to, days, since: zonedToUtc(from, '00:00', timezone), until: zonedToUtc(addDays(to, 1), '00:00', timezone) };
+}
 
 function stats(values: number[]) {
   if (!values.length) return { count: 0, avgMs: null, medianMs: null };
@@ -27,37 +44,30 @@ function stats(values: number[]) {
   };
 }
 
-/** Every day in the range as YYYY-MM-DD in the workspace timezone, oldest first. */
-function dayKeys(since: Date, days: number, timeZone: string): string[] {
-  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  return Array.from({ length: days }, (_, i) => fmt.format(new Date(since.getTime() + (i + 1) * 86_400_000)));
-}
-
 /**
  * Workspace reports, computed from stored rows (messages, cycles, executions,
  * AI usage, campaign recipients), never from client-side counters.
  */
-export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: string, days: number) {
-  const now = new Date();
-  const since = new Date(now.getTime() - days * 86_400_000);
+export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: string, { from, days, since, until }: Period & { days: number }) {
+  const range = { $gte: since, $lt: until };
 
   const [messageRows, dailyRows, contactsTotal, contactsNew, openNow, pendingNow, unassignedOpen, cycles, liveReplies, workloadRows] = await Promise.all([
     Message.aggregate<{ _id: { direction: string; status: string }; n: number }>([
-      { $match: { workspaceId, createdAt: { $gte: since } } },
+      { $match: { workspaceId, createdAt: range } },
       { $group: { _id: { direction: '$direction', status: '$status' }, n: { $sum: 1 } } },
     ]),
     Message.aggregate<{ _id: { day: string; direction: string }; n: number }>([
-      { $match: { workspaceId, createdAt: { $gte: since } } },
+      { $match: { workspaceId, createdAt: range } },
       { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone } }, direction: '$direction' }, n: { $sum: 1 } } },
     ]),
     Contact.countDocuments({ workspaceId }),
-    Contact.countDocuments({ workspaceId, createdAt: { $gte: since } }),
+    Contact.countDocuments({ workspaceId, createdAt: range }),
     Conversation.countDocuments({ workspaceId, status: 'open' }),
     Conversation.countDocuments({ workspaceId, status: 'pending' }),
     Conversation.countDocuments({ workspaceId, status: 'open', assigneeId: null }),
-    ConversationCycle.find({ workspaceId, resolvedAt: { $gte: since } }).lean(),
+    ConversationCycle.find({ workspaceId, resolvedAt: range }).lean(),
     // Still-open conversations that already got their first reply in the range.
-    Conversation.find({ workspaceId, status: { $ne: 'resolved' }, firstReplyAt: { $gte: since } }).select('openedAt firstReplyAt assigneeId').lean(),
+    Conversation.find({ workspaceId, status: { $ne: 'resolved' }, firstReplyAt: range }).select('openedAt firstReplyAt assigneeId').lean(),
     Conversation.aggregate<{ _id: Types.ObjectId | null; open: number }>([
       { $match: { workspaceId, status: { $in: ['open', 'pending'] } } },
       { $group: { _id: '$assigneeId', open: { $sum: 1 } } },
@@ -76,7 +86,7 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
   }
   const { total: _total, ...byStatus } = outbound;
   const out = summarizeOutbound(byStatus);
-  const keys = dayKeys(since, days, timezone);
+  const keys = Array.from({ length: days }, (_, i) => addDays(from, i));
   const byDay = new Map(keys.map((k) => [k, { day: k, inbound: 0, outbound: 0 }]));
   for (const r of dailyRows) {
     const row = byDay.get(r._id.day);
@@ -106,18 +116,18 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
     .sort((a, b) => b.resolved - a.resolved || b.open - a.open);
 
   // ---- campaigns ----
-  const campaigns = await Campaign.find({ workspaceId, launchedAt: { $gte: since } }).sort({ launchedAt: -1 }).limit(10).lean();
+  const campaigns = await Campaign.find({ workspaceId, launchedAt: range }).sort({ launchedAt: -1 }).limit(10).lean();
   const cStats = await campaignStats(workspaceId, campaigns.map((c) => c._id));
 
   // ---- automation ----
   const [execRows, dropRows] = await Promise.all([
     FlowExecution.aggregate<{ _id: { flowId: Types.ObjectId; status: string }; n: number; goals: number }>([
-      { $match: { workspaceId, createdAt: { $gte: since } } },
+      { $match: { workspaceId, createdAt: range } },
       { $group: { _id: { flowId: '$flowId', status: '$status' }, n: { $sum: 1 }, goals: { $sum: { $cond: [{ $ifNull: ['$goal', false] }, 1, 0] } } } },
     ]),
     // Where runs stopped without finishing: the step they were on.
     FlowExecution.aggregate<{ _id: { flowId: Types.ObjectId; nodeId: string; status: string }; n: number }>([
-      { $match: { workspaceId, createdAt: { $gte: since }, status: { $in: ['failed', 'exited'] } } },
+      { $match: { workspaceId, createdAt: range, status: { $in: ['failed', 'exited'] } } },
       { $group: { _id: { flowId: '$flowId', nodeId: '$currentNodeId', status: '$status' }, n: { $sum: 1 } } },
       { $sort: { n: -1 } },
       { $limit: 50 },
@@ -153,7 +163,7 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
 
   // ---- AI ----
   const aiRows = await AiUsage.aggregate<{ _id: string; n: number; latency: number; inTok: number; outTok: number }>([
-    { $match: { workspaceId, createdAt: { $gte: since }, purpose: { $ne: 'test' } } },
+    { $match: { workspaceId, createdAt: range, purpose: { $ne: 'test' } } },
     { $group: { _id: '$outcome', n: { $sum: 1 }, latency: { $sum: '$latencyMs' }, inTok: { $sum: '$inputTokens' }, outTok: { $sum: '$outputTokens' } } },
   ]);
   const aiTotal = aiRows.reduce((a, r) => a + r.n, 0);
@@ -161,7 +171,7 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
   const answeredLatency = aiRows.find((r) => r._id === 'answered');
 
   return {
-    range: { days, since, until: now, timezone },
+    range: { days, since, until, timezone },
     contacts: { total: contactsTotal, new: contactsNew },
     messages: {
       inbound,
@@ -213,6 +223,38 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
 export const analyticsRouter = Router({ mergeParams: true });
 
 analyticsRouter.get('/', requirePermission('conversations:view_all'), async (req, res) => {
-  const { days } = parse(querySchema, req.query);
-  res.json(await buildAnalytics(req.workspace!._id, req.workspace!.timezone, days));
+  const ws = req.workspace!;
+  res.json(await buildAnalytics(ws._id, ws.timezone, readPeriod(req.query, ws.timezone)));
+});
+
+/** Leads, calls, appointments, failure reasons and cost per result. */
+analyticsRouter.get('/details', requirePermission('conversations:view_all'), async (req, res) => {
+  const ws = req.workspace!;
+  res.json(await buildAnalyticsDetails(ws, readPeriod(req.query, ws.timezone)));
+});
+
+/** Everything on the page as one CSV file, one section per table. */
+analyticsRouter.get('/export', requirePermission('conversations:view_all'), async (req, res) => {
+  const ws = req.workspace!;
+  const p = readPeriod(req.query, ws.timezone);
+  const [a, d] = await Promise.all([buildAnalytics(ws._id, ws.timezone, p), buildAnalyticsDetails(ws, p)]);
+  const cost = `Cost (${d.currency ?? 'account currency'})`;
+  const section = (title: string, head: string[], rows: unknown[][]) => [[title], head, ...rows, []];
+  const out = summarizeOutbound(Object.fromEntries(Object.entries(a.messages.outbound).filter(([k]) => k !== 'total')));
+  const lines: unknown[][] = [
+    ['Analytics', `${p.from} to ${p.to}`, `Timezone ${ws.timezone}`],
+    [],
+    ...section('Messages', ['Measure', 'Count'], [['Sent', out.attempted], ['Delivered', out.delivered], ['Read', out.read], ['Failed', out.failed], ['Received', a.messages.inbound], ['Customers messaged', d.customers.messaged], ['Customers who replied', d.customers.replied]]),
+    ...section('Messages per day', ['Day', 'Sent', 'Received'], a.messages.daily.map((x) => [x.day, x.outbound, x.inbound])),
+    ...section('Failed messages', ['Reason', 'Code', 'Count'], d.failures.map((f) => [f.reason, f.code, f.count])),
+    ...section('Campaigns', ['Campaign', 'Recipients', 'Delivered', 'Read', 'Replied', 'Failed', cost], a.campaigns.map((c) => [c.name, c.total - c.skipped, c.delivered, c.read, c.replied, c.failed, d.campaignCosts[c.id] ?? ''])),
+    ...section('Templates', ['Template', 'Sent', 'Delivered', 'Read', 'Failed', cost], d.templates.map((t) => [t.name, t.sent, t.delivered, t.read, t.failed, t.cost ?? ''])),
+    ...section('Lead funnel', ['Step', 'Leads'], d.leads.funnel.map((f) => [f.step, f.value])),
+    ...section('Lead sources', ['Source', 'Leads', 'Won'], d.leads.bySource.map((x) => [x.source, x.leads, x.won])),
+    ...(d.calls ? section('Calls per agent', ['Agent', 'Calls', 'Connected', 'Missed', 'Talk time (seconds)'], d.calls.agents.map((x) => [x.name, x.calls, x.connected, x.missed, x.talkSeconds])) : []),
+    ...section('Appointments', ['Status', 'Count'], [['Open', d.appointments.open], ['Completed', d.appointments.completed], ['Cancelled', d.appointments.cancelled], ['No show', d.appointments.noShow]]),
+  ];
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="analytics-${p.from}-to-${p.to}.csv"`);
+  res.send(`\uFEFF${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`);
 });

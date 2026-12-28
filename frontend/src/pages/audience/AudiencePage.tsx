@@ -341,7 +341,7 @@ export function AudiencePage() {
       {selected.size > 0 && editable && <BulkBar count={selected.size} busy={bulk.isPending} onAction={(body) => bulk.mutate(body)} onClear={() => setSelected(new Set())} />}
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-6 lg:px-8">
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
           {audience.isPending ? (
             <Spinner />
           ) : rows.length === 0 ? (
@@ -587,11 +587,14 @@ export function ContactPanel({ contactId, onClose }: { contactId: string; onClos
     queryFn: () => api.get<{ contact: AudienceRow; conversation: { id: string } | null }>(`/workspaces/${workspace.id}/contacts/${contactId}`),
   });
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/20" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/20" onClick={onClose}>
       <aside className="animate-slide-in-right flex h-full w-full max-w-md flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} aria-label="Customer">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <p className="font-semibold text-ink">{contact.data?.contact.displayName ?? 'Customer'}</p>
           <div className="flex items-center gap-1">
+            <Link to={`/w/${workspace.id}/contacts/${contactId}`} className="rounded-lg px-2 py-1 text-sm text-brand-700 hover:bg-brand-50">
+              Full profile
+            </Link>
             {contact.data?.conversation && (
               <Link to={`/w/${workspace.id}/inbox?c=${contact.data.conversation.id}`} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-brand-700 hover:bg-brand-50">
                 <MessageSquare className="size-4" /> Open chat

@@ -91,7 +91,7 @@ export function GroupsPanel() {
         <Input aria-label="Search groups" placeholder="Search groups" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
         {groups.isPending ? (
           <SkeletonRows rows={4} />
         ) : groups.error ? (

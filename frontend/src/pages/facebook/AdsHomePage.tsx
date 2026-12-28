@@ -169,7 +169,7 @@ export function AdsHomePage() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ENTITY_PAGES.map((p) => (
-          <Link key={p.slug} to={p.slug} className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-surface p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/60">
+          <Link key={p.slug} to={p.slug} className="group flex items-start gap-3 rounded-2xl border border-slate-200 bg-surface shadow-card p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/60">
             <span className={cn('rounded-lg p-2', p.tone)}>
               <p.icon className="size-5" strokeWidth={1.5} />
             </span>

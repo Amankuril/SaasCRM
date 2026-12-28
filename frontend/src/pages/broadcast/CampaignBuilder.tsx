@@ -427,7 +427,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
             </StepCard>
           </div>
 
-          <aside className="overflow-hidden rounded-xl border border-slate-200 bg-surface xl:sticky xl:top-6">
+          <aside className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card xl:sticky xl:top-6">
             <p className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-ink">Preview</p>
             {template ? (
               <TemplatePreview components={template.components} headerParams={draft.headerVariables.map(sampleValue)} bodyParams={draft.bodyVariables.map(sampleValue)} {...extrasPreview(draft.templateExtras ?? {}, template.requirements)} />

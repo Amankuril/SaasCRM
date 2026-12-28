@@ -26,6 +26,7 @@ import {
   ReceiptIndianRupee,
   ScrollText,
   Settings,
+  Sparkles,
   Target,
   ShieldCheck,
   UserRound,
@@ -37,8 +38,11 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { AssistantPanel, openAssistant } from '../components/AssistantPanel';
+import { reducedMotion } from '../components/charts';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Logo } from '../components/Logo';
+import { ThemeSwitch } from '../components/ThemeSwitch';
 import { LoadError, Spinner, cn } from '../components/ui';
 import { ApiError, api, type AppNotification, type ConnectionPayload, type InboxCounts, type Permission, type WorkspaceContextPayload } from '../lib/api';
 import { ROLE_INFO } from '../lib/options';
@@ -129,8 +133,10 @@ export function WorkspaceLayout() {
   useRealtime(workspaceId!);
   // Every page opens at the top, whatever the last page was scrolled to.
   const mainRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
+    if (!reducedMotion()) contentRef.current?.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   }, [pathname]);
 
   const query = useQuery({
@@ -153,16 +159,17 @@ export function WorkspaceLayout() {
 
   return (
     <WorkspaceContext.Provider value={value}>
-      <div className="flex h-full">
+      <div className="print-flow flex h-full">
         {/* Mobile backdrop */}
-        {mobileOpen && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
+        {mobileOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
         {/* The inbox needs the width for its own columns, so the main menu folds to icons there. */}
         <Sidebar open={mobileOpen} onNavigate={() => setMobileOpen(false)} compact={!!inboxRoute} />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="print-flow flex min-w-0 flex-1 flex-col">
           <TopBar onMenu={() => setMobileOpen(true)} />
 
           <WhatsAppMobileBanner />
+          <AssistantPanel />
           <main ref={mainRef} className={cn('flex-1', fullBleed ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto')}>
             <SupportBanner />
             <AnnouncementBanner />
@@ -173,13 +180,13 @@ export function WorkspaceLayout() {
               </div>
             )}
             {fullBleed ? (
-              <div className="min-h-0 flex-1">
+              <div ref={contentRef} className="min-h-0 flex-1">
                 <ErrorBoundary resetKey={pathname}>
                   <Outlet />
                 </ErrorBoundary>
               </div>
             ) : (
-              <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
+              <div ref={contentRef} className="w-full px-4 py-6 sm:px-6 lg:px-8">
                 <ErrorBoundary resetKey={pathname}>
                   <Outlet />
                 </ErrorBoundary>
@@ -278,8 +285,9 @@ function Sidebar({ open, onNavigate, compact }: { open: boolean; onNavigate: () 
 
   return (
     <aside
+      data-theme="dark"
       className={cn(
-        'fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200 bg-slate-50 transition-[transform,width] lg:static lg:translate-x-0',
+        'no-print fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200/60 bg-side transition-[transform,width] lg:static lg:translate-x-0',
         open ? 'translate-x-0' : '-translate-x-full',
         rail && 'lg:w-16',
       )}
@@ -337,7 +345,7 @@ function Sidebar({ open, onNavigate, compact }: { open: boolean; onNavigate: () 
                             'group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors',
                             rail && 'lg:justify-center lg:px-0',
                             isActive || alsoActive(item)
-                              ? 'bg-surface font-medium text-ink ring-1 ring-slate-200 [&>svg]:text-brand-600'
+                              ? 'bg-surface font-medium text-white shadow-card [&>svg]:text-brand-600'
                               : 'text-slate-600 hover:bg-slate-200/50 hover:text-ink [&>svg]:text-slate-400',
                           )
                         }
@@ -397,7 +405,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   }[state];
 
   return (
-    <header className="z-20 flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-surface px-3 sm:gap-3 sm:px-5">
+    <header className="no-print z-20 flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-surface px-3 sm:gap-3 sm:px-5">
       <button className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={onMenu} aria-label="Open menu">
         <Menu className="size-5" />
       </button>
@@ -416,6 +424,12 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         <span className="hidden sm:inline">{STATE.text}</span>
       </Link>
 
+      <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-violet-700 hover:bg-violet-50 sm:border sm:border-violet-200 sm:px-3 sm:py-1.5 sm:text-xs" aria-label="Ask the help assistant">
+        <Sparkles className="size-5 sm:size-3.5" /> <span className="hidden sm:inline">Ask</span>
+      </button>
+      <div className="hidden sm:block">
+        <ThemeSwitch />
+      </div>
       <NotificationBell />
       <ProfileMenu />
     </header>
@@ -565,6 +579,9 @@ function ProfileMenu() {
                 <ShieldCheck className="size-4 text-slate-400" /> Super Admin
               </Link>
             )}
+            <div className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 sm:hidden" onClick={(e) => e.stopPropagation()}>
+              Theme <ThemeSwitch />
+            </div>
             <div className="my-1 border-t border-slate-100" />
             <button onClick={() => void logout()} className={cn(item, 'text-red-600 hover:bg-red-50')}>
               <LogOut className="size-4" /> Log out
@@ -589,7 +606,7 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
         className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-surface px-2.5 py-2 text-left transition-colors hover:border-slate-300"
         aria-expanded={open}
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-slate-200 text-xs font-medium text-slate-700">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-xs font-medium text-white">
           {initials(workspace.name)}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{workspace.name}</span>

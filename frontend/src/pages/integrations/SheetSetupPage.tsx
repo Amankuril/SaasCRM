@@ -91,7 +91,7 @@ function Wizard({ campaign: initial }: { campaign: SheetCampaign | null }) {
   const reached = campaign ? Math.max(stepIndex(campaign.step), stepIndex(step)) : stepIndex(step);
 
   return (
-    <div className="flex h-[calc(100vh-6rem)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
+    <div className="flex h-[calc(100vh-6rem)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-200 px-6 py-4">
         <p className="w-28 text-xs font-semibold text-slate-500">
           STEP {stepIndex(step) + 1} OF {STEPS.length}

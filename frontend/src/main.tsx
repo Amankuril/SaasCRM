@@ -8,8 +8,10 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/feedback';
 import { ApiError } from './lib/api';
 import { BrandingProvider, applyStoredBranding } from './lib/branding';
+import { applyStoredTheme } from './lib/theme';
 import './index.css';
 
+applyStoredTheme();
 applyStoredBranding();
 
 const queryClient = new QueryClient({

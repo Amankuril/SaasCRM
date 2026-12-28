@@ -1904,3 +1904,97 @@ export interface FbInsights {
   series: { date: string; spend: number; clicks: number; leads: number; impressions: number }[];
   rows: (InsightMetrics & { id: string; name: string; campaign: string | null })[];
 }
+
+// ---- Help assistant, WhatsApp page, dashboard summary, analytics details, contact profile ----
+
+export interface AssistantChat {
+  id: string;
+  question: string;
+  answer: string;
+  /** search: the AI could not be used, only matching articles are shown. */
+  outcome: 'answered' | 'unsure' | 'search';
+  articles: { id: string; title: string; link: { to: string; label: string } | null }[];
+  createdAt: string;
+}
+
+export interface WhatsAppOverview {
+  checkedAt: string | null;
+  error: string | null;
+  wabaName: string | null;
+  businessVerification: string | null;
+  accountReview: string | null;
+  nameStatus: string | null;
+  phoneStatus: string | null;
+  canSendMessage: string | null;
+  issues: { entity: string; message: string; solution: string | null }[];
+  limit: { tier: string | null; max: number | null; unlimited: boolean; used: number };
+  templates: { total: number; approved: number; pending: number; rejected: number; other: number };
+  webhook: { lastEventAt: string | null; accountSubscribed: boolean | null; messagesSubscribed: boolean | null; received24h: number; failed24h: number };
+}
+
+export interface BusinessProfile {
+  about: string;
+  description: string;
+  address: string;
+  email: string;
+  websites: string[];
+  photoUrl: string | null;
+}
+
+export interface LeadReport {
+  total: number;
+  won: number;
+  conversion: number | null;
+  funnel: { step: string; value: number }[];
+  bySource: { source: string; leads: number; won: number }[];
+}
+
+export interface DashboardSummary {
+  range: { from: string; to: string; days: number };
+  leads: LeadReport;
+  calls: { total: number; connected: number; missed: number; prevTotal: number } | null;
+  spend: {
+    currency: string | null;
+    costAvailable: boolean;
+    error: string | null;
+    today: number;
+    yesterday: number;
+    total: number;
+    series: Extract<MetaCostReport, { connected: true }>['series'];
+    byCategory: Extract<MetaCostReport, { connected: true }>['byCategory'];
+  } | null;
+  appointments: { count: number; items: { id: string; contactId: string; name: string; service: string; startAt: string; status: string }[] };
+  unread: { count: number; items: { id: string; contactId: string; name: string; unread: number; preview: string | null; at: string | null }[] };
+  followUps: { count: number; items: { id: string; contactId: string; name: string; dueAt: string; note: string | null }[] };
+}
+
+export interface AnalyticsDetails {
+  range: { from: string; to: string; timezone: string };
+  currency: string | null;
+  spend: number | null;
+  failures: { code: string | null; reason: string; count: number }[];
+  customers: { messaged: number; replied: number };
+  templates: { id: string; name: string; category: string | null; sent: number; delivered: number; read: number; failed: number; cost: number | null; costPerRead: number | null }[];
+  campaignCosts: Record<string, number>;
+  leads: LeadReport;
+  calls: {
+    total: number;
+    connected: number;
+    missed: number;
+    talkSeconds: number;
+    agents: { id: string; name: string; calls: number; connected: number; missed: number; talkSeconds: number }[];
+    daily: { day: string; connected: number; missed: number }[];
+  } | null;
+  appointments: { total: number; completed: number; cancelled: number; noShow: number; open: number; daily: { day: string; count: number }[] };
+}
+
+export interface ContactProfile {
+  chat: { id: string; status: ConversationStatus; unread: number; lastMessageAt: string | null; lastMessagePreview: string | null; sent: number; received: number } | null;
+  /** The chat belongs to a teammate and this person may not read it. */
+  chatHidden: boolean;
+  callCount: number;
+  calls: { id: string; type: string; at: string; seconds: number; connected: boolean; by: string | null }[];
+  appointments: { id: string; service: string; startAt: string; status: string }[];
+  followUps: { id: string; dueAt: string; note: string | null; status: 'open' | 'done' }[];
+  notes: { id: string; body: string; by: string; at: string }[];
+}

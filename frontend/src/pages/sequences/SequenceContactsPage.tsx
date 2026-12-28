@@ -229,7 +229,7 @@ function HistoryDrawer({ sequenceId, enrollmentId, onClose }: { sequenceId: stri
   });
   const d = query.data;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
       <aside className="flex h-full w-full max-w-md flex-col bg-surface shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Contact history">
         <div className="flex items-start gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0 flex-1">
@@ -275,7 +275,7 @@ function HistoryDrawer({ sequenceId, enrollmentId, onClose }: { sequenceId: stri
                   <ol className="space-y-2.5 border-l border-slate-200 pl-4">
                     {d.history.map((h, i) => (
                       <li key={i} className="relative">
-                        <span className={cn('absolute top-1.5 -left-[21px] size-2 rounded-full ring-2 ring-white', h.result === 'skipped' || h.result === 'postponed' ? 'bg-slate-300' : ['error', 'failed'].includes(h.result) ? 'bg-red-500' : h.type === 'exited' ? 'bg-slate-700' : 'bg-brand-500')} />
+                        <span className={cn('absolute top-1.5 -left-[21px] size-2 rounded-full ring-2 ring-surface', h.result === 'skipped' || h.result === 'postponed' ? 'bg-slate-300' : ['error', 'failed'].includes(h.result) ? 'bg-red-500' : h.type === 'exited' ? 'bg-slate-700' : 'bg-brand-500')} />
                         <p className="text-slate-800">
                           <span className="font-medium">{h.type === 'exited' ? `Left: ${OUTCOME_LABEL[h.result] ?? h.result}` : RESULT_TEXT[h.result] ?? h.result}</span>
                           {h.step && h.type !== 'exited' && <span className="text-slate-600"> · {h.step}</span>}

@@ -10,14 +10,14 @@ import { LABELS, MAX_DAYS, Kpi, num, pricingLabel, shiftDay, spanDays, todayIn, 
 type Connected = Extract<MetaCostReport, { connected: true }>;
 
 /** Color follows the category, never its rank. */
-const CATEGORY_COLORS: [string, string][] = [
-  ['marketing', '#0a7d55'],
-  ['utility', '#2a78d6'],
-  ['authentication', '#eda100'],
-  ['service', '#4a3aa7'],
-  ['other', '#e34948'],
+export const CATEGORY_COLORS: [string, string][] = [
+  ['marketing', 'var(--chart-1)'],
+  ['utility', 'var(--chart-2)'],
+  ['authentication', 'var(--chart-3)'],
+  ['service', 'var(--chart-4)'],
+  ['other', 'var(--chart-5)'],
 ];
-const colorKey = (category: string) => (CATEGORY_COLORS.some(([k]) => k === category) ? category : 'other');
+export const colorKey = (category: string) => (CATEGORY_COLORS.some(([k]) => k === category) ? category : 'other');
 
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
 const countryLabel = (code: string) => {
@@ -151,7 +151,7 @@ function Report({ data, fetching }: { data: Connected; fetching: boolean }) {
 const H = 220;
 
 /** Stacked columns per day or month, one colour per message category. */
-function CostColumns({ series, money, format, column }: { series: Connected['series']; money: (n: number) => string; format: (d: string) => string; column: string }) {
+export function CostColumns({ series, money, format, column }: { series: Connected['series']; money: (n: number) => string; format: (d: string) => string; column: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
   const rows = series.map((p) => {
@@ -270,7 +270,7 @@ function CostColumns({ series, money, format, column }: { series: Connected['ser
 }
 
 /** Ranked list with one bar per row; every value is written out. */
-function Breakdown({ title, note, rows, cost, byCost }: { title: string; note?: string; rows: CostBucket[]; cost: (n: number) => string; byCost: boolean }) {
+export function Breakdown({ title, note, rows, cost, byCost }: { title: string; note?: string; rows: CostBucket[]; cost: (n: number) => string; byCost: boolean }) {
   const [all, setAll] = useState(false);
   const [grown, setGrown] = useState(false);
   useEffect(() => {

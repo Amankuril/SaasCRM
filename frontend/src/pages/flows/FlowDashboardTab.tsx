@@ -97,8 +97,8 @@ export function FlowDashboardTab() {
               title="Replies sent by flows"
               days={points.map((p) => p.date)}
               series={[
-                { key: 'replies', label: 'Replies sent', color: '#0a7d55', values: points.map((p) => p.replies) },
-                { key: 'runs', label: 'Runs started', color: '#2a78d6', values: points.map((p) => p.runs) },
+                { key: 'replies', label: 'Replies sent', color: 'var(--chart-1)', values: points.map((p) => p.replies) },
+                { key: 'runs', label: 'Runs started', color: 'var(--chart-2)', values: points.map((p) => p.runs) },
               ]}
             />
           </Card>

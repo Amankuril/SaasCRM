@@ -87,7 +87,7 @@ export function LeadsPage() {
             ['Connected', d.kpis.connected],
             ['Follow-ups due', d.kpis.due],
           ].map(([l, v]) => (
-            <div key={l} className="rounded-xl border border-slate-200 bg-surface px-4 py-3">
+            <div key={l} className="rounded-2xl border border-slate-200 bg-surface shadow-card px-4 py-3">
               <p className="text-xs text-slate-500">{l}</p>
               <p className="mt-1 text-xl font-medium tabular-nums">{v}</p>
             </div>

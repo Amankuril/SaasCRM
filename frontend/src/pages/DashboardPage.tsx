@@ -1,17 +1,23 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Blocks, CalendarClock, CheckCheck, CheckCircle2, Circle, Clock, Eye, FileText, Megaphone, MessageSquare, RefreshCw, Send, Sheet, TriangleAlert, UserPlus, Webhook, Workflow, Zap, type LucideIcon } from 'lucide-react';
+import { Blocks, CalendarClock, CheckCheck, CheckCircle2, Circle, Clock, Eye, FileText, IndianRupee, Megaphone, MessageSquare, PhoneCall, RefreshCw, Send, Sheet, Sparkles, TriangleAlert, UserPlus, Webhook, Workflow, Zap, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Link } from 'react-router';
+import { openAssistant } from '../components/AssistantPanel';
+import { Bars, ChartCard, Donut, MetricCard } from '../components/charts';
 import { Skeleton, StatusBadge } from '../components/feedback';
 import { MirrorChart } from '../components/MirrorChart';
 import { Ticks, type TickStatus } from '../components/Ticks';
-import { STAGE_TONE, relativeTime } from '../components/crm';
-import { Alert, Button, Card, LoadError, cn, errorMessage } from '../components/ui';
-import { api, type DashboardData, type DashboardRange } from '../lib/api';
+import { STAGE_TONE, initials, relativeTime } from '../components/crm';
+import { Alert, Button, Card, Input, LoadError, cn, errorMessage } from '../components/ui';
+import { api, type DashboardData, type DashboardRange, type DashboardSummary } from '../lib/api';
+import { brandName } from '../lib/branding';
 import { useStages } from '../lib/hooks';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { CostColumns } from './reports/MetaChargesReport';
+import { LABELS } from './reports/pricingShared';
+import { categorySlices, moneyIn, rangeText } from './reports/spend';
 
 const num = (n: number) => n.toLocaleString('en-IN');
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—');
@@ -85,6 +91,14 @@ export function DashboardPage() {
     refetchOnMount: 'always',
     placeholderData: keepPreviousData,
   });
+  const summary = useQuery({
+    queryKey: ['dashboard', workspace.id, 'summary', range],
+    queryFn: () => api.get<DashboardSummary>(`/workspaces/${workspace.id}/dashboard/summary?range=${range}`),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    placeholderData: keepPreviousData,
+  });
+  const x = summary.data;
   const d = query.data;
   const o = d?.overview;
   const live = o ? o.activeFlows + o.activeReminders + o.keywordTriggers + o.campaignsRunning : 0;
@@ -101,7 +115,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-surface p-5 sm:p-6">
+      <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-surface shadow-card p-5 sm:p-6">
         <div className="min-w-0">
           <h1 className="text-2xl leading-8 font-medium text-ink">
             {greeting()}
@@ -126,8 +140,15 @@ export function DashboardPage() {
               </button>
             ))}
           </div>
-          <Button variant="secondary" loading={query.isFetching} onClick={() => void query.refetch()}>
-            {!query.isFetching && <RefreshCw className="size-4" strokeWidth={1.5} />} Refresh
+          <Button
+            variant="secondary"
+            loading={query.isFetching || summary.isFetching}
+            onClick={() => {
+              void query.refetch();
+              void summary.refetch();
+            }}
+          >
+            {!query.isFetching && !summary.isFetching && <RefreshCw className="size-4" strokeWidth={1.5} />} Refresh
           </Button>
         </div>
       </section>
@@ -166,6 +187,46 @@ export function DashboardPage() {
         <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')}>
           {!d.waba && <SetupCard base={base} contacts={o.contacts} canConnect={can('provider:manage')} />}
 
+          <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-6">
+            <MetricCard icon={Send} tone="green" label="Messages sent" value={o.messages.sent} hint={change(o.messages.sent, o.messages.prevSent, range)} to={can('conversations:view_all') ? `${base}/analytics` : undefined} />
+            <MetricCard icon={CheckCheck} tone="sky" label="Delivered" value={o.messages.delivered} hint={o.messages.sent ? `${pct(o.messages.delivered, o.messages.sent)} of sent${o.messages.failed ? `, ${num(o.messages.failed)} failed` : ''}` : `Nothing sent ${r.period}`} />
+            <MetricCard icon={Eye} tone="indigo" label="Read" value={o.messages.read} hint={o.messages.sent ? `${pct(o.messages.read, o.messages.sent)} of sent` : `Nothing sent ${r.period}`} />
+            <MetricCard icon={UserPlus} tone="violet" label="New leads" value={o.customers.new} hint={change(o.customers.new, o.customers.prevNew, range)} to={`${base}/audience`} />
+            <MetricCard
+              icon={PhoneCall}
+              tone="amber"
+              label="Calls"
+              loading={summary.isPending}
+              value={x?.calls?.total ?? null}
+              hint={x?.calls ? `${num(x.calls.connected)} connected, ${num(x.calls.missed)} missed` : x ? 'Connect the calling app to count calls' : 'Could not be loaded'}
+              to={can('calling:view') ? `${base}/calling` : undefined}
+            />
+            <MetricCard
+              icon={IndianRupee}
+              tone="pink"
+              label="Spend today"
+              loading={summary.isPending}
+              value={x?.spend?.costAvailable ? x.spend.today : null}
+              format={moneyIn(x?.spend?.currency)}
+              hint={spendHint(x, can('conversations:view_all'))}
+              to={can('conversations:view_all') ? `${base}/reports/message-pricing` : undefined}
+            />
+          </section>
+
+          {summary.error != null && (
+            <Alert>
+              Calls, spend and today&apos;s lists could not be loaded: {errorMessage(summary.error)}{' '}
+              <button type="button" onClick={() => void summary.refetch()} className="font-medium underline">
+                Try again
+              </button>
+            </Alert>
+          )}
+
+          <SummaryCharts d={d} x={x} range={range} loading={summary.isPending} canSpend={can('conversations:view_all')} />
+          {x ? <TodayLists x={x} base={base} timezone={workspace.timezone} /> : summary.isPending && <Skeleton className="h-56 w-full rounded-2xl" />}
+          <AskCard />
+
+          <h2 className="pt-2 text-lg font-medium text-ink">More details</h2>
           {d.waba && d.health && (
             <section aria-label="WhatsApp account" className="grid grid-cols-1 gap-6 xl:grid-cols-3">
               <Card className="p-5 xl:col-span-2">
@@ -241,35 +302,17 @@ export function DashboardPage() {
             </section>
           )}
 
-          <section aria-label="Overview" className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-            <Stat icon={Send} label="Messages sent" value={num(o.messages.sent)} hint={change(o.messages.sent, o.messages.prevSent, range)} to={can('conversations:view_all') ? `${base}/analytics` : undefined} />
-            <Stat
-              icon={CheckCheck}
-              label="Delivered"
-              value={pct(o.messages.delivered, o.messages.sent)}
-              hint={o.messages.failed ? `${num(o.messages.delivered)} of ${num(o.messages.sent)} sent · ${num(o.messages.failed)} failed` : `${num(o.messages.delivered)} of ${num(o.messages.sent)} sent`}
-              tone={o.messages.sent === 0 ? undefined : o.messages.failed > 0 ? 'bad' : 'good'}
-            />
-            <Stat icon={Eye} label="Read" value={pct(o.messages.read, o.messages.sent)} hint={`${num(o.messages.read)} read ${r.period}`} />
-            <Stat icon={MessageSquare} label="Replies received" value={num(o.messages.received)} hint={`${num(o.conversationsWeek)} chats active ${r.period}`} to={`${base}/inbox?v=all`} />
-            <Stat icon={Clock} label="Open chats" value={num(o.openChats)} hint="Inside the 24-hour window" to={`${base}/inbox`} />
-            <Stat icon={Zap} label="Automations live" value={num(live)} hint={live ? automations(o) : 'No flows, reminders or triggers are on'} to={`${base}/flows`} />
+          <section aria-label="Now" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <MetricCard icon={MessageSquare} tone="sky" label="Replies received" value={o.messages.received} hint={`${num(o.conversationsWeek)} chats active ${r.period}`} to={`${base}/inbox?v=all`} />
+            <MetricCard icon={Clock} tone="amber" label="Open chats" value={o.openChats} hint="Inside the 24-hour window" to={`${base}/inbox`} />
+            <MetricCard icon={Zap} tone="violet" label="Automations live" value={live} hint={live ? automations(o) : 'No flows, reminders or triggers are on'} to={`${base}/flows`} />
           </section>
 
           <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
-            <Widget title={`Messages, ${range === 'today' ? 'last 7 days' : r.period.replace('in the ', '')}`} className="xl:col-span-2">
-              {d.trend.every((t) => !t.sent && !t.received) ? (
-                <EmptyWidget icon={MessageSquare} text="No messages yet in this period. Sent and received messages are charted here day by day." />
-              ) : (
-                <MirrorChart days={d.trend} />
-              )}
-            </Widget>
             <Widget title={`Delivery, ${r.short.toLowerCase()}`} action={o.messages.failed > 0 && can('conversations:view_all') ? <WidgetLink to={`${base}/analytics`}>See failures</WidgetLink> : undefined}>
               {o.messages.sent === 0 && o.messages.failed === 0 ? <EmptyWidget icon={Send} text={`Nothing sent ${r.period}.`} /> : <DeliveryLadder m={o.messages} />}
             </Widget>
-          </div>
-
-          <Widget title="Customers" action={<WidgetLink to={`${base}/audience`}>Open audience</WidgetLink>}>
+          <Widget title="Customers" className="xl:col-span-2" action={<WidgetLink to={`${base}/audience`}>Open audience</WidgetLink>}>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <MiniStat label="Total contacts" value={num(o.customers.total)} />
               <MiniStat label="New contacts" value={num(o.customers.new)} hint={change(o.customers.new, o.customers.prevNew, range)} />
@@ -278,6 +321,7 @@ export function DashboardPage() {
             </div>
             {o.customers.total > 0 && <StageBars stages={o.customers.stages} total={o.customers.total} />}
           </Widget>
+          </div>
 
           <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
             <Widget title="Recent activity" className="xl:col-span-2">
@@ -433,25 +477,126 @@ function automations(o: DashboardData['overview']): string {
   return [...part(o.activeFlows, 'flow'), ...part(o.activeReminders, 'reminder'), ...part(o.keywordTriggers, 'keyword trigger'), ...part(o.campaignsRunning, 'broadcast')].join(', ');
 }
 
-function Stat({ icon: Icon, label, value, hint, to, tone }: { icon: LucideIcon; label: string; value: string; hint: string; to?: string; tone?: 'good' | 'bad' }) {
-  const body = (
-    <Card className={cn('h-full p-5', to && 'transition-colors hover:border-slate-400')}>
-      <p className="flex items-center gap-2 text-sm text-slate-500">
-        <span className={cn('flex size-7 items-center justify-center rounded-full', tone === 'bad' ? 'bg-red-50 text-red-600' : tone === 'good' ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-500')}>
-          <Icon className="size-4" strokeWidth={1.75} />
-        </span>
-        {label}
-      </p>
-      <p className={cn('mt-2 text-3xl leading-9 font-medium tabular-nums', tone === 'bad' ? 'text-red-600' : 'text-ink')}>{value}</p>
-      <p className={cn('mt-1 line-clamp-2 text-xs', tone === 'bad' ? 'text-red-600' : 'text-slate-500')}>{hint}</p>
-    </Card>
+function spendHint(x: DashboardSummary | undefined, allowed: boolean): string {
+  if (!x) return 'Could not be loaded';
+  if (!allowed) return 'Only managers can see spend';
+  if (!x.spend) return 'Connect WhatsApp to see spend';
+  if (!x.spend.costAvailable) return 'Meta sends no cost for this account';
+  return `${moneyIn(x.spend.currency)(x.spend.yesterday)} yesterday, charged by Meta`;
+}
+
+function SummaryCharts({ d, x, range, loading, canSpend }: { d: DashboardData; x?: DashboardSummary; range: DashboardRange; loading: boolean; canSpend: boolean }) {
+  const spend = x?.spend;
+  const money = moneyIn(spend?.currency);
+  const first = d.trend[0]?.day;
+  const last = d.trend.at(-1)?.day;
+  const days = first && last ? rangeText(first, last) : undefined;
+  const spendDays = spend?.series.length ? rangeText(spend.series[0]!.date, spend.series.at(-1)!.date) : days;
+  const noSpend = !canSpend ? 'Only managers can see spend.' : !spend ? (x ? 'Connect WhatsApp to see what Meta charges.' : 'Could not be loaded.') : !spend.costAvailable ? 'Meta sends no cost for this account.' : spend.total <= 0 ? 'Meta charged nothing in this period.' : null;
+  const leadRange = x ? rangeText(x.range.from, x.range.to) : RANGE_LABEL[range].short;
+  return (
+    <>
+      <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
+        <ChartCard title="Messages" unit="Messages per day" range={days} className="xl:col-span-2" empty={d.trend.every((t) => !t.sent && !t.received) && 'No messages yet in this period.'}>
+          <MirrorChart days={d.trend} />
+        </ChartCard>
+        <ChartCard title="Lead funnel" unit="New leads and how far they got" range={leadRange} empty={!loading && (!x ? 'Could not be loaded.' : x.leads.total === 0 ? 'No new leads in this period.' : null)}>
+          {x ? <Bars share rows={x.leads.funnel.map((f) => ({ key: f.step, label: f.step, value: f.value }))} /> : <Skeleton className="h-56 w-full" />}
+        </ChartCard>
+      </div>
+      <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
+        <ChartCard title="Spend" unit={`Charged by Meta per day${spend?.currency ? `, in ${spend.currency}` : ''}`} range={spendDays} className="xl:col-span-2" empty={!loading && noSpend}>
+          {spend ? <CostColumns series={spend.series} money={money} format={LABELS.daily.format} column="Day" /> : <Skeleton className="h-56 w-full" />}
+        </ChartCard>
+        <ChartCard title="Spend by category" unit="Share of the Meta charges" range={spendDays} empty={!loading && noSpend}>
+          {spend ? <Donut slices={categorySlices(spend.byCategory)} format={money} centerLabel="Total" /> : <Skeleton className="mx-auto size-44 rounded-full" />}
+        </ChartCard>
+      </div>
+    </>
   );
-  return to ? (
-    <Link to={to} className="rounded-xl">
-      {body}
-    </Link>
-  ) : (
-    body
+}
+
+function TodayLists({ x, base, timezone }: { x: DashboardSummary; base: string; timezone: string }) {
+  const time = (at: string) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: timezone });
+  const day = (at: string) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: timezone });
+  const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: timezone });
+  return (
+    <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+      <TodayList
+        title="Today's appointments"
+        count={x.appointments.count}
+        all={`${base}/audience/appointments`}
+        empty="No appointments today."
+        rows={x.appointments.items.map((a) => ({ id: a.id, to: `${base}/contacts/${a.contactId}`, title: a.name, detail: a.service, side: time(a.startAt) }))}
+      />
+      <TodayList
+        title="Unread chats"
+        count={x.unread.count}
+        all={`${base}/inbox`}
+        empty="Every chat has been read."
+        rows={x.unread.items.map((c) => ({ id: c.id, to: `${base}/inbox?c=${c.id}`, title: c.name, detail: c.preview ?? 'New message', side: relativeTime(c.at), badge: c.unread }))}
+      />
+      <TodayList
+        title="Pending follow-ups"
+        count={x.followUps.count}
+        all={`${base}/audience/follow-ups`}
+        empty="Nothing to follow up today."
+        rows={x.followUps.items.map((f) => ({ id: f.id, to: `${base}/contacts/${f.contactId}`, title: f.name, detail: f.note || 'Follow-up', side: day(f.dueAt) === today ? time(f.dueAt) : day(f.dueAt), late: new Date(f.dueAt) < new Date() }))}
+      />
+    </div>
+  );
+}
+
+function TodayList({ title, count, all, empty, rows }: { title: string; count: number; all: string; empty: string; rows: { id: string; to: string; title: string; detail: string; side: string; badge?: number; late?: boolean }[] }) {
+  return (
+    <Widget title={`${title}${count ? ` (${num(count)})` : ''}`} action={<WidgetLink to={all}>See all</WidgetLink>}>
+      {rows.length === 0 ? (
+        <p className="flex flex-1 items-center justify-center py-8 text-sm text-slate-500">{empty}</p>
+      ) : (
+        <ul className="-mx-5 -mb-5 divide-y divide-slate-100 border-t border-slate-100">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <Link to={row.to} className="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-slate-50">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-medium text-brand-700">{initials(row.title)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-ink">{row.title}</span>
+                  <span className="block truncate text-slate-500">{row.detail}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 text-xs tabular-nums">
+                  <span className={row.late ? 'text-red-600' : 'text-slate-500'}>{row.late ? `Late, ${row.side}` : row.side}</span>
+                  {row.badge ? <span className="rounded-full bg-brand-600 px-1.5 text-white">{row.badge}</span> : null}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Widget>
+  );
+}
+
+function AskCard() {
+  const [q, setQ] = useState('');
+  return (
+    <Card className="p-4 sm:p-5">
+      <form
+        className="flex flex-wrap items-center gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          openAssistant(q.trim() || undefined);
+          setQ('');
+        }}
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+          <Sparkles className="size-[18px]" strokeWidth={1.75} />
+        </span>
+        <label htmlFor="ask-assistant" className="text-sm font-medium text-ink">
+          Help assistant
+        </label>
+        <Input id="ask-assistant" className="w-full min-w-0 sm:w-auto sm:flex-1" maxLength={500} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask how to do something in ${brandName()}, for example: template kaise banaye?`} />
+        <Button type="submit">Ask</Button>
+      </form>
+    </Card>
   );
 }
 
@@ -552,7 +697,7 @@ function SetupCard({ base, contacts, canConnect }: { base: string; contacts: num
           <h2 className="text-base font-semibold text-ink">Finish setting up</h2>
           <p className="mt-0.5 text-sm text-slate-600">Connect your WhatsApp Business number to start messaging customers.</p>
           <div className="mt-3 flex items-center gap-3">
-            <div className="h-2 w-48 max-w-full overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={done} aria-label="Setup progress">
+            <div className="h-2 w-48 max-w-full overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={done} aria-label="Setup progress">
               <div className="h-full rounded-full bg-brand-600" style={{ width: `${(done / 3) * 100}%` }} />
             </div>
             <span className="text-sm font-medium text-slate-700 tabular-nums">{done} of 3 done</span>

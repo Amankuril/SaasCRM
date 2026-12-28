@@ -120,7 +120,7 @@ export function GoogleCalendarPage() {
       ) : state.error ? (
         <LoadError error={state.error} what="Google Calendar" onRetry={() => void state.refetch()} />
       ) : !conn ? (
-        <section className="rounded-xl border border-slate-200 bg-surface p-6">
+        <section className="rounded-2xl border border-slate-200 bg-surface shadow-card p-6">
           <ul className="mb-5 space-y-2 text-sm text-slate-600">
             {['Events are created as soon as a meeting is booked, and moved or removed when it changes.', 'Google reminds you 30 and 10 minutes before each meeting.', 'Optionally, the customer gets a WhatsApp reminder too.'].map((t) => (
               <li key={t} className="flex gap-2">
@@ -140,7 +140,7 @@ export function GoogleCalendarPage() {
         </section>
       ) : (
         <div className="space-y-4">
-          <section className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-surface p-5">
+          <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-surface shadow-card p-5">
             <span className="flex size-10 items-center justify-center rounded-full bg-brand-50 text-brand-700">
               <CheckCircle2 className="size-5" />
             </span>
@@ -165,7 +165,7 @@ export function GoogleCalendarPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-surface p-5">
+          <section className="rounded-2xl border border-slate-200 bg-surface shadow-card p-5">
             <h2 className="font-medium text-ink">Calendar</h2>
             <p className="mb-3 text-sm text-slate-500">New events go to this calendar. Changes you make there are read every few minutes{conn.lastPulledAt ? ` (last at ${new Date(conn.lastPulledAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : ''}.</p>
             {calendars.error ? (
@@ -205,7 +205,7 @@ export function GoogleCalendarPage() {
             </label>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-surface p-5">
+          <section className="rounded-2xl border border-slate-200 bg-surface shadow-card p-5">
             <h2 className="flex items-center gap-2 font-medium text-ink">
               <Bell className="size-4 text-slate-500" /> Reminders in Google Calendar
             </h2>
@@ -229,7 +229,7 @@ export function GoogleCalendarPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-surface p-5">
+          <section className="rounded-2xl border border-slate-200 bg-surface shadow-card p-5">
             <label className="flex items-start gap-3">
               <input type="checkbox" className="mt-1 accent-brand-600" disabled={!canManage || update.isPending} checked={conn.whatsappReminder.enabled} onChange={(e) => setWa({ enabled: e.target.checked })} />
               <span>

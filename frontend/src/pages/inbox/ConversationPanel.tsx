@@ -144,7 +144,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unread, id, markRead]);
 
-  const card = 'min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface';
+  const card = 'min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card';
   if (detail.isPending || detail.error) {
     return (
       <section className={cn(card, 'flex flex-1')}>
@@ -175,7 +175,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
           </button>
           <span className="relative hidden shrink-0 @sm:block">
             <span className="flex size-10 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{initials(name)}</span>
-            {conv.serviceWindowOpen && <span className="absolute right-0 bottom-0 size-3 rounded-full bg-brand-500 ring-2 ring-white" title="Customer service window is open" />}
+            {conv.serviceWindowOpen && <span className="absolute right-0 bottom-0 size-3 rounded-full bg-brand-500 ring-2 ring-surface" title="Customer service window is open" />}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -263,7 +263,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
       {contact && layout.contactOpen && (
         <>
           {/* Below xl the card floats over the chat instead of squeezing it. */}
-          <div className="fixed inset-0 z-30 bg-slate-900/20 xl:hidden" onClick={layout.onToggleContact} />
+          <div className="fixed inset-0 z-30 bg-black/20 xl:hidden" onClick={layout.onToggleContact} />
           <PanelResizeHandle side="right" width={layout.contactWidth} min={300} max={520} fallback={360} onChange={layout.onContactWidth} label="Resize contact info" />
           <aside
             aria-label="Contact info"
@@ -348,7 +348,7 @@ function ActionsPalette({ actions, onClose }: { actions: PaletteAction[]; onClos
   };
   useEffect(() => input.current?.focus(), []);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 pt-[15vh]" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 pt-[15vh]" onClick={onClose}>
       <div role="dialog" aria-label="Chat actions" className="w-full max-w-md overflow-hidden rounded-2xl bg-surface shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-slate-100 px-4">
           <Search className="size-4 text-slate-400" />

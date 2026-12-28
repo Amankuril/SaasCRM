@@ -271,7 +271,7 @@ interface DeviceLimit {
 function DeviceLimitDialog({ info, busy, onCancel, onRemove }: { info: DeviceLimit; busy: boolean; onCancel: () => void; onRemove: (id: string) => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="session-title">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="session-title">
       <div className="flex max-h-full w-full max-w-md flex-col rounded-2xl bg-surface p-6 shadow-xl">
         <h2 id="session-title" className="text-lg font-semibold text-ink">
           Log out one device to continue

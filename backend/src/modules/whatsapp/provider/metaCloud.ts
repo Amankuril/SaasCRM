@@ -4,6 +4,8 @@ import {
   ProviderError,
   type OutboundMessage,
   type AccountHealth,
+  type BusinessProfile,
+  type BusinessProfileUpdate,
   type PhoneNumberInfo,
   type ProviderCredentials,
   type ProviderErrorKind,
@@ -310,6 +312,17 @@ export class MetaCloudProvider implements WhatsAppProvider {
     // hsm_id limits the delete to this one language version.
     const params = new URLSearchParams({ name: template.name, hsm_id: template.providerTemplateId });
     await this.graph(creds, 'DELETE', `/${creds.wabaId}/message_templates?${params}`);
+  }
+
+  async getBusinessProfile(creds: ProviderCredentials): Promise<BusinessProfile> {
+    interface Row { about?: string; description?: string; address?: string; email?: string; websites?: string[]; profile_picture_url?: string }
+    const res = await this.graph<{ data?: Row[] }>(creds, 'GET', `/${creds.phoneNumberId}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites`);
+    const p = res.data?.[0] ?? {};
+    return { about: p.about ?? '', description: p.description ?? '', address: p.address ?? '', email: p.email ?? '', websites: p.websites ?? [], photoUrl: p.profile_picture_url ?? null };
+  }
+
+  async updateBusinessProfile(creds: ProviderCredentials, { photoHandle, ...fields }: BusinessProfileUpdate): Promise<void> {
+    await this.graph(creds, 'POST', `/${creds.phoneNumberId}/whatsapp_business_profile`, { messaging_product: 'whatsapp', ...fields, ...(photoHandle ? { profile_picture_handle: photoHandle } : {}) });
   }
 
   /** Resumable Upload API: open an upload session on our app, then send the bytes in one go. */

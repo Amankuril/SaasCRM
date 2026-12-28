@@ -49,13 +49,13 @@ export function AdminLoginPage() {
           </div>
         )}
         <div className="space-y-1.5">
-          <label htmlFor="admin-email" className="block text-sm font-medium text-slate-300">
+          <label htmlFor="admin-email" className="block text-sm font-medium text-slate-700">
             Admin email
           </label>
           <AuthInput dark id="admin-email" type="email" autoComplete="username" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="admin-password" className="block text-sm font-medium text-slate-300">
+          <label htmlFor="admin-password" className="block text-sm font-medium text-slate-700">
             Password
           </label>
           <PasswordInput dark id="admin-password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />

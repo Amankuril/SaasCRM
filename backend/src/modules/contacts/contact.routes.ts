@@ -11,6 +11,9 @@ import { contactPayload } from '../developer/serializers.js';
 import { emitEvent } from '../developer/webhook.service.js';
 import { onTagsAdded } from '../flows/triggers.js';
 import { Conversation } from '../inbox/conversation.model.js';
+import { ConversationNote } from '../inbox/note.model.js';
+import { canViewAll, visibilityFilter } from '../inbox/conversation.service.js';
+import { RmCall, RmEmployee } from '../rmdialer/rm.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { importContacts, importSchema } from './contact.import.js';
 import { CONSENT_STATUSES, Contact, toPublicContact } from './contact.model.js';
@@ -232,6 +235,39 @@ contactRouter.get('/:contactId/journey', requirePermission('workspace:read'), as
     .filter((e) => e.type === 'stage_changed')
     .map((e) => ({ at: e.createdAt, from: e.from, to: e.to, fromName: stageName(e.from), toName: stageName(e.to), by: e.byUserId ? (name(users, e.byUserId) ?? null) : null }));
   res.json({ items: items.filter((i) => i.at).sort((a, b) => b.at.getTime() - a.at.getTime()), stageHistory });
+});
+
+/** Calls, appointments, follow-ups, notes and message counts of one contact, for the profile page. */
+contactRouter.get('/:contactId/profile', requirePermission('workspace:read'), async (req, res) => {
+  const workspaceId = req.workspace!._id;
+  const contact = await findContact(workspaceId, req.params.contactId);
+  const contactId = contact._id;
+  const membership = req.membership!;
+  const viewAll = canViewAll(membership);
+  // An agent sees the chat and its notes only when the inbox shows them that chat.
+  const conv = await Conversation.findOne({ workspaceId, contactId, ...visibilityFilter(membership) }).lean();
+  const hidden = !conv && !!(await Conversation.exists({ workspaceId, contactId }));
+  const employees = viewAll ? null : (await RmEmployee.find({ workspaceId, userId: req.user!._id }).select('rmUserId').lean()).map((e) => e.rmUserId);
+  const callFilter = { workspaceId, $or: [{ contactId }, { phoneE164: contact.phoneE164 }], ...(employees ? { 'employee.id': { $in: employees } } : {}) };
+  const [messages, calls, callCount, appointments, followUps, notes] = await Promise.all([
+    conv ? Message.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId, contactId } }, { $group: { _id: '$direction', n: { $sum: 1 } } }]) : [],
+    RmCall.find(callFilter).sort({ callAt: -1 }).limit(50).select('callType callAt durationSeconds connected employee').lean(),
+    RmCall.countDocuments(callFilter),
+    Appointment.find({ workspaceId, contactId }).sort({ startAt: -1 }).limit(50).select('service startAt status').lean(),
+    FollowUp.find({ workspaceId, contactId }).sort({ status: -1, dueAt: 1 }).limit(50).select('dueAt note status').lean(),
+    conv ? ConversationNote.find({ workspaceId, conversationId: conv._id }).sort({ createdAt: -1 }).limit(50).lean() : [],
+  ]);
+  const authors = new Map((await User.find({ _id: { $in: notes.map((n) => n.authorId).filter(Boolean) } }).select('name').lean()).map((u) => [String(u._id), u.name]));
+  const count = (d: string) => messages.find((m) => m._id === d)?.n ?? 0;
+  res.json({
+    chat: conv ? { id: String(conv._id), status: conv.status, unread: conv.unreadCount, lastMessageAt: conv.lastMessageAt, lastMessagePreview: conv.lastMessagePreview, sent: count('outbound'), received: count('inbound') } : null,
+    chatHidden: hidden,
+    callCount,
+    calls: calls.map((c) => ({ id: String(c._id), type: c.callType, at: c.callAt, seconds: c.durationSeconds, connected: c.connected, by: c.employee?.name ?? null })),
+    appointments: appointments.map((a) => ({ id: String(a._id), service: a.service, startAt: a.startAt, status: a.status })),
+    followUps: followUps.map((f) => ({ id: String(f._id), dueAt: f.dueAt, note: f.note, status: f.status })),
+    notes: notes.map((n) => ({ id: String(n._id), body: n.body, by: n.authorId ? (authors.get(String(n.authorId)) ?? 'A teammate') : (n.authorLabel ?? 'Automation'), at: n.createdAt })),
+  });
 });
 
 contactRouter.patch('/:contactId', requirePermission('contacts:manage'), async (req, res) => {

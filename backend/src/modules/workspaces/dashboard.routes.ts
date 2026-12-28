@@ -21,11 +21,11 @@ import { ProviderError, type AccountHealth } from '../whatsapp/provider/types.js
 import { RmIntegration } from '../rmdialer/rm.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
+import { TIER_LIMIT } from '../whatsapp/overview.routes.js';
+import { dashboardSummary } from './dashboardSummary.js';
 
 const DAY = 86_400_000;
 
-/** Business-initiated conversations Meta allows per rolling 24 hours (null = unlimited). */
-const TIER_LIMIT: Record<string, number | null> = { TIER_50: 50, TIER_250: 250, TIER_1K: 1_000, TIER_10K: 10_000, TIER_100K: 100_000, TIER_UNLIMITED: null };
 /** Templates a WhatsApp Business Account can hold: 250 until the business is verified, then 6,000. */
 const templateQuota = (verification: string | null) => (verification === 'verified' ? 6_000 : 250);
 
@@ -228,6 +228,12 @@ dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) =
     ],
     metaError,
   });
+});
+
+/** Calls, spend, lead funnel and today's lists; loaded next to the main dashboard so neither waits for the other. */
+dashboardRouter.get('/summary', requirePermission('workspace:read'), async (req, res) => {
+  const range: RangeKey = String(req.query.range) in RANGES ? (String(req.query.range) as RangeKey) : '7d';
+  res.json(await dashboardSummary(req, RANGES[range]));
 });
 
 /** Things that need attention, for the bell in the top bar. Derived live, nothing is stored. */

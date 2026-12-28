@@ -37,6 +37,18 @@ export interface AccountHealth extends PhoneNumberInfo {
   profilePictureUrl: string | null;
 }
 
+/** What customers see when they open the business's WhatsApp profile. */
+export interface BusinessProfile {
+  about: string;
+  description: string;
+  address: string;
+  email: string;
+  websites: string[];
+  photoUrl: string | null;
+}
+
+export type BusinessProfileUpdate = Partial<Omit<BusinessProfile, 'photoUrl'>> & { /** From `uploadTemplateMedia`. */ photoHandle?: string };
+
 export interface TemplateMediaParam {
   type: 'image' | 'video' | 'document';
   /** A public https URL, or the id of media uploaded to WhatsApp. */
@@ -224,6 +236,8 @@ export interface WhatsAppProvider {
   getPhoneNumber(creds: ProviderCredentials): Promise<PhoneNumberInfo>;
   /** Number + business account health in one go (dashboard). */
   getAccountHealth(creds: ProviderCredentials): Promise<AccountHealth>;
+  getBusinessProfile(creds: ProviderCredentials): Promise<BusinessProfile>;
+  updateBusinessProfile(creds: ProviderCredentials, update: BusinessProfileUpdate): Promise<void>;
   /** Subscribes our app to the business account so its webhooks reach us. */
   subscribeApp(creds: ProviderCredentials): Promise<void>;
   /** Whether template webhooks can reach us; null parts could not be checked. */

@@ -23,6 +23,7 @@ import { OnboardingPage } from './pages/OnboardingPage';
 import { HelpPage } from './pages/HelpPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignupPage } from './pages/SignupPage';
+import { ContactProfilePage } from './pages/ContactProfilePage';
 import { ContactsPage } from './pages/ContactsPage';
 import { CampaignPage } from './pages/CampaignPage';
 import { FlowsPage } from './pages/FlowsPage';
@@ -141,6 +142,7 @@ export function App() {
         <Route path="whatsapp" element={<WhatsAppPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="contacts" element={<ContactsPage />} />
+        <Route path="contacts/:contactId" element={<ContactProfilePage />} />
         <Route path="audience" element={<AudienceLayout />}>
           <Route index element={<AudiencePage />} />
           <Route path="segments" element={<SegmentsPage />} />

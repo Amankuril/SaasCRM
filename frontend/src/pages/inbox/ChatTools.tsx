@@ -386,7 +386,7 @@ function WidgetDialog({ onClose }: { onClose: () => void }) {
               <div className="px-4 py-3 text-sm font-semibold text-white" style={{ background: cfg.color }}>
                 {cfg.title || 'Your business'}
               </div>
-              <div className="bg-[#efe7de] p-4">
+              <div className="bg-wallpaper p-4">
                 <p className="rounded-xl rounded-tl-none bg-surface px-3 py-2 text-sm whitespace-pre-line text-slate-800 shadow-sm">{cfg.greeting}</p>
               </div>
               <div className="px-4 pb-4">

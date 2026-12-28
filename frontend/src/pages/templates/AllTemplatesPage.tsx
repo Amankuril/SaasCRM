@@ -163,7 +163,7 @@ export function AllTemplatesPage() {
           </Select>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
           {list.isPending ? (
             <SkeletonRows />
           ) : list.error ? (

@@ -53,7 +53,7 @@ export function FollowUpsPage() {
           <Alert>{errorMessage(toggle.error ?? remove.error)}</Alert>
         </div>
       )}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
         {list.isPending ? (
           <Spinner />
         ) : list.error ? (

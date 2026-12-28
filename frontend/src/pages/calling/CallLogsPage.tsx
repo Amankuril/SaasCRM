@@ -89,7 +89,7 @@ export function CallLogsPage() {
       ) : !d?.items.length ? (
         <Card><EmptyState title="No calls in this period">Change the date or filters.</EmptyState></Card>
       ) : (
-        <Card className="overflow-x-auto">
+        <Card className="relative overflow-x-auto">
           <table className="w-full min-w-[820px] text-sm">
             <thead className="border-b border-slate-200 text-left text-xs text-slate-500">
               <tr>

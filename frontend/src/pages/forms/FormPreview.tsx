@@ -18,12 +18,12 @@ export function FormPreviewDialog({ form, screens, onClose }: { form: WaForm; sc
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div className="relative" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Form preview">
         <button onClick={onClose} className="absolute -top-2 -right-12 rounded-full bg-surface p-1.5 text-slate-600 shadow hover:bg-slate-100" aria-label="Close preview">
           <X className="size-4" />
         </button>
-        <div className="flex h-[640px] max-h-[85vh] w-[340px] flex-col overflow-hidden rounded-[2.2rem] border-[10px] border-slate-900 bg-[#efe7de] shadow-xl">
+        <div className="flex h-[640px] max-h-[85vh] w-[340px] flex-col overflow-hidden rounded-[2.2rem] border-[10px] border-slate-900 bg-wallpaper shadow-xl">
           <div className="flex items-center gap-2 bg-[#075e54] px-4 py-3 text-white">
             <span className="flex size-7 items-center justify-center rounded-full bg-surface/20 text-xs font-semibold">Z</span>
             <span className="text-sm font-medium">Your business</span>
@@ -37,7 +37,7 @@ export function FormPreviewDialog({ form, screens, onClose }: { form: WaForm; sc
                 </button>
               </div>
               {step === screens.length && screens.length > 0 && (
-                <div className="ml-auto max-w-[85%] rounded-lg rounded-tr-none bg-[#d9fdd3] p-2.5 text-sm shadow-sm">
+                <div className="ml-auto max-w-[85%] rounded-lg rounded-tr-none bg-bubble p-2.5 text-sm shadow-sm">
                   <p className="flex items-center gap-1.5 font-medium text-slate-700">
                     <CheckCircle2 className="size-4 text-brand-600" /> Response sent
                   </p>

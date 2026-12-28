@@ -424,7 +424,7 @@ function Toggle({ label, description, checked, disabled, onChange }: { label: st
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-surface p-3">
+    <div className="rounded-2xl border border-slate-200 bg-surface shadow-card p-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-lg font-semibold text-ink">{value}</p>
     </div>

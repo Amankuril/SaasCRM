@@ -92,7 +92,7 @@ export function AutoReplyEditorPage() {
 
 function Card({ step, title, hint, children }: { step: number; title: string; hint: string; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
       <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
         <span className="flex size-7 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">{step}</span>
         <div>

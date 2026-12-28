@@ -4,7 +4,7 @@ import { cn } from './ui';
 export interface TrendSeries {
   key: string;
   label: string;
-  /** Categorical slot color (validated palette: #0a7d55, #2a78d6). */
+  /** Categorical slot color (`var(--chart-1)` … `var(--chart-5)`). */
   color: string;
   values: number[];
 }
@@ -110,7 +110,7 @@ export function TrendChart({
         </div>
       ) : (
         <div ref={wrap} className="relative">
-          <svg width={width} height={H} role="img" aria-label={title} className="block">
+          <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={title} className="block max-w-full">
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-slate-100)" strokeWidth={1} />
@@ -126,11 +126,11 @@ export function TrendChart({
                 </text>
               ) : null,
             )}
-            {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 3" />}
+            {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} stroke="var(--color-slate-400)" strokeWidth={1} strokeDasharray="3 3" />}
             {series.map((s) => (
               <g key={s.key}>
                 <polyline fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
-                {hover !== null && <circle cx={x(hover)} cy={y(s.values[hover] ?? 0)} r={4} fill={s.color} stroke="white" strokeWidth={2} />}
+                {hover !== null && <circle cx={x(hover)} cy={y(s.values[hover] ?? 0)} r={4} fill={s.color} stroke="var(--color-surface)" strokeWidth={2} />}
               </g>
             ))}
             <rect
