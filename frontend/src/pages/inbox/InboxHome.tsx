@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowLeft, AtSign, BellOff, BrainCircuit, CheckCircle2, ClipboardList, Hourglass, Keyboard, Layers, MessageSquareDot, PhoneCall, ShieldAlert, Sparkles, StickyNote, UserCheck, UserRound, Zap } from 'lucide-react';
+import { AlarmClock, ArrowLeft, AtSign, BrainCircuit, CheckCircle2, ClipboardList, Hourglass, Keyboard, Layers, MessageSquareDot, PhoneCall, ShieldAlert, Sparkles, StickyNote, UserCheck, UserRound, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../components/ui';
 
@@ -6,7 +6,6 @@ interface Capability {
   icon: typeof Zap;
   title: string;
   text: string;
-  soon?: boolean;
   onClick?: () => void;
 }
 
@@ -52,7 +51,7 @@ export function InboxHome({ ai, onShortcuts }: { ai: boolean; onShortcuts: () =>
           items: [
             { icon: StickyNote, title: 'Internal notes', text: 'Private notes; @mention a teammate' },
             { icon: Zap, title: 'Canned replies', text: 'Quick replies via / shortcut' },
-            { icon: PhoneCall, title: 'Voice call', text: 'Call customers from the inbox', soon: true },
+            { icon: PhoneCall, title: 'Voice call', text: 'Call a customer from their chat' },
             { icon: Keyboard, title: 'Keyboard shortcuts', text: 'Press ? to see them all', onClick: onShortcuts },
           ],
         },
@@ -101,13 +100,10 @@ function Card({ c }: { c: Capability }) {
   const body: ReactNode = (
     <>
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-        {c.soon ? <BellOff className="size-4" /> : <c.icon className="size-4" />}
+        <c.icon className="size-4" />
       </span>
       <span className="min-w-0">
-        <span className="flex items-center gap-1.5 font-medium text-ink">
-          {c.title}
-          {c.soon && <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">Soon</span>}
-        </span>
+        <span className="block font-medium text-ink">{c.title}</span>
         <span className="block text-sm text-slate-500">{c.text}</span>
       </span>
     </>

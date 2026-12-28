@@ -35,6 +35,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover } from '../audience/shared';
 import { AppointmentDialog } from '../audience/AppointmentsPage';
+import { useClickToCall } from '../calling/CallPanel';
 import { useTeam } from './shared';
 
 type Update = (body: Record<string, unknown>) => void;
@@ -166,6 +167,7 @@ function StageSelect({ contact, disabled, className }: { contact: Contact; disab
 
 function ActionsTab({ conv, contact, writable, onUpdate }: { conv: ConversationSummary; contact: Contact; writable: boolean; onUpdate: Update }) {
   const { can } = useWorkspace();
+  const call = useClickToCall();
   const { user } = useAuth();
   const team = useTeam();
   const [assignAnchor, setAssignAnchor] = useState<HTMLElement | null>(null);
@@ -212,11 +214,11 @@ function ActionsTab({ conv, contact, writable, onUpdate }: { conv: ConversationS
             <ActionTile icon={<Ticket className="size-4" />} label="Create ticket" disabled={!can('contacts:manage')} onClick={() => setDialog('ticket')} />
             <ActionTile icon={<CalendarClock className="size-4" />} label="Follow-up" disabled={!can('contacts:manage')} onClick={() => setDialog('followup')} />
           </div>
-          <div className="flex justify-center">
-            <span className="inline-flex cursor-not-allowed items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700" title="WhatsApp calling is coming soon">
-              <PhoneCall className="size-3.5" /> Enable calling · soon
-            </span>
-          </div>
+          {can('calling:view') && can('messages:send') && (
+            <Button variant="secondary" className="w-full" loading={call.isPending} title="Your phone rings first, then the customer is connected" onClick={() => call.mutate({ contactId: contact.id })}>
+              <PhoneCall className="size-4" /> Call
+            </Button>
+          )}
         </div>
         <div className="flex items-center gap-3 border-t border-slate-100 p-4">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">{conv.assignee ? initials(conv.assignee.name) : <UserRound className="size-4" />}</span>

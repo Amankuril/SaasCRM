@@ -60,8 +60,8 @@ export function refreshAccessToken(): Promise<string | null> {
     fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
       .then(async (res) => {
         if (!res.ok) {
-          // A gateway or server hiccup is not a logout.
-          if (res.status >= 500) {
+          // A gateway or server hiccup, or a rate limit, is not a logout.
+          if (res.status >= 500 || res.status === 429) {
             lastRefreshError = 'NETWORK';
             return null;
           }

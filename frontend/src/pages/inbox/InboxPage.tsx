@@ -8,6 +8,7 @@ import { ChatList } from './ChatList';
 import { ChatTools } from './ChatTools';
 import { ConversationPanel } from './ConversationPanel';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { CallPanelProvider } from '../calling/CallPanel';
 import { InboxHome } from './InboxHome';
 import { ShortcutsDialog } from './Shortcuts';
 import { NAV_LISTS, type NavList } from './navLists';
@@ -109,6 +110,7 @@ export function InboxPage() {
   const list = section in NAV_LISTS ? (section as NavList) : null;
 
   return (
+    <CallPanelProvider>
     <div className="flex h-full min-h-0 gap-3 bg-slate-100 p-3">
       <InboxNav section={section} collapsed={navCollapsed} onToggle={toggleNav} onGo={go} onCallLogs={() => setCallLogs(true)} />
 
@@ -164,6 +166,7 @@ export function InboxPage() {
       {callLogs && <CallLogsDialog onClose={() => setCallLogs(false)} />}
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     </div>
+    </CallPanelProvider>
   );
 }
 

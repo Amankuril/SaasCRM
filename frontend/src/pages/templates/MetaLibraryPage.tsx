@@ -56,7 +56,7 @@ export function MetaLibraryPage() {
   const [industry, setIndustry] = useState('');
   const [topic, setTopic] = useState('');
   const [usecase, setUsecase] = useState('');
-  const [language, setLanguage] = useState('en_US');
+  const [language, setLanguage] = useState(workspace.language);
   const [using, setUsing] = useState<LibraryTemplate | null>(null);
   const deferredSearch = useDeferredValue(search.trim());
 
@@ -101,6 +101,11 @@ export function MetaLibraryPage() {
         ) : list.data.templates.length === 0 ? (
           <EmptyState icon={<Library className="size-5" />} title="No library templates match">
             Try clearing a filter or searching for something else.
+            {language && (
+              <Button variant="secondary" className="mt-3" onClick={() => setLanguage('')}>
+                Show all languages
+              </Button>
+            )}
           </EmptyState>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

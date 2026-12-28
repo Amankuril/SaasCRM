@@ -62,6 +62,19 @@ const authLimiter = rateLimit({
   },
 });
 
+// Every page load and open tab refreshes its token, and an office shares one IP, so this must not
+// use up the login budget. The cookie is a long random value: guessing it is not a risk here.
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 1000,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => isTest,
+  handler: (req, res) => {
+    res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a few minutes.', request_id: req.id } });
+  },
+});
+
 // The Super Admin portal gets a tighter budget per IP.
 const adminLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -420,7 +433,7 @@ authRouter.post('/heartbeat', requireAuth, async (req, res) => {
   res.status(204).end();
 });
 
-authRouter.post('/refresh', authLimiter, async (req, res) => {
+authRouter.post('/refresh', refreshLimiter, async (req, res) => {
   const token: unknown = req.cookies?.[REFRESH_COOKIE];
   if (typeof token !== 'string' || !token) throw unauthorized('Please log in.', 'REFRESH_MISSING');
 

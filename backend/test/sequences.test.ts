@@ -373,7 +373,8 @@ describe('sequences', () => {
     expect([...perPhone.values()].every((n) => n === 3)).toBe(true);
     expect(await SequenceEnrollment.countDocuments({ workspaceId: ctx.ws.id, status: 'completed' })).toBe(150);
     expect(await Sequence.countDocuments({ workspaceId: ctx.ws.id })).toBe(1);
-  });
+    // 450 sends through the whole engine: about 17 s alone, more on a busy machine.
+  }, 60_000);
 
   it('public API: enroll with data, events move dated reminders and reach goals', async () => {
     const ctx = await setup();

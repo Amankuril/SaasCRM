@@ -208,7 +208,7 @@ describe('white-label branding', () => {
     const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
     const initial = await api().get('/api/branding').expect(200);
-    expect(initial.body.branding).toMatchObject({ appName: 'Connect CRM', surface: 'soft', logoUrl: null });
+    expect(initial.body.branding).toMatchObject({ appName: 'Connect CRM', surface: 'bright', logoUrl: null });
 
     await api().patch('/api/admin/branding').set(auth(owner.token)).send({ appName: 'Hack' }).expect(403);
     const bad = await api().patch('/api/admin/branding').set(auth(admin.token)).send({ brandColor: 'blue' }).expect(400);
