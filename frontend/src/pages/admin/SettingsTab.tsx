@@ -10,6 +10,7 @@ import { brandName } from '../../lib/branding';
 interface PlatformSettings {
   announcement: { active: boolean; text: string; tone: 'info' | 'warning' | 'critical' };
   signupsEnabled: boolean;
+  maxDevices: number;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   dateReminders: ReminderOffer;
@@ -84,6 +85,15 @@ export function SettingsTab() {
         <div className="-m-5 divide-y divide-slate-100 text-sm">
           <SettingRow title="Allow new sign-ups" text="Off: the sign-up page refuses new accounts. Invites to existing businesses still work.">
             <Switch label="Allow new sign-ups" checked={form.signupsEnabled} disabled={save.isPending} onChange={(v) => save.mutate({ signupsEnabled: v })} />
+          </SettingRow>
+          <SettingRow title="Devices per user" text="How many devices one business user can stay logged in on. Over the limit, the login asks which device to log out.">
+            <Select aria-label="Devices per user" className="w-24" value={form.maxDevices} disabled={save.isPending} onChange={(e) => save.mutate({ maxDevices: Number(e.target.value) })}>
+              {[...new Set([2, 3, 4, 5, 10, 20, form.maxDevices])].sort((a, b) => a - b).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
           </SettingRow>
           <SettingRow title="Maintenance mode" text="On: every business user is locked out (login and API) until you switch it off. Platform admins keep working." danger={form.maintenanceMode}>
             <Switch

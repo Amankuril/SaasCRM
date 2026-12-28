@@ -10,7 +10,7 @@ import { messagePreview, recordOutboundOnConversation } from '../inbox/conversat
 import { Message } from '../messages/message.model.js';
 import { buildTemplateContent } from '../messages/message.service.js';
 import { MessageTemplate, type TemplateDoc } from '../templates/template.model.js';
-import { checkSendValues, sendRequirements, type TemplateExtras } from '../templates/templateSend.js';
+import { checkSendValues, sendRequirements, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import { getConnection } from '../whatsapp/connection.service.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
@@ -201,7 +201,7 @@ export async function readiness(setup: ReminderSetupDoc): Promise<Record<string,
     check('bodyVariables', req.body);
     check('buttonVariables', req.buttons.length);
     const fill = (n: number) => Array<string>(n).fill('x');
-    Object.assign(details, checkSendValues(req, { headerParams: fill(req.header), bodyParams: fill(req.body), buttonParams: fill(req.buttons.length), extras: (setup.templateExtras ?? {}) as TemplateExtras }));
+    Object.assign(details, checkSendValues(req, { headerParams: fill(req.header), bodyParams: fill(req.body), buttonParams: fill(req.buttons.length), extras: withSavedMedia(template, (setup.templateExtras ?? {}) as TemplateExtras) }));
   }
   return details;
 }

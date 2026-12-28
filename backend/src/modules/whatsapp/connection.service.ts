@@ -19,6 +19,7 @@ export interface ConnectInput {
   phoneNumberId: string;
   accessToken: string;
   connectedVia?: 'embedded_signup' | 'manual';
+  onBusinessApp?: boolean;
 }
 
 export async function getConnection(workspaceId: Types.ObjectId, withToken = false): Promise<ConnectionDoc | null> {
@@ -66,6 +67,9 @@ export async function connectWhatsApp(workspace: WorkspaceDoc, user: UserDoc, in
         lastSyncAt: new Date(),
         connectedBy: user._id,
         connectedVia: input.connectedVia ?? 'manual',
+        onBusinessApp: input.onBusinessApp ?? false,
+        // Numbers on the Business app are already registered with WhatsApp.
+        ...(input.onBusinessApp ? { registeredAt: new Date() } : {}),
       },
     },
     { upsert: true, new: true },

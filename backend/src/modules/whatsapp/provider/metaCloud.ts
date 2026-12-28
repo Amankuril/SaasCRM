@@ -432,6 +432,31 @@ export class MetaCloudProvider implements WhatsAppProvider {
     return data.access_token;
   }
 
+  async listSharedAccounts(accessToken: string): Promise<string[]> {
+    const params = new URLSearchParams({ input_token: accessToken });
+    const app = { accessToken: `${env.META_APP_ID}|${env.META_APP_SECRET}`, wabaId: '', phoneNumberId: '' };
+    const { data } = await this.graph<{ data?: { granular_scopes?: { scope: string; target_ids?: string[] }[] } }>(app, 'GET', `/debug_token?${params}`);
+    const scopes = (data?.granular_scopes ?? []).filter((s) => s.scope === 'whatsapp_business_management' || s.scope === 'whatsapp_business_messaging');
+    return [...new Set(scopes.flatMap((s) => s.target_ids ?? []))];
+  }
+
+  async listAccountNumbers(creds: Omit<ProviderCredentials, 'phoneNumberId'>) {
+    type Row = { id: string; display_phone_number: string; verified_name?: string };
+    const page = await this.graph<{ data?: Row[] }>({ ...creds, phoneNumberId: '' }, 'GET', `/${creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`);
+    return (page.data ?? []).map((n) => ({ phoneNumberId: n.id, displayPhoneNumber: n.display_phone_number, verifiedName: n.verified_name ?? null }));
+  }
+
+  async isOnBusinessApp(creds: ProviderCredentials) {
+    // Extra information only: a failure here must not stop the connect.
+    const n = await this.graph<{ is_on_biz_app?: boolean }>(creds, 'GET', `/${creds.phoneNumberId}?fields=is_on_biz_app,platform_type`).catch(() => null);
+    return n?.is_on_biz_app ?? null;
+  }
+
+  async listOtherApps(creds: ProviderCredentials) {
+    const r = await this.graph<{ data?: { whatsapp_business_api_data?: { id?: string; name?: string } }[] }>(creds, 'GET', `/${creds.wabaId}/subscribed_apps`).catch(() => null);
+    return (r?.data ?? []).flatMap(({ whatsapp_business_api_data: a }) => (a?.name && a.id !== env.META_APP_ID ? [a.name] : []));
+  }
+
   async registerPhone(creds: ProviderCredentials, pin: string): Promise<void> {
     await this.graph(creds, 'POST', `/${creds.phoneNumberId}/register`, { messaging_product: 'whatsapp', pin });
   }

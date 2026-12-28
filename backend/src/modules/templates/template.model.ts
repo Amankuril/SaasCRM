@@ -1,7 +1,18 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
-import { sendRequirements } from './templateSend.js';
+import { publicSavedMedia, sendRequirements } from './templateSend.js';
+
+/** A file kept in our storage (files module) and sent with the template. */
+const savedFile = new Schema(
+  {
+    fileId: { type: Schema.Types.ObjectId, ref: 'StoredFile', required: true },
+    token: { type: String, required: true },
+    name: { type: String, required: true },
+    kind: { type: String, enum: ['image', 'video', 'document'], required: true },
+  },
+  { _id: false },
+);
 
 /** Local mirror of a provider message template (synced; never "approved" locally). */
 const templateSchema = new Schema(
@@ -37,6 +48,15 @@ const templateSchema = new Schema(
       type: new Schema({ name: String, address: String, latitude: Number, longitude: Number }, { _id: false }),
       default: null,
     },
+    // Header / carousel files sent automatically with every message. WhatsApp needs the media in
+    // each send; the sample it approved is never attached by itself.
+    savedMedia: {
+      header: { type: savedFile, default: null },
+      // One entry per carousel card, null when that card has no saved file.
+      cards: { type: [savedFile], default: [] },
+    },
+    // When we last tried to copy Meta's sample of a template made outside the app.
+    mediaImportTriedAt: { type: Date, default: null },
     // The raw builder input of a DRAFT, so it can be reopened as-is.
     draft: { type: Schema.Types.Mixed, default: null },
     isFavorite: { type: Boolean, default: false },
@@ -114,7 +134,7 @@ export function toPublicTemplate(t: TemplateDoc, usage?: { campaigns: number; fl
     notSyncedSince: t.notSyncedSince ?? null,
     components,
     variables: templateVariables(components),
-    requirements: { ...sendRequirements(components), defaultLocation: locationOf(t.defaultLocation) },
+    requirements: { ...sendRequirements(components), defaultLocation: locationOf(t.defaultLocation), savedMedia: publicSavedMedia(t) },
     type: (t.templateType as TemplateType | null) ?? inferTemplateType(t.category, components),
     draft: t.draft ?? null,
     isFavorite: t.isFavorite,

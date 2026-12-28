@@ -11,6 +11,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html: string;
+  /** Where a reply goes, when not to the sender. */
+  replyTo?: string;
 }
 
 export interface Mailer {
@@ -55,7 +57,7 @@ export function setMailer(m: Mailer | undefined) {
   mailer = m ?? smtpMailer;
 }
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** The login code email: plain text plus a simple, client-safe HTML version. */
 export function loginCodeEmail(to: string, name: string, code: string, minutes: number, device: string, brand: { appName: string; brandColor: string }, purpose: 'login' | 'signup' | 'reset' = 'login'): MailMessage {

@@ -959,8 +959,8 @@ function TemplateForm({ d, set, templates }: { d: Data; set: (p: Data) => void; 
               }
             />
           ))}
-          <TemplateExtrasFields requirements={template.requirements} value={(d.templateExtras ?? {}) as TemplateExtras} onChange={(templateExtras) => set({ templateExtras })} shared />
-          <TemplatePreview components={template.components} {...extrasPreview((d.templateExtras ?? {}) as TemplateExtras)} />
+          <TemplateExtrasFields templateId={template.id} requirements={template.requirements} value={(d.templateExtras ?? {}) as TemplateExtras} onChange={(templateExtras) => set({ templateExtras })} shared />
+          <TemplatePreview components={template.components} {...extrasPreview((d.templateExtras ?? {}) as TemplateExtras, template.requirements)} />
         </>
       )}
     </>

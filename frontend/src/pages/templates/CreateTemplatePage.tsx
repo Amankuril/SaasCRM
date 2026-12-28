@@ -29,7 +29,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Modal } from '../../components/crm';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
-import { ApiError, api, type MessageTemplate, type TemplateType, type WaForm } from '../../lib/api';
+import { ApiError, api, type MessageTemplate, type TemplateType, type WaForm, type StoredFile } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import {
   BUTTON_LIMITS,
@@ -340,7 +340,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
                           <button
                             key={f}
                             type="button"
-                            onClick={() => set({ headerFormat: f, headerHandle: '', headerPreviewUrl: undefined, headerFileName: undefined })}
+                            onClick={() => set({ headerFormat: f, headerHandle: '', headerFileId: undefined, headerPreviewUrl: undefined, headerFileName: undefined })}
                             className={cn(
                               'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors',
                               form.headerFormat === f ? 'border-slate-600 bg-slate-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50',
@@ -387,8 +387,9 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
                           handle={form.headerHandle}
                           previewUrl={form.headerPreviewUrl}
                           fileName={form.headerFileName}
+                          tooBig={form.headerFileId === null}
                           disabled={!connection.connected}
-                          onChange={(m) => set({ headerHandle: m.handle, headerPreviewUrl: m.previewUrl, headerFileName: m.fileName })}
+                          onChange={(m) => set({ headerHandle: m.handle, headerFileId: m.fileId, headerPreviewUrl: m.previewUrl, headerFileName: m.fileName })}
                         />
                       </div>
                     )}
@@ -785,7 +786,7 @@ function CardsSection({ n, form, set, err, disabled }: { n: number; form: Templa
   const layout = cards[0]?.buttons.map((b) => b.type) ?? [];
   const addButton = (t: ButtonType) => set({ cards: cards.map((c) => ({ ...c, buttons: [...c.buttons, { type: t, text: '', ...(t === 'URL' ? { url: '' } : t === 'PHONE_NUMBER' ? { phone: '' } : {}) }] })) });
   const removeButton = (k: number) => set({ cards: cards.map((c) => ({ ...c, buttons: c.buttons.filter((_, j) => j !== k) })) });
-  const setFormat = (format: CardDraft['format']) => set({ cards: cards.map((c) => ({ ...c, format, handle: '', previewUrl: undefined })) });
+  const setFormat = (format: CardDraft['format']) => set({ cards: cards.map((c) => ({ ...c, format, handle: '', fileId: undefined, previewUrl: undefined })) });
 
   return (
     <Section n={n} title={`Cards (${cards.length}/10)`}>
@@ -842,9 +843,10 @@ function CardsSection({ n, form, set, err, disabled }: { n: number; form: Templa
                 format={card.format}
                 handle={card.handle}
                 previewUrl={card.previewUrl}
+                tooBig={card.fileId === null}
                 disabled={disabled}
                 compact
-                onChange={(m) => updateCard(i, { handle: m.handle, previewUrl: m.previewUrl })}
+                onChange={(m) => updateCard(i, { handle: m.handle, fileId: m.fileId, previewUrl: m.previewUrl })}
               />
               <div className="space-y-2">
                 <BodyEditor
@@ -980,6 +982,7 @@ function MediaUpload({
   handle,
   previewUrl,
   fileName,
+  tooBig = false,
   disabled,
   compact = false,
   onChange,
@@ -988,9 +991,11 @@ function MediaUpload({
   handle: string;
   previewUrl?: string;
   fileName?: string;
+  /** Fine as Meta's review sample, but over WhatsApp's limit for sending. */
+  tooBig?: boolean;
   disabled?: boolean;
   compact?: boolean;
-  onChange: (m: { handle: string; previewUrl?: string; fileName?: string }) => void;
+  onChange: (m: { handle: string; fileId: string | null; previewUrl?: string; fileName?: string }) => void;
 }) {
   const { workspace } = useWorkspace();
   const input = useRef<HTMLInputElement>(null);
@@ -1008,8 +1013,8 @@ function MediaUpload({
       }
       setStage('Uploading to WhatsApp…');
       setProgress(0);
-      const res = await api.uploadWithProgress<{ handle: string }>(`/workspaces/${workspace.id}/templates/media`, file, setProgress);
-      return { ...res, file };
+      const res = await api.uploadWithProgress<{ handle: string; file: StoredFile | null }>(`/workspaces/${workspace.id}/templates/media`, file, setProgress);
+      return { handle: res.handle, fileId: res.file?.id ?? null, file };
     },
     onSettled: () => setProgress(null),
   });
@@ -1026,8 +1031,8 @@ function MediaUpload({
     }
     if (file.size > spec.maxMb * MB) return setError(`The file is ${formatSize(file.size)}, larger than ${spec.maxMb} MB. Choose a smaller file.`);
     upload.mutate(file, {
-      onSuccess: ({ handle, file: sent }) =>
-        onChange({ handle, previewUrl: format === 'DOCUMENT' ? undefined : URL.createObjectURL(sent), fileName: sent.name }),
+      onSuccess: ({ handle, fileId, file: sent }) =>
+        onChange({ handle, fileId, previewUrl: format === 'DOCUMENT' ? undefined : URL.createObjectURL(sent), fileName: sent.name }),
       onError: (e) => {
         setError(errorMessage(e));
         setFailed(file);
@@ -1090,6 +1095,7 @@ function MediaUpload({
           </>
         )}
       </button>
+      {tooBig && hasFile && <p className="mt-1 text-xs text-amber-700">WhatsApp cannot send a {format.toLowerCase()} this big (limit {format === 'VIDEO' ? 16 : format === 'IMAGE' ? 5 : 40} MB), so it will not be saved for sending. Upload a smaller file.</p>}
       {disabled && !hasFile && <p className="mt-1 text-xs text-slate-500">Connect WhatsApp to upload media.</p>}
       {error && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-red-600" role="alert">

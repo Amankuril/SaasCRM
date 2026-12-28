@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { ActiveDevices } from '../components/devices';
 import { WorkspaceForm } from '../components/WorkspaceForm';
 import { Alert, Card, PageHeader } from '../components/ui';
 import { api, type WorkspaceContextPayload } from '../lib/api';
@@ -50,6 +51,10 @@ export function SettingsPage() {
           }}
         />
       </Card>
+      <h2 id="security" className="mt-8 mb-3 text-lg font-semibold text-ink">
+        Security
+      </h2>
+      <ActiveDevices />
     </>
   );
 }

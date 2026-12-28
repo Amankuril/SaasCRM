@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { io } from 'socket.io-client';
-import { getAccessToken, refreshAccessToken } from './api';
+import { api, getAccessToken, refreshAccessToken } from './api';
 
 type RealtimeEvent =
   | { type: 'conversation.changed'; conversationId: string }
@@ -53,7 +53,11 @@ export function useRealtime(workspaceId: string) {
       wasConnected = true;
     };
     socket.on('connect', join);
-    socket.on('disconnect', startPolling);
+    socket.on('disconnect', (reason) => {
+      startPolling();
+      // The server closed it: this device was logged out. Any request ends the session here now.
+      if (reason === 'io server disconnect') void api.post('/auth/heartbeat').then(() => socket.connect(), () => undefined);
+    });
     socket.on('connect_error', (err) => {
       if (err.message === 'unauthorized') {
         void refreshAccessToken().then((token) => token && socket.connect());

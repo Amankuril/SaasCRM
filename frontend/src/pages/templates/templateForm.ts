@@ -28,6 +28,8 @@ export interface ButtonDraft {
 export interface CardDraft {
   format: 'IMAGE' | 'VIDEO';
   handle: string;
+  /** The same file in our storage, sent with every message. Null: too big for WhatsApp to send. */
+  fileId?: string | null;
   /** Object URL or synced media URL, only for the preview. */
   previewUrl?: string;
   body: string;
@@ -77,6 +79,7 @@ export interface TemplateForm {
   headerText: string;
   headerExample: string;
   headerHandle: string;
+  headerFileId?: string | null;
   headerPreviewUrl?: string;
   headerFileName?: string;
   /** LOCATION header (kept as text while typing). */
@@ -264,7 +267,7 @@ export function toPayload(f: TemplateForm) {
         ? { format: 'TEXT', text: f.headerText, ...(variableCount(f.headerText) ? { example: f.headerExample } : {}) }
         : f.headerFormat === 'LOCATION'
           ? { format: 'LOCATION', ...(parsedLocation(f.headerLocation) ? { location: parsedLocation(f.headerLocation) } : {}) }
-          : { format: f.headerFormat, handle: f.headerHandle };
+          : { format: f.headerFormat, handle: f.headerHandle, ...(f.headerFileId ? { fileId: f.headerFileId } : {}) };
   return {
     ...base,
     ...(header ? { header } : {}),
@@ -275,7 +278,7 @@ export function toPayload(f: TemplateForm) {
     ...(f.type === 'CAROUSEL'
       ? {
           cards: f.cards.map((c) => ({
-            header: { format: c.format, handle: c.handle },
+            header: { format: c.format, handle: c.handle, ...(c.fileId ? { fileId: c.fileId } : {}) },
             body: { text: c.body, examples: examplesFor(c.body, c.examples) },
             buttons: c.buttons.map(buttonPayload),
           })),
@@ -330,7 +333,10 @@ export function componentsToForm(t: Pick<MessageTemplate, 'type' | 'name' | 'lan
     form.headerExample = header.example?.header_text?.[0] ?? '';
     // Synced media samples come back as URLs; Meta accepts them again on edit.
     form.headerHandle = header.example?.header_handle?.[0] ?? '';
-    form.headerPreviewUrl = mediaUrl(header);
+    const saved = t.requirements?.savedMedia?.header;
+    form.headerFileId = saved?.id;
+    form.headerFileName = saved?.filename;
+    form.headerPreviewUrl = saved?.link ?? mediaUrl(header);
     const loc = t.requirements?.defaultLocation;
     if (format === 'LOCATION' && loc) {
       form.headerLocation = { name: loc.name ?? '', address: loc.address ?? '', latitude: String(loc.latitude), longitude: String(loc.longitude) };
@@ -355,13 +361,15 @@ export function componentsToForm(t: Pick<MessageTemplate, 'type' | 'name' | 'lan
 
   const cards = find(cs, 'CAROUSEL')?.cards;
   if (cards) {
-    form.cards = cards.map((card) => {
+    form.cards = cards.map((card, i) => {
+      const saved = t.requirements?.savedMedia?.cards[i];
       const h = find(card.components, 'HEADER');
       const b = find(card.components, 'BODY');
       return {
         format: (h?.format?.toUpperCase() === 'VIDEO' ? 'VIDEO' : 'IMAGE') as CardDraft['format'],
         handle: h?.example?.header_handle?.[0] ?? '',
-        previewUrl: mediaUrl(h),
+        fileId: saved?.id,
+        previewUrl: saved?.link ?? mediaUrl(h),
         body: b?.text ?? '',
         examples: b?.example?.body_text?.[0] ?? [],
         buttons: (find(card.components, 'BUTTONS')?.buttons ?? []).map(toButtonDraft),

@@ -6,6 +6,7 @@ import { processWebhookJob } from '../modules/whatsapp/webhook.processor.js';
 import { processBillingSweep } from '../modules/billing/billing.jobs.js';
 import { pollSheets } from '../modules/integrations/sheets.service.js';
 import { processTemplateSync, reconcileTemplates } from '../modules/templates/templateSync.js';
+import { importSampleMedia } from '../modules/templates/templateMedia.js';
 import { tickReminders } from '../modules/reminders/reminder.service.js';
 import { rollupRecentDays } from '../modules/reports/messagePricing.service.js';
 import { processDomainEvents } from '../modules/events/domainEvents.js';
@@ -43,6 +44,8 @@ registerRepeating('sheets.poll', env.SHEETS_POLL_SECONDS * 1000);
 registerProcessor('templates.sync', processTemplateSync);
 registerProcessor('templates.reconcile', async () => {
   await reconcileTemplates();
+  // Templates without a saved file yet: copy the sample Meta approved.
+  await importSampleMedia();
 });
 registerRepeating('templates.reconcile', 60_000);
 // Date reminders: send what is due (and retry what could not be sent yet).

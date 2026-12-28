@@ -23,6 +23,7 @@ export function attachRealtime(server: HttpServer): Server {
     const session = await Session.exists({ _id: payload.sid, userId: payload.sub, revokedAt: null, expiresAt: { $gt: new Date() } });
     if (!session) return next(new Error('unauthorized'));
     socket.data.userId = payload.sub;
+    void socket.join(`sid:${payload.sid}`);
     next();
   });
 
@@ -42,7 +43,10 @@ export function attachRealtime(server: HttpServer): Server {
     });
   });
 
-  subscribe((workspaceId, event) => io.to(`ws:${workspaceId}`).emit('event', event));
+  subscribe((workspaceId, event) => {
+    if (event.type === 'session.closed') io.in(`sid:${event.sessionId}`).disconnectSockets(true);
+    else io.to(`ws:${workspaceId}`).emit('event', event);
+  });
   logger.info('Realtime (Socket.io) attached');
   return io;
 }

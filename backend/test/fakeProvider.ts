@@ -82,6 +82,26 @@ export class FakeProvider implements WhatsAppProvider {
     return `EAAG-business-token-for-${code}-0123456789`;
   }
 
+  accounts: Record<string, { phoneNumberId: string; displayPhoneNumber: string; verifiedName: string | null }[]> = {};
+  onBusinessApp: boolean | null = false;
+  otherApps: string[] = [];
+
+  async listSharedAccounts() {
+    return Object.keys(this.accounts);
+  }
+
+  async listAccountNumbers({ wabaId }: { wabaId: string }) {
+    return this.accounts[wabaId] ?? [];
+  }
+
+  async isOnBusinessApp() {
+    return this.onBusinessApp;
+  }
+
+  async listOtherApps() {
+    return this.otherApps;
+  }
+
   async registerPhone(creds: ProviderCredentials, pin: string) {
     if (this.registerError) throw this.registerError;
     this.registered.push({ phoneNumberId: creds.phoneNumberId, pin });

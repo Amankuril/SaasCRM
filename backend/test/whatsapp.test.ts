@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AuditLog } from '../src/modules/audit/auditLog.model.js';
 import { decryptSecret } from '../src/lib/crypto.js';
 import { Contact } from '../src/modules/contacts/contact.model.js';
 import { Message } from '../src/modules/messages/message.model.js';
@@ -168,6 +169,60 @@ describe('Embedded Signup', () => {
     const admin = await signup();
     await addMember(owner, ws.id, admin, 'admin');
     await finish(admin, ws.id, { code: 'signup-code-789', wabaId: WABA_ID, phoneNumberId: PHONE_ID }).expect(403);
+  });
+
+  const number = (id: string, display: string) => ({ phoneNumberId: id, displayPhoneNumber: display, verifiedName: 'Sharma Dental' });
+  const failures = async (wsId: string) => (await AuditLog.find({ workspaceId: wsId, action: 'whatsapp.signup_failed' }).sort({ _id: 1 }).lean()).map((l) => l.metadata as { stage: string; message: string });
+
+  it('finds the number itself when Facebook only returns the login code', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    fake.accounts = { [WABA_ID]: [number(PHONE_ID, '+91 98765 43210')] };
+    fake.otherApps = ['Other CRM'];
+    const res = await finish(owner, ws.id, { code: 'signup-code-901' }).expect(200);
+    expect(res.body.connection).toMatchObject({ wabaId: WABA_ID, phoneNumberId: PHONE_ID, registered: true, onBusinessApp: false });
+    expect(res.body.otherApps).toEqual(['Other CRM']);
+  });
+
+  it('lets the owner pick when the account has several numbers', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    fake.accounts = { [WABA_ID]: [number(PHONE_ID, '+91 98765 43210'), number('5556667778889', '+91 90000 00000')] };
+    const res = await finish(owner, ws.id, { code: 'signup-code-902', wabaId: WABA_ID }).expect(200);
+    expect(res.body.connection).toBeNull();
+    expect(res.body.choices.map((c: { phoneNumberId: string }) => c.phoneNumberId)).toEqual([PHONE_ID, '5556667778889']);
+    expect(JSON.stringify(res.body)).not.toContain('EAAG-business-token');
+
+    // The token only works in the workspace it was made for.
+    const stranger = await signup();
+    const ws2 = await createWorkspace(stranger, 'Copycat');
+    const pickBody = { resumeToken: res.body.resumeToken, wabaId: WABA_ID, phoneNumberId: '5556667778889' };
+    expect((await finish(stranger, ws2.id, pickBody).expect(400)).body.error.code).toBe('SIGNUP_EXPIRED');
+    const picked = await finish(owner, ws.id, pickBody).expect(200);
+    expect(picked.body.connection.phoneNumberId).toBe('5556667778889');
+  });
+
+  it('never registers a number that is used in the WhatsApp Business app', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    fake.accounts = { [WABA_ID]: [number(PHONE_ID, '+91 98765 43210')] };
+    fake.onBusinessApp = null; // Meta did not say, so the popup's answer counts.
+    const res = await finish(owner, ws.id, { code: 'signup-code-903', wabaId: WABA_ID, onBusinessApp: true }).expect(200);
+    expect(res.body).toMatchObject({ pin: null, warning: null, connection: { onBusinessApp: true, registered: true } });
+    await api().post(`/api/workspaces/${ws.id}/whatsapp/connection/register`).set(auth(owner)).send({ pin: '246810' }).expect(400);
+    expect(fake.registered).toEqual([]);
+  });
+
+  it('says why no number was found and logs every failure', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner);
+    expect((await finish(owner, ws.id, { code: 'signup-code-904' }).expect(400)).body.error.code).toBe('NO_WHATSAPP_ACCOUNT');
+    fake.accounts = { [WABA_ID]: [] };
+    expect((await finish(owner, ws.id, { code: 'signup-code-905' }).expect(400)).body.error.code).toBe('NO_PHONE_NUMBER');
+    await finish(owner, ws.id, { code: 'expired-code-000' }).expect(400);
+    await api().post(`/api/workspaces/${ws.id}/whatsapp/connection/signup-error`).set(auth(owner)).send({ message: 'Number is ineligible', code: '123', step: 'PHONE_NUMBER_SETUP' }).expect(204);
+    expect((await failures(ws.id)).map((f) => f.stage)).toEqual(['find_number', 'find_number', 'exchange_code', 'facebook_popup']);
+    expect(await ProviderConnection.countDocuments({ workspaceId: ws.id })).toBe(0);
   });
 
   it('the connection page says whether Facebook signup is available', async () => {

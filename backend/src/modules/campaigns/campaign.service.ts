@@ -8,7 +8,7 @@ import type { UserDoc } from '../auth/user.model.js';
 import { Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { buildTemplateContent, queueCampaignMessage } from '../messages/message.service.js';
 import { MessageTemplate, type TemplateDoc } from '../templates/template.model.js';
-import { checkSendValues, sendRequirements, type TemplateExtras } from '../templates/templateSend.js';
+import { checkSendValues, sendRequirements, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import { getConnection } from '../whatsapp/connection.service.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { Campaign, CampaignRecipient, type CampaignDoc } from './campaign.model.js';
@@ -145,7 +145,7 @@ function assertVariableCounts(template: TemplateDoc, campaign: CampaignDoc) {
     headerParams: placeholder(req.header),
     bodyParams: placeholder(req.body),
     buttonParams: placeholder(req.buttons.length),
-    extras: (campaign.templateExtras ?? {}) as TemplateExtras,
+    extras: withSavedMedia(template, (campaign.templateExtras ?? {}) as TemplateExtras),
   });
   Object.assign(details, extras);
   if (Object.keys(details).length) throw badRequest('VALIDATION_ERROR', 'Fill in everything this template needs.', details);

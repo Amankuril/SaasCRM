@@ -289,9 +289,9 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
                     <Input key={`b${i}`} aria-label={`Body {{${i + 1}}}`} placeholder={`Body {{${i + 1}}}`} value={v} onChange={(e) => setBodyParams(bodyParams.map((x, j) => (j === i ? e.target.value : x)))} />
                   ))}
                   <ButtonValueInputs requirements={template.requirements} values={buttonParams} onChange={setButtonParams} error={send.error} />
-                  <TemplateExtrasFields requirements={template.requirements} value={extras} onChange={setExtras} error={send.error} />
+                  <TemplateExtrasFields templateId={template.id} requirements={template.requirements} value={extras} onChange={setExtras} error={send.error} />
                 </div>
-                <TemplatePreview components={template.components} headerParams={headerParams} bodyParams={bodyParams} {...extrasPreview(extras)} />
+                <TemplatePreview components={template.components} headerParams={headerParams} bodyParams={bodyParams} {...extrasPreview(extras, template.requirements)} />
               </div>
             )}
             <div className="flex justify-end gap-2">

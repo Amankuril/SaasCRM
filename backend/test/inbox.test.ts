@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { startSession } from '../src/modules/auth/auth.service.js';
+import { User } from '../src/modules/auth/user.model.js';
 import { attachRealtime } from '../src/realtime/socket.js';
 import { setWhatsAppProvider } from '../src/modules/whatsapp/provider/index.js';
 import { FakeProvider, inboundPayload, sign } from './fakeProvider.js';
@@ -188,6 +190,31 @@ describe('realtime', () => {
     socket = connect(url, { auth: { token: 'nope' }, transports: ['websocket'], reconnection: false });
     const err = await new Promise<Error>((resolve) => socket!.on('connect_error', resolve));
     expect(err.message).toBe('unauthorized');
+    server.close();
+  });
+
+  it('gives live chats to both devices of one user, and drops the one that is logged out', async () => {
+    const { owner, ws } = await team();
+    const { server, url } = await startServer();
+    // A second device of the same account.
+    const user = (await User.findById(owner.id))!;
+    const second = await startSession(user, { get: () => 'Phone', ip: '10.0.0.2' } as never);
+    const open = (token: string) =>
+      new Promise<Socket>((resolve) => {
+        const s = connect(url, { auth: { token }, transports: ['websocket'], reconnection: false });
+        s.on('connect', () => s.emit('workspace:join', ws.id, () => resolve(s)));
+      });
+    const [a, b] = await Promise.all([open(owner.token), open(second.accessToken)]);
+    socket = a;
+    const both = Promise.all([a, b].map((s) => new Promise((resolve) => s.once('event', resolve))));
+    await inbound('919811112222', 'hello both');
+    expect(await both).toHaveLength(2);
+
+    const dropped = new Promise((resolve) => b.on('disconnect', resolve));
+    const devices = (await api().get('/api/auth/sessions').set(auth(owner)).expect(200)).body.devices as { id: string; current: boolean }[];
+    await api().delete(`/api/auth/sessions/${devices.find((d) => !d.current)!.id}`).set(auth(owner)).expect(204);
+    expect(await dropped).toBe('io server disconnect');
+    expect(a.connected).toBe(true);
     server.close();
   });
 

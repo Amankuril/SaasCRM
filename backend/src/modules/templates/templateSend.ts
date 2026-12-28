@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { TemplateButtonParam, TemplateComponent, TemplateMediaParam, TemplateSendParams } from '../whatsapp/provider/types.js';
+import { publicFileUrl, type FileKind } from '../files/file.service.js';
 import { countVariables } from './template.model.js';
 
 /**
@@ -56,13 +57,12 @@ export function sendRequirements(components: TemplateComponent[]): SendRequireme
   };
 }
 
-const mediaInput = z
-  .object({
-    link: z.string().trim().url('Use a full https:// link.').max(2000).optional(),
-    id: z.string().trim().max(100).optional(),
-    filename: z.string().trim().max(240).optional(),
-  })
-  .refine((m) => !!m.link || !!m.id, 'Add a media link or upload a file.');
+const mediaFields = z.object({
+  link: z.string().trim().url('Use a full https:// link.').max(2000).optional(),
+  id: z.string().trim().max(100).optional(),
+  filename: z.string().trim().max(240).optional(),
+});
+const mediaInput = mediaFields.refine((m) => !!m.link || !!m.id, 'Add a media link or upload a file.');
 
 /** Send-time values that are not plain text variables. */
 export const templateExtrasSchema = z.object({
@@ -89,7 +89,8 @@ export const templateExtrasSchema = z.object({
   cards: z
     .array(
       z.object({
-        media: mediaInput,
+        // Empty: the file saved with the template is sent (checked in checkSendValues).
+        media: mediaFields.default({}),
         bodyParams: z.array(z.string().max(1024)).max(20).default([]),
         buttonParams: z.array(z.string().max(2000)).max(2).default([]),
       }),
@@ -100,6 +101,52 @@ export const templateExtrasSchema = z.object({
 export type TemplateExtras = z.infer<typeof templateExtrasSchema>;
 
 export const buttonParamsSchema = z.array(z.string().max(2000)).max(10).default([]);
+
+// ---- Saved media ----
+
+export interface SavedFile {
+  fileId: { toString(): string };
+  token: string;
+  name: string;
+  kind: FileKind;
+}
+interface SavedMedia {
+  header?: SavedFile | null;
+  cards?: (SavedFile | null)[] | null;
+}
+/** A template document or lean record; Mongoose's array type does not match a plain array. */
+interface WithSavedMedia {
+  components: unknown;
+  savedMedia?: unknown;
+}
+
+const hasMedia = (m?: { link?: string; id?: string }) => !!(m?.link || m?.id);
+const savedLink = (f: SavedFile) => ({ id: f.fileId.toString(), link: publicFileUrl({ id: f.fileId.toString(), token: f.token, name: f.name }), filename: f.name });
+
+/** The saved files that still fit the template (its media type can change in Meta). */
+export function publicSavedMedia(t: WithSavedMedia) {
+  const req = sendRequirements(t.components as TemplateComponent[]);
+  const savedMedia = t.savedMedia as SavedMedia | null | undefined;
+  const pick = (f: SavedFile | null | undefined, format: string | null) => (f && format && f.kind === format.toLowerCase() ? savedLink(f) : null);
+  return { header: pick(savedMedia?.header, req.headerMedia), cards: req.cards.map((c, i) => pick(savedMedia?.cards?.[i], c.media)) };
+}
+
+/**
+ * Fills in the files saved with the template wherever this send does not bring its own.
+ * Every way of sending goes through here, so nobody is asked for the same file twice.
+ */
+export function withSavedMedia(t: WithSavedMedia, extras: TemplateExtras = {}): TemplateExtras {
+  const saved = publicSavedMedia(t);
+  const out: TemplateExtras = { ...extras };
+  if (saved.header && !hasMedia(extras.headerMedia)) out.headerMedia = { link: saved.header.link, filename: saved.header.filename };
+  if (saved.cards.length) {
+    const req = sendRequirements(t.components as TemplateComponent[]);
+    const plain = req.cards.every((c) => !c.body && !c.buttons.length);
+    const cards = extras.cards?.length ? extras.cards : plain && saved.cards.every(Boolean) ? req.cards.map(() => ({ media: {}, bodyParams: [], buttonParams: [] })) : undefined;
+    if (cards) out.cards = cards.map((c, i) => (hasMedia(c.media) || !saved.cards[i] ? c : { ...c, media: { link: saved.cards[i]!.link } }));
+  }
+  return out;
+}
 
 /** Field errors for anything the template needs but the send is missing. */
 export function checkSendValues(
@@ -134,6 +181,7 @@ export function checkSendValues(
     req.cards.forEach((c, i) => {
       const card = cards[i];
       if (!card) return;
+      if (!hasMedia(card.media)) add('cards', `Card ${i + 1}: add its ${c.media.toLowerCase()}.`);
       if (card.bodyParams.length !== c.body || blank(card.bodyParams)) add('cards', `Card ${i + 1}: fill in its ${c.body} text value(s).`);
       if (card.buttonParams.length !== c.buttons.length || blank(card.buttonParams)) add('cards', `Card ${i + 1}: fill in its button link value.`);
     });

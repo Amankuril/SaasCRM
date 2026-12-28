@@ -20,16 +20,27 @@ export type RealtimeEvent =
   | { type: 'templates.changed' }
   | { type: 'reminders.changed' };
 
-type Handler = (workspaceId: string, event: RealtimeEvent) => void;
+/** Internal only (never sent to browsers): a device was logged out, so its connection must close. */
+type InternalEvent = { type: 'session.closed'; sessionId: string };
+
+type Handler = (workspaceId: string, event: RealtimeEvent | InternalEvent) => void;
 
 const CHANNEL = 'zeta:realtime';
-const local = new EventEmitter<{ event: [string, RealtimeEvent] }>();
+const local = new EventEmitter<{ event: [string, RealtimeEvent | InternalEvent] }>();
 let pub: Redis | undefined;
 let sub: Redis | undefined;
 
 const useRedis = () => env.QUEUE_DRIVER === 'bullmq';
 
 export function publish(workspaceId: string, event: RealtimeEvent): void {
+  send(workspaceId, event);
+}
+
+export function publishSessionClosed(sessionId: string): void {
+  send('', { type: 'session.closed', sessionId });
+}
+
+function send(workspaceId: string, event: RealtimeEvent | InternalEvent): void {
   if (!useRedis()) {
     local.emit('event', workspaceId, event);
     return;
@@ -45,7 +56,7 @@ export function subscribe(handler: Handler): void {
   void sub.subscribe(CHANNEL);
   sub.on('message', (_channel, raw: string) => {
     try {
-      const { workspaceId, event } = JSON.parse(raw) as { workspaceId: string; event: RealtimeEvent };
+      const { workspaceId, event } = JSON.parse(raw) as { workspaceId: string; event: RealtimeEvent | InternalEvent };
       local.emit('event', workspaceId, event);
     } catch (err) {
       logger.warn({ err }, 'Bad realtime message');

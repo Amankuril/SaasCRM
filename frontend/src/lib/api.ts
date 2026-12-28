@@ -295,6 +295,8 @@ export interface WhatsAppConnection {
   lastWebhookAt: string | null;
   connectedVia: 'embedded_signup' | 'manual';
   registered: boolean;
+  /** Also used in the WhatsApp Business app on a phone. */
+  onBusinessApp: boolean;
   createdAt: string;
 }
 
@@ -430,6 +432,16 @@ export interface MessageTemplate {
   updatedAt: string;
 }
 
+/** One place the user is logged in. */
+export interface Device {
+  id: string;
+  device: string;
+  ip: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+  current: boolean;
+}
+
 /** A file uploaded once to the workspace and reused in automations. */
 export interface StoredFile {
   id: string;
@@ -455,6 +467,14 @@ export interface SendRequirements {
   products: 'CATALOG' | 'MPM' | null;
   otp: boolean;
   cards: { media: 'IMAGE' | 'VIDEO'; body: number; buttons: { index: number; type: 'URL'; text: string }[] }[];
+  /** Files kept with the template and attached to every send that brings no other. */
+  savedMedia?: { header: SavedMedia | null; cards: (SavedMedia | null)[] };
+}
+
+export interface SavedMedia {
+  id: string;
+  link: string;
+  filename: string;
 }
 
 export interface TemplateMediaInput {

@@ -708,11 +708,11 @@ function MapStep({ base, campaign, bodyRef, onBack, onDone }: { base: string; ca
                 </VarGroup>
               )}
               {req.header + req.body + req.buttons.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">This template has no variables — every row gets the same message.</p>}
-              <TemplateExtrasFields requirements={req} value={extras} onChange={setExtras} error={save.error} shared />
+              <TemplateExtrasFields templateId={template.id} requirements={req} value={extras} onChange={setExtras} error={save.error} shared />
             </div>
             <div className="lg:sticky lg:top-0">
               <p className="mb-2 text-xs font-medium text-slate-500">Preview {sample.data?.rows[0] ? '(first row of your sheet)' : ''}</p>
-              <TemplatePreview components={template.components} headerParams={fit(header, req.header).map(sampleOf)} bodyParams={fit(body, req.body).map(sampleOf)} {...extrasPreview(extras)} />
+              <TemplatePreview components={template.components} headerParams={fit(header, req.header).map(sampleOf)} bodyParams={fit(body, req.body).map(sampleOf)} {...extrasPreview(extras, template.requirements)} />
             </div>
           </div>
         )}

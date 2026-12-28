@@ -90,6 +90,10 @@ export const envSchema = z.object({
     .default('')
     .transform((v) => new Set(v.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean))),
 
+  // Help Center: where support requests are emailed, and the numbers shown to businesses.
+  SUPPORT_EMAIL: z.string().trim().email().default('zetaaiautomations@gmail.com'),
+  SUPPORT_PHONES: z.string().trim().default('+91 99816 11176, +91 87701 59210, +91 96856 89979'),
+
   // Google Sheets integration. Without an OAuth client, sheets shared as
   // "Anyone with the link" still work; with one, private sheets can be connected.
   GOOGLE_CLIENT_ID: optionalString,

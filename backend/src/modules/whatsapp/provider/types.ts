@@ -200,6 +200,12 @@ export interface WebhookSetup {
   callbackUrl: string | null;
 }
 
+export interface AccountNumber {
+  phoneNumberId: string;
+  displayPhoneNumber: string;
+  verifiedName: string | null;
+}
+
 export interface WhatsAppProvider {
   readonly name: string;
   getPhoneNumber(creds: ProviderCredentials): Promise<PhoneNumberInfo>;
@@ -231,6 +237,14 @@ export interface WhatsAppProvider {
   getFlowJson(creds: ProviderCredentials, flowId: string): Promise<unknown | null>;
   /** Embedded Signup: swaps the short-lived (30s) code for the business's access token. */
   exchangeSignupCode(code: string): Promise<string>;
+  /** Embedded Signup: ids of the WhatsApp Business accounts the business shared with our app. */
+  listSharedAccounts(accessToken: string): Promise<string[]>;
+  /** The numbers of one WhatsApp Business account. */
+  listAccountNumbers(creds: Omit<ProviderCredentials, 'phoneNumberId'>): Promise<AccountNumber[]>;
+  /** Whether the number is also used in the WhatsApp Business app; null when Meta does not say. */
+  isOnBusinessApp(creds: ProviderCredentials): Promise<boolean | null>;
+  /** Other apps connected to the same WhatsApp Business account (they receive its messages too). */
+  listOtherApps(creds: ProviderCredentials): Promise<string[]>;
   /** Registers the number for Cloud API messaging and sets its two-step verification PIN. */
   registerPhone(creds: ProviderCredentials, pin: string): Promise<void>;
   /** Sends a read receipt (blue ticks) for an inbound message. */

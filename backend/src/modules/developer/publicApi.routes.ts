@@ -260,12 +260,13 @@ const sendSchema = z.discriminatedUnion('type', [
     body_params: z.array(z.string().max(1024)).max(50).default([]),
     // URL suffixes / coupon codes, in button order.
     button_params: buttonParamsSchema,
+    // Optional when the template has its own saved file.
     header_media: z.object({ link: z.string().url().max(2000).optional(), id: z.string().max(100).optional(), filename: z.string().max(240).optional() }).optional(),
     header_location: z.object({ latitude: z.number(), longitude: z.number(), name: z.string().max(100).optional(), address: z.string().max(300).optional() }).optional(),
     offer_expires_at: z.string().optional(),
     products: z.object({ thumbnail: z.string(), items: z.array(z.string()).default([]) }).optional(),
     otp_code: z.string().optional(),
-    cards: z.array(z.object({ media: z.object({ link: z.string().optional(), id: z.string().optional() }), body_params: z.array(z.string()).default([]), button_params: z.array(z.string()).default([]) })).optional(),
+    cards: z.array(z.object({ media: z.object({ link: z.string().optional(), id: z.string().optional() }).default({}), body_params: z.array(z.string()).default([]), button_params: z.array(z.string()).default([]) })).optional(),
   }),
 ]);
 

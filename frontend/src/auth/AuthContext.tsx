@@ -19,8 +19,8 @@ interface AuthContextValue {
   workspaces: WorkspaceSummary[];
   /** Business login, step 1: checks the password and emails a code. */
   login: (email: string, password: string) => Promise<LoginStart>;
-  /** Step 2: the emailed code; `force` closes a session open in another browser. */
-  verifyLogin: (challengeToken: string, code: string | undefined, force?: boolean) => Promise<void>;
+  /** Step 2: the emailed code; `removeSessionId` logs out another device when over the limit. */
+  verifyLogin: (challengeToken: string, code: string | undefined, removeSessionId?: string) => Promise<void>;
   resendCode: (challengeToken: string) => Promise<Omit<LoginChallenge, 'otpRequired' | 'challengeToken'>>;
   /** Super Admin portal: password only. */
   adminLogin: (email: string, password: string) => Promise<void>;
@@ -81,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => reset());
   }, [reload, reset]);
 
-  // Open tabs check in, so a login elsewhere knows this session is in use (and this tab
-  // learns quickly when it was replaced).
+  // Open tabs check in, so the device list shows when this one was last used (and this tab
+  // learns quickly when it was logged out).
   useEffect(() => {
     if (status !== 'authenticated') return;
     const beat = () => void api.post('/auth/heartbeat').catch(() => undefined);
@@ -105,8 +105,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       endedReason,
       clearEndedReason: () => setEndedReason(null),
       login: (email, password) => api.post<LoginStart>('/auth/login', { email, password }),
-      verifyLogin: async (challengeToken, code, force = false) => {
-        const res = await api.post<AuthPayload>('/auth/login/verify', { challengeToken, code, force });
+      verifyLogin: async (challengeToken, code, removeSessionId) => {
+        const res = await api.post<AuthPayload>('/auth/login/verify', { challengeToken, code, removeSessionId });
         setAccessToken(res.accessToken);
         setEndedReason(null);
         await reload();

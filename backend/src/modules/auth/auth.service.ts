@@ -1,9 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
+import { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { AppError, unauthorized } from '../../lib/errors.js';
 import { generateOpaqueToken, hashToken, signAccessToken } from '../../lib/tokens.js';
+import { publishSessionClosed } from '../../realtime/bus.js';
 import { LoginThrottle } from './loginChallenge.model.js';
 import { Session, type SessionDoc } from './session.model.js';
 import type { UserDoc } from './user.model.js';
@@ -102,30 +104,36 @@ function accessTokenFor(session: SessionDoc): string {
   return signAccessToken({ sub: session.userId.toString(), sid: session.id as string });
 }
 
-export const sessionReplaced = () =>
-  unauthorized('Your account was logged in on another browser or tab, so this session was closed.', 'SESSION_REPLACED');
+export const sessionReplaced = () => unauthorized('This device was logged out from another device.', 'SESSION_REPLACED');
 
-// ---- One business session at a time ----
+// ---- Devices (business sessions) ----
 
-/** How recently a tab must have checked in for its session to count as "in use". */
-export const ACTIVE_WINDOW_MS = 3 * 60 * 1000;
-
-/** Business sessions of this user that an open tab is still using. */
-export function activeAppSessions(userId: UserDoc['_id']) {
-  return Session.find({
-    userId,
-    portal: 'app',
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-    lastSeenAt: { $gt: new Date(Date.now() - ACTIVE_WINDOW_MS) },
-  })
+/** Open business sessions of this user, the most recently used first. */
+export function appSessions(userId: UserDoc['_id']) {
+  return Session.find({ userId, portal: 'app', revokedAt: null, expiresAt: { $gt: new Date() } })
     .sort({ lastSeenAt: -1 })
     .lean();
 }
 
-/** Closes every other business session; their tabs are told on their next request. */
-export async function replaceAppSessions(userId: UserDoc['_id']) {
-  await Session.updateMany({ userId, portal: 'app', revokedAt: null }, { revokedAt: new Date(), revokedReason: 'replaced' });
+type LeanSession = Awaited<ReturnType<typeof appSessions>>[number];
+
+export function toPublicDevice(s: LeanSession, currentId?: string) {
+  return {
+    id: s._id.toString(),
+    device: describeDevice(s.userAgent),
+    ip: s.ip ?? null,
+    lastSeenAt: s.lastSeenAt.toISOString(),
+    createdAt: s.createdAt.toISOString(),
+    current: s._id.toString() === currentId,
+  };
+}
+
+/** Logs one device out. Its live connection closes at once; its next request says why. */
+export async function closeAppSession(userId: UserDoc['_id'], sessionId: string): Promise<boolean> {
+  if (!Types.ObjectId.isValid(sessionId)) return false;
+  const { modifiedCount } = await Session.updateOne({ _id: sessionId, userId, portal: 'app', revokedAt: null }, { revokedAt: new Date(), revokedReason: 'replaced' });
+  if (modifiedCount) publishSessionClosed(sessionId);
+  return modifiedCount > 0;
 }
 
 /** "Chrome on Windows", from a User-Agent header. */

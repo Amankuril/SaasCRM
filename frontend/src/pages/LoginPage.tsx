@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, Loader2, LogIn, Mail, MonitorSmartphone, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Mail, MonitorSmartphone, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthInput, GoogleSignInButton, OtpInput, PasswordInput } from '../components/auth';
-import { Alert, Button, errorMessage } from '../components/ui';
-import { ApiError, type LoginChallenge } from '../lib/api';
+import { DeviceInfo } from '../components/devices';
+import { Alert, Button, cn, errorMessage } from '../components/ui';
+import { ApiError, type Device, type LoginChallenge } from '../lib/api';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { brandName } from '../lib/branding';
 
@@ -25,8 +26,8 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
-  // Bypass emails (no code): the pre-verified challenge, kept for "log in here".
-  const [direct, setDirect] = useState<{ token: string; elsewhere: { device: string; lastSeenAt: string } } | null>(null);
+  // Bypass emails (no code): the pre-verified challenge, kept while the user picks a device to log out.
+  const [direct, setDirect] = useState<{ token: string; limit: DeviceLimit } | null>(null);
   const googleError = GOOGLE_ERRORS[params.get('google') ?? ''];
 
   // Back from "Continue with Google": the server left a ready login in the URL fragment.
@@ -38,13 +39,13 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
     void finish(token);
   }, []);
 
-  async function finish(challengeToken: string, force = false) {
+  async function finish(challengeToken: string, removeSessionId?: string) {
     try {
       // GuestOnly redirects to ?next once the user is authenticated.
-      await verifyLogin(challengeToken, undefined, force);
+      await verifyLogin(challengeToken, undefined, removeSessionId);
       clearEndedReason();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'SESSION_ACTIVE') setDirect({ token: challengeToken, elsewhere: err.details as unknown as { device: string; lastSeenAt: string } });
+      if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') setDirect({ token: challengeToken, limit: err.details as unknown as DeviceLimit });
       else {
         setDirect(null);
         setError(err);
@@ -92,7 +93,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
           <Alert tone="info">
             <span className="flex gap-2">
               <MonitorSmartphone className="mt-0.5 size-4 shrink-0" />
-              Your account was logged in on another browser or tab, so you were signed out here.
+              This device was logged out from another device. If that was not you, change your password.
             </span>
           </Alert>
         )}
@@ -127,13 +128,13 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
       </form>
 
       {direct && (
-        <ActiveSessionDialog
-          info={direct.elsewhere}
+        <DeviceLimitDialog
+          info={direct.limit}
           busy={submitting}
           onCancel={() => setDirect(null)}
-          onConfirm={() => {
+          onRemove={(id) => {
             setSubmitting(true);
-            void finish(direct.token, true);
+            void finish(direct.token, id);
           }}
         />
       )}
@@ -173,21 +174,21 @@ export function CodeStep({ challenge, onRestart, onResent, mode = 'login' }: { c
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
-  const [elsewhere, setElsewhere] = useState<{ device: string; lastSeenAt: string } | null>(null);
+  const [deviceLimit, setDeviceLimit] = useState<DeviceLimit | null>(null);
   const expiresIn = useCountdown(challenge.expiresInSeconds, challenge);
   const resendIn = useCountdown(challenge.resendInSeconds, challenge);
   const expired = error instanceof ApiError && error.code === 'CHALLENGE_EXPIRED';
 
-  async function submit(value = code, force = false) {
+  async function submit(value = code, removeSessionId?: string) {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
       // GuestOnly redirects to ?next once the user is authenticated.
       if (signup) await verifySignup(challenge.challengeToken, value);
-      else await verifyLogin(challenge.challengeToken, force ? undefined : value, force);
+      else await verifyLogin(challenge.challengeToken, removeSessionId ? undefined : value, removeSessionId);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'SESSION_ACTIVE') setElsewhere(err.details as unknown as { device: string; lastSeenAt: string });
+      if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') setDeviceLimit(err.details as unknown as DeviceLimit);
       else {
         setError(err);
         if (err instanceof ApiError && err.code === 'INVALID_CODE') setCode('');
@@ -256,37 +257,42 @@ export function CodeStep({ challenge, onRestart, onResent, mode = 'login' }: { c
         <p className="text-center text-xs text-slate-400">Can't find it? Check your spam or promotions folder.</p>
       </form>
 
-      {elsewhere && <ActiveSessionDialog info={elsewhere} busy={busy} onCancel={() => setElsewhere(null)} onConfirm={() => void submit(code, true)} />}
+      {deviceLimit && <DeviceLimitDialog info={deviceLimit} busy={busy} onCancel={() => setDeviceLimit(null)} onRemove={(id) => void submit(code, id)} />}
     </AuthLayout>
   );
 }
 
-function ago(iso: string) {
-  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  return s < 60 ? 'just now' : `${Math.round(s / 60)} min ago`;
+interface DeviceLimit {
+  limit: number;
+  devices: Device[];
 }
 
-/** "Already logged in elsewhere": the other session closes if the user continues here. */
-function ActiveSessionDialog({ info, busy, onCancel, onConfirm }: { info: { device: string; lastSeenAt: string }; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+/** Over the device limit: pick which device to log out, then the login continues here. */
+function DeviceLimitDialog({ info, busy, onCancel, onRemove }: { info: DeviceLimit; busy: boolean; onCancel: () => void; onRemove: (id: string) => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 " role="dialog" aria-modal="true" aria-labelledby="session-title">
-      <div className="w-full max-w-sm rounded-2xl bg-surface p-6 text-center shadow-xl">
-        <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">
-          <MonitorSmartphone className="size-7" />
-        </span>
-        <h2 id="session-title" className="mt-4 text-lg font-semibold text-ink">
-          Already logged in elsewhere
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="session-title">
+      <div className="flex max-h-full w-full max-w-md flex-col rounded-2xl bg-surface p-6 shadow-xl">
+        <h2 id="session-title" className="text-lg font-semibold text-ink">
+          Log out one device to continue
         </h2>
-        <p className="mt-2 text-sm text-slate-600">
-          This account is open in another session (<b>{info.device}</b>, active {ago(info.lastSeenAt)}). Only one session can be open at a time.
+        <p className="mt-1 text-sm text-slate-600">
+          This account can be used on {info.limit} devices at the same time. Choose the one to log out.
         </p>
-        <p className="mt-2 text-sm text-slate-600">Close that session and log in here?</p>
-        <div className="mt-6 grid gap-2">
-          <Button className="w-full rounded-xl py-2.5" loading={busy} onClick={onConfirm}>
-            <LogIn className="size-4" /> Close it &amp; log in here
-          </Button>
-          <Button variant="ghost" className="w-full rounded-xl" disabled={busy} onClick={onCancel}>
+        <div className="mt-4 min-h-0 space-y-2 overflow-y-auto" role="radiogroup" aria-label="Devices">
+          {info.devices.map((d) => (
+            <label key={d.id} className={cn('flex cursor-pointer items-center gap-3 rounded-xl border p-3', picked === d.id ? 'border-brand-600 bg-brand-50/50' : 'border-slate-200 hover:bg-slate-50')}>
+              <input type="radio" name="device" checked={picked === d.id} disabled={busy} onChange={() => setPicked(d.id)} />
+              <DeviceInfo device={d} />
+            </label>
+          ))}
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>
             Cancel
+          </Button>
+          <Button loading={busy} disabled={!picked} onClick={() => picked && onRemove(picked)}>
+            Log it out and continue
           </Button>
         </div>
       </div>

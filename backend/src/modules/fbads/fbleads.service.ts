@@ -17,7 +17,7 @@ import { Message } from '../messages/message.model.js';
 import { queueOutboundMessage } from '../messages/message.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
-import { sendRequirements } from '../templates/templateSend.js';
+import { publicSavedMedia, sendRequirements } from '../templates/templateSend.js';
 import type { UserDoc } from '../auth/user.model.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { FbError, graph, graphAll, type CallContext } from './fbads.graph.js';
@@ -381,10 +381,10 @@ export function fillParams(params: string[], lead: { name?: string | null }, for
 }
 
 /** Templates a lead follow-up can use: approved, with only text variables in the body. */
-export function leadTemplateProblem(t: { status: string; components: unknown }): string | null {
+export function leadTemplateProblem(t: { status: string; components: unknown; savedMedia?: unknown }): string | null {
   if (t.status !== 'APPROVED') return 'This template is not approved yet.';
   const r = sendRequirements(t.components as TemplateComponent[]);
-  if (r.header || r.headerMedia || r.headerLocation || r.buttons.length || r.offer || r.products || r.otp || r.cards.length) return 'Choose a template with only text variables in the body (no media header, buttons with values, or carousel).';
+  if (r.header || (r.headerMedia && !publicSavedMedia(t).header) || r.headerLocation || r.buttons.length || r.offer || r.products || r.otp || r.cards.length) return 'Choose a template with only text variables in the body (no header file missing, buttons with values, or carousel).';
   return null;
 }
 

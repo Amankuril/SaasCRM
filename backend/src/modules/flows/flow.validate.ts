@@ -5,7 +5,7 @@ import { GoogleAccount } from '../integrations/sheets.model.js';
 import { Tag } from '../contacts/tag.model.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { listStages } from '../audience/stage.service.js';
-import { checkSendValues, sendRequirements, type TemplateExtras } from '../templates/templateSend.js';
+import { checkSendValues, sendRequirements, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Flow, FlowVersion } from './flow.model.js';
 import { WAITING_NODES, nodeConfigSchemas, outputHandles, type Graph, type GraphNode } from './graph.js';
@@ -111,7 +111,7 @@ async function checkReferences(workspaceId: Types.ObjectId, graph: Graph, add: (
             headerParams: placeholder(req.header),
             bodyParams: placeholder(req.body),
             buttonParams: placeholder(req.buttons.length),
-            extras: (d.templateExtras ?? {}) as TemplateExtras,
+            extras: withSavedMedia(t, (d.templateExtras ?? {}) as TemplateExtras),
           });
           for (const messages of Object.values(issues)) add(node.id, messages[0]!);
         }

@@ -705,8 +705,8 @@ function TemplateFields({ workspaceId, config, setConfig, err }: { workspaceId: 
               onChange={(s) => update('buttonVariables', i, s)}
             />
           ))}
-          <TemplateExtrasFields requirements={template.requirements} value={(config.templateExtras ?? {}) as TemplateExtras} onChange={(templateExtras) => setConfig({ templateExtras })} error={err} shared />
-          <TemplatePreview components={template.components} {...extrasPreview((config.templateExtras ?? {}) as TemplateExtras)} />
+          <TemplateExtrasFields templateId={template.id} requirements={template.requirements} value={(config.templateExtras ?? {}) as TemplateExtras} onChange={(templateExtras) => setConfig({ templateExtras })} error={err} shared />
+          <TemplatePreview components={template.components} {...extrasPreview((config.templateExtras ?? {}) as TemplateExtras, template.requirements)} />
         </>
       )}
     </>

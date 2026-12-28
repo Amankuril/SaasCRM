@@ -11,7 +11,7 @@ import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { Message } from '../messages/message.model.js';
 import { MessageTemplate } from '../templates/template.model.js';
-import { checkSendValues, sendRequirements, templateExtrasSchema, type TemplateExtras } from '../templates/templateSend.js';
+import { checkSendValues, sendRequirements, templateExtrasSchema, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { googleLoginCallback } from '../auth/googleLogin.js';
@@ -259,7 +259,7 @@ async function readiness(c: SheetCampaignDoc): Promise<Record<string, string[]>>
     check('buttonVariables', req.buttons.length);
     // Same-for-everyone values (media, offer expiry, cards) are checked once here.
     const fill = (n: number) => Array<string>(n).fill('x');
-    Object.assign(details, checkSendValues(req, { headerParams: fill(req.header), bodyParams: fill(req.body), buttonParams: fill(req.buttons.length), extras: (c.templateExtras ?? {}) as TemplateExtras }));
+    Object.assign(details, checkSendValues(req, { headerParams: fill(req.header), bodyParams: fill(req.body), buttonParams: fill(req.buttons.length), extras: withSavedMedia(template, (c.templateExtras ?? {}) as TemplateExtras) }));
   }
   return details;
 }

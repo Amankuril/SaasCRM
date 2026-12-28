@@ -15,7 +15,7 @@ import { sendForm } from '../forms/form.service.js';
 import { Form } from '../forms/form.model.js';
 import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
-import { checkSendValues, sendRequirements, templateExtrasSchema, type TemplateExtras } from '../templates/templateSend.js';
+import { checkSendValues, sendRequirements, templateExtrasSchema, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { AutoReply, AutoReplyFire, MESSAGE_SOURCES, TRIGGER_EVENTS, type AutoReplyDoc } from './autoReply.model.js';
 
@@ -129,7 +129,7 @@ async function checkReferences(workspaceId: Types.ObjectId, action: AutoReplyAct
         throw invalid('Map every template variable.');
       }
       const placeholder = (n: number) => Array<string>(n).fill('x');
-      const issues = checkSendValues(req, { headerParams: placeholder(req.header), bodyParams: placeholder(req.body), buttonParams: placeholder(req.buttons.length), extras: c.templateExtras });
+      const issues = checkSendValues(req, { headerParams: placeholder(req.header), bodyParams: placeholder(req.body), buttonParams: placeholder(req.buttons.length), extras: withSavedMedia(t, c.templateExtras) });
       const first = Object.values(issues)[0]?.[0];
       if (first) throw invalid(first);
       break;

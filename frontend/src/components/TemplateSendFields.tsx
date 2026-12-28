@@ -1,7 +1,7 @@
-import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Loader2, Upload } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, FileText, Loader2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { api, type SendRequirements, type TemplateExtras, type TemplateMediaInput } from '../lib/api';
+import { api, type SavedMedia, type SendRequirements, type StoredFile, type TemplateExtras, type TemplateMediaInput } from '../lib/api';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { Field, Input, cn, errorMessage, fieldError } from './ui';
 
@@ -22,7 +22,7 @@ export function extrasComplete(req: SendRequirements | undefined, x: TemplateExt
   if (!req) return true;
   const e = x ?? {};
   const hasMedia = (m?: TemplateMediaInput) => !!(m?.link?.trim() || m?.id);
-  if (req.headerMedia && !hasMedia(e.headerMedia)) return false;
+  if (req.headerMedia && !hasMedia(e.headerMedia) && !req.savedMedia?.header) return false;
   if (req.headerLocation && !(e.headerLocation && Number.isFinite(e.headerLocation.latitude) && Number.isFinite(e.headerLocation.longitude))) return false;
   if (req.offer?.expires && !e.offerExpiresInMinutes && !(e.offerExpiresAt && Date.parse(e.offerExpiresAt) > Date.now())) return false;
   if (req.products && !e.products?.thumbnail) return false;
@@ -30,16 +30,22 @@ export function extrasComplete(req: SendRequirements | undefined, x: TemplateExt
   if (req.cards.length) {
     const cards = e.cards ?? [];
     if (cards.length !== req.cards.length) return false;
-    if (cards.some((c) => !hasMedia(c.media) || c.bodyParams.some((p) => !p.trim()) || c.buttonParams.some((p) => !p.trim()))) return false;
+    if (cards.some((c, i) => (!hasMedia(c.media) && !req.savedMedia?.cards[i]) || c.bodyParams.some((p) => !p.trim()) || c.buttonParams.some((p) => !p.trim()))) return false;
   }
   return true;
 }
 
-/** Props for TemplatePreview that show the chosen media and card values. */
-export function extrasPreview(extras: TemplateExtras) {
+/** Props for TemplatePreview that show the media this send will use and the card values. */
+export function extrasPreview(extras: TemplateExtras, req?: SendRequirements) {
+  const saved = req?.savedMedia;
+  const header = extras.headerMedia ?? saved?.header ?? undefined;
   return {
-    mediaUrl: extras.headerMedia?.link,
-    cardMediaUrls: (extras.cards ?? []).map((c) => c.media.link),
+    mediaUrl: req?.headerMedia === 'DOCUMENT' ? undefined : header?.link,
+    documentName: req?.headerMedia === 'DOCUMENT' ? header?.filename : undefined,
+    cardMediaUrls: (req?.cards ?? extras.cards ?? []).map((_, i) => {
+      const own = extras.cards?.[i]?.media;
+      return own?.link || own?.id ? own.link : saved?.cards[i]?.link;
+    }),
     cardBodyParams: (extras.cards ?? []).map((c) => c.bodyParams),
   };
 }
@@ -148,6 +154,147 @@ export function MediaInput({
   );
 }
 
+/**
+ * Media of a template being sent. The file saved with the template is used by itself;
+ * "Change media" picks another one for this send, or for every later send.
+ */
+export function TemplateMediaField({
+  id,
+  label,
+  format,
+  templateId,
+  slot,
+  saved,
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  id: string;
+  label: string;
+  format: 'IMAGE' | 'VIDEO' | 'DOCUMENT';
+  templateId: string;
+  slot: 'header' | `card-${number}`;
+  saved: SavedMedia | null | undefined;
+  value: TemplateMediaInput | undefined;
+  onChange: (v: TemplateMediaInput | undefined) => void;
+  disabled?: boolean;
+  error?: string;
+}) {
+  const { workspace, can } = useWorkspace();
+  const queryClient = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [changing, setChanging] = useState(false);
+  const [mode, setMode] = useState<'upload' | 'link'>('upload');
+  // A document is often one customer's own (an invoice), so it is only kept when asked.
+  const [remember, setRemember] = useState(!saved && format !== 'DOCUMENT');
+  const upload = useMutation({
+    mutationFn: (file: File) => api.upload<{ file: StoredFile }>(`/workspaces/${workspace.id}/templates/${templateId}/media?slot=${slot}&remember=${remember}`, file),
+    onSuccess: ({ file }) => {
+      onChange({ link: file.url, filename: file.name });
+      setChanging(false);
+      if (remember) void queryClient.invalidateQueries({ queryKey: ['templates', workspace.id] });
+    },
+  });
+  const kind = format.toLowerCase();
+  const own = value?.link || value?.id ? value : undefined;
+  const shown = changing || mode === 'link' ? undefined : (own ?? saved ?? undefined);
+  const mayRemember = !saved || can('templates:manage');
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-medium text-slate-700">
+          {label}
+        </label>
+        {!shown && (
+          <div className="flex gap-0.5 rounded-md bg-slate-100 p-0.5 text-xs">
+            {(['upload', 'link'] as const).map((m) => (
+              <button key={m} type="button" disabled={disabled} onClick={() => setMode(m)} className={cn('rounded px-2 py-0.5', mode === m ? 'bg-surface font-medium shadow-sm' : 'text-slate-500')}>
+                {m === 'upload' ? 'Upload' : 'Link'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {shown ? (
+        <div className="flex items-center gap-3 rounded-lg border border-slate-200 p-2">
+          {shown.link && format === 'IMAGE' ? (
+            <img src={shown.link} alt="" className="size-12 shrink-0 rounded object-cover" />
+          ) : shown.link && format === 'VIDEO' ? (
+            <video src={shown.link} muted preload="metadata" className="size-12 shrink-0 rounded bg-black object-cover" />
+          ) : (
+            <FileText className="size-8 shrink-0 text-slate-400" />
+          )}
+          <div className="min-w-0 flex-1 text-xs">
+            <p className="truncate font-medium text-slate-700">{shown.filename ?? shown.link ?? 'Uploaded file'}</p>
+            <p className="text-slate-500">{own && own.link !== saved?.link ? 'Used for this send' : 'Saved with this template and sent automatically'}</p>
+          </div>
+          {!disabled && (
+            <div className="flex shrink-0 flex-col items-end gap-1 text-xs font-medium">
+              <button id={id} type="button" className="text-brand-700 hover:underline" onClick={() => setChanging(true)}>
+                Change media
+              </button>
+              {own && own.link !== saved?.link && (
+                <button type="button" className="text-slate-500 hover:underline" onClick={() => onChange(undefined)}>
+                  {saved ? 'Use saved file' : 'Remove'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : mode === 'link' ? (
+        <Input id={id} placeholder={`https://… public ${kind} URL`} disabled={disabled} value={own?.link ?? ''} onChange={(e) => onChange(e.target.value.trim() ? { link: e.target.value.trim() } : undefined)} />
+      ) : (
+        <>
+          <input
+            ref={fileRef}
+            type="file"
+            accept={MEDIA_ACCEPT[format]}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) upload.mutate(file);
+            }}
+          />
+          <button
+            id={id}
+            type="button"
+            disabled={disabled || upload.isPending}
+            onClick={() => fileRef.current?.click()}
+            className="flex w-full items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            {upload.isPending ? 'Uploading…' : `Upload ${kind}`}
+          </button>
+          {mayRemember && (
+            <label className="flex items-center gap-1.5 text-xs text-slate-600">
+              <input type="checkbox" checked={remember} disabled={disabled || upload.isPending} onChange={(e) => setRemember(e.target.checked)} />
+              Save with this template for every later send
+            </label>
+          )}
+        </>
+      )}
+      {!shown && (changing || (mode === 'link' && saved)) && (
+        <button
+          type="button"
+          className="text-xs font-medium text-slate-500 hover:underline"
+          onClick={() => {
+            setChanging(false);
+            setMode('upload');
+          }}
+        >
+          {own ? 'Done' : 'Cancel'}
+        </button>
+      )}
+      {upload.error != null && <p className="text-xs text-red-600">{errorMessage(upload.error)}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
 const toLocalInput = (iso?: string) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -159,6 +306,7 @@ const toLocalInput = (iso?: string) => {
  * or location, offer expiry, catalog products, OTP code and carousel cards.
  */
 export function TemplateExtrasFields({
+  templateId,
   requirements: req,
   value,
   onChange,
@@ -166,6 +314,7 @@ export function TemplateExtrasFields({
   error,
   shared = false,
 }: {
+  templateId: string;
   requirements: SendRequirements;
   value: TemplateExtras;
   onChange: (v: TemplateExtras) => void;
@@ -185,10 +334,22 @@ export function TemplateExtrasFields({
 
   return (
     <div className="space-y-4">
-      {shared && <p className="text-xs text-slate-500">These values are the same for every recipient. Uploaded files stay available on WhatsApp for 30 days.</p>}
+      {shared && <p className="text-xs text-slate-500">These values are the same for every recipient.</p>}
 
       {req.headerMedia && (
-        <MediaInput id="x-header" label={`Header ${req.headerMedia.toLowerCase()}`} format={req.headerMedia} value={value.headerMedia} disabled={disabled} onChange={(headerMedia) => set({ headerMedia })} error={fieldError(error, 'headerMedia')} />
+        <TemplateMediaField
+          key={`${templateId}-header`}
+          id="x-header"
+          label={`Header ${req.headerMedia.toLowerCase()}`}
+          format={req.headerMedia}
+          templateId={templateId}
+          slot="header"
+          saved={req.savedMedia?.header}
+          value={value.headerMedia}
+          disabled={disabled}
+          onChange={(headerMedia) => set({ headerMedia })}
+          error={fieldError(error, 'headerMedia')}
+        />
       )}
 
       {req.headerLocation && (
@@ -274,7 +435,11 @@ export function TemplateExtrasFields({
             const card = cards[i] ?? { media: {}, bodyParams: [], buttonParams: [] };
             return (
               <div key={i} className="space-y-2 rounded-lg border border-slate-200 p-3">
-                <MediaInput
+                <TemplateMediaField
+                  key={`${templateId}-${i}`}
+                  templateId={templateId}
+                  slot={`card-${i}`}
+                  saved={req.savedMedia?.cards[i]}
                   id={`x-card-${i}`}
                   label={`Card ${i + 1} ${c.media.toLowerCase()}`}
                   format={c.media}

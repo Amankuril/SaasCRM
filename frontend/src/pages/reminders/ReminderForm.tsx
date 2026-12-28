@@ -269,7 +269,7 @@ export function ReminderForm({ setup, category, timezone, url, canManage, onCont
               <VariableGroup title="Body" list={fit(draft.bodyVariables, req.body)} variables={variables} onChange={(bodyVariables) => set({ bodyVariables })} />
               <VariableGroup title="Buttons" labels={req.buttons.map(buttonValueLabel)} list={fit(draft.buttonVariables, req.buttons.length)} variables={variables} onChange={(buttonVariables) => set({ buttonVariables })} />
               {req.header + req.body + req.buttons.length === 0 && <p className="text-sm text-slate-500">This template has no variables, so everyone gets the same text.</p>}
-              <TemplateExtrasFields requirements={req} value={extras} onChange={(v) => set({ templateExtras: v })} error={save.error} shared />
+              <TemplateExtrasFields templateId={template.id} requirements={req} value={extras} onChange={(v) => set({ templateExtras: v })} error={save.error} shared />
             </div>
           )}
         </Section>
@@ -284,7 +284,7 @@ export function ReminderForm({ setup, category, timezone, url, canManage, onCont
                 components={components}
                 headerParams={draft.headerVariables.map(valueOf)}
                 bodyParams={(req ? fit(draft.bodyVariables, req.body) : draft.bodyVariables).map(valueOf)}
-                {...extrasPreview(extras)}
+                {...extrasPreview(extras, req)}
               />
             ) : (
               <div className="wa-wallpaper px-4 py-10 text-center text-sm text-slate-500">Choose a template to see the message</div>

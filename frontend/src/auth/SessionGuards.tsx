@@ -75,7 +75,7 @@ export function SingleTabGuard() {
   );
 }
 
-/** Shown when this tab's session was closed because the account logged in somewhere else. */
+/** Shown when this tab's session was closed from another device. */
 export function SessionReplacedDialog() {
   const { endedReason, clearEndedReason } = useAuth();
   const navigate = useNavigate();
@@ -84,7 +84,7 @@ export function SessionReplacedDialog() {
     <BlockingDialog
       icon={<MonitorSmartphone className="size-7" />}
       title="You've been logged out"
-      body="Your account was just logged in on another browser or tab. Only one session can be open at a time, so this one was closed."
+      body="This device was logged out from another device. If that was not you, log in and change your password."
       action={
         <Button
           className="w-full rounded-xl py-2.5"

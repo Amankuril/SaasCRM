@@ -38,6 +38,9 @@ const connectionSchema = new Schema(
     connectedVia: { type: String, enum: ['embedded_signup', 'manual'], default: 'manual' },
     // Set once we've registered the number for Cloud API (two-step PIN set by us or the business).
     registeredAt: { type: Date, default: null },
+    // Coexistence: the number is also used in the WhatsApp Business app. Never register it (that
+    // would take it off the phone).
+    onBusinessApp: { type: Boolean, default: false },
     connectedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },
@@ -67,6 +70,7 @@ export function toPublicConnection(c: ConnectionDoc) {
     lastWebhookAt: c.lastWebhookAt,
     connectedVia: c.connectedVia,
     registered: c.registeredAt != null,
+    onBusinessApp: c.onBusinessApp,
     createdAt: c.createdAt,
   };
 }

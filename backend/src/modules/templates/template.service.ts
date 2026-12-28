@@ -12,6 +12,7 @@ import type { ConnectionDoc } from '../whatsapp/connection.model.js';
 import { whatsappProvider, type LibraryTemplate, type TemplateButton, type TemplateComponent } from '../whatsapp/provider/index.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { MessageTemplate, TEMPLATE_TYPES, countVariables, type TemplateDoc, type TemplateType } from './template.model.js';
+import { savedMediaOf } from './templateMedia.js';
 import { setStatus } from './templateSync.js';
 
 const variableText = (max: number) => z.string().trim().min(1, 'Fill in every required field in this section.').max(max, `Keep it under ${max + 1} characters.`);
@@ -55,6 +56,8 @@ export const templateInputSchema = z
         example: z.string().trim().max(60).optional(),
         // Sample media handle from POST /templates/media.
         handle: z.string().max(4000).optional(),
+        // The same file in our storage: attached to every send.
+        fileId: z.string().regex(/^[a-f0-9]{24}$/).optional(),
         // LOCATION headers: Meta takes the place at send time; we keep this one as the default.
         location: z
           .object({
@@ -84,7 +87,7 @@ export const templateInputSchema = z
     cards: z
       .array(
         z.object({
-          header: z.object({ format: z.enum(['IMAGE', 'VIDEO']), handle: z.string().min(1, 'Upload an image or video for every card.').max(4000) }),
+          header: z.object({ format: z.enum(['IMAGE', 'VIDEO']), handle: z.string().min(1, 'Upload an image or video for every card.').max(4000), fileId: z.string().regex(/^[a-f0-9]{24}$/).optional() }),
           body: z.object({ text: variableText(160), examples: z.array(z.string().trim().min(1).max(200)).default([]) }),
           buttons: z.array(buttonSchema).min(1, 'Each card needs at least one button.').max(2),
         }),
@@ -310,6 +313,8 @@ export async function createTemplate(
   }
   const components = toComponents(input, await resolveForms(workspace._id, input));
 
+  const savedMedia = await savedMediaOf(workspace._id, input);
+
   let created;
   try {
     created = await whatsappProvider().createTemplate(credentialsOf(conn), {
@@ -336,6 +341,7 @@ export async function createTemplate(
     components,
     templateType: input.type,
     defaultLocation: defaultLocationOf(input),
+    savedMedia,
     draft: null,
     syncedAt: new Date(),
     updatedBy: user._id,
@@ -352,7 +358,7 @@ export async function createTemplate(
     // A sync listed it before we saved it: that record's status is newer, so only add our details.
     const synced = await MessageTemplate.findOneAndUpdate(
       { workspaceId: workspace._id, name: input.name, language: input.language },
-      { $set: { templateType: input.type, createdBy: user._id, updatedBy: user._id } },
+      { $set: { templateType: input.type, savedMedia, createdBy: user._id, updatedBy: user._id } },
       { new: true },
     );
     if (!synced) throw err;
@@ -406,7 +412,7 @@ export async function editTemplate(conn: ConnectionDoc, user: UserDoc, template:
     throw providerToAppError(err, 'WhatsApp rejected this edit');
   }
   setStatus(template, 'PENDING', 'submit');
-  template.set({ components, category: input.category, templateType: input.type, defaultLocation: defaultLocationOf(input), updatedBy: user._id, syncedAt: new Date() });
+  template.set({ components, savedMedia: await savedMediaOf(template.workspaceId, input), mediaImportTriedAt: null, category: input.category, templateType: input.type, defaultLocation: defaultLocationOf(input), updatedBy: user._id, syncedAt: new Date() });
   return template.save();
 }
 
@@ -439,6 +445,7 @@ export async function duplicateTemplate(user: UserDoc, template: TemplateDoc): P
     templateType: template.templateType,
     components: template.components,
     defaultLocation: template.defaultLocation ?? null,
+    savedMedia: template.savedMedia,
     // A copied draft keeps its builder input; copies of submitted templates are rebuilt from components.
     draft: template.draft ? { ...(template.draft as object), name } : null,
     createdBy: user._id,

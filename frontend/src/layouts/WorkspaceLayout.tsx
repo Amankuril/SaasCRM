@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
+  CircleHelp,
   ClipboardList,
   Code2,
   CreditCard,
@@ -106,6 +107,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: 'billing', label: 'Billing & usage', icon: CreditCard },
       { to: 'settings', label: 'Settings', icon: Settings },
       { to: 'audit', label: 'Audit log', icon: ScrollText, permission: 'audit:read' },
+      { to: 'help', label: 'Help Center', icon: CircleHelp },
     ],
   },
 ];

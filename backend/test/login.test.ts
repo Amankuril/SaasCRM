@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { env } from '../src/config/env.js';
 import { setMailer, type MailMessage } from '../src/lib/mailer.js';
+import { PlatformSettings } from '../src/modules/admin/admin.model.js';
+import { clearPlatformSettingsCache } from '../src/modules/admin/admin.service.js';
 import { LoginChallenge } from '../src/modules/auth/loginChallenge.model.js';
 import { Session } from '../src/modules/auth/session.model.js';
 import { User } from '../src/modules/auth/user.model.js';
@@ -33,9 +35,8 @@ describe('business login with an emailed code', () => {
       expect(step).toEqual({ otpRequired: false, challengeToken: expect.any(String) });
       expect(mail).toHaveLength(0);
 
-      // The signup session is still open: same "logged in elsewhere" choice as with a code.
-      expect((await verify({ challengeToken: step.challengeToken }).expect(409)).body.error.code).toBe('SESSION_ACTIVE');
-      const ok = await verify({ challengeToken: step.challengeToken, force: true }).expect(200);
+      // The signup session stays open next to this one.
+      const ok = await verify({ challengeToken: step.challengeToken }).expect(200);
       expect(ok.body.user.email).toBe(user.email);
     } finally {
       env.OTP_BYPASS_EMAILS.delete('owner@example.com');
@@ -44,7 +45,6 @@ describe('business login with an emailed code', () => {
 
   it('emails a code after the password and only starts a session once it is entered', async () => {
     const user = await signup({ email: 'otp@example.com' });
-    await Session.deleteMany({ userId: user.id }); // the signup session would count as "logged in elsewhere"
 
     const step = await passwordStep(user.email);
     expect(step).toMatchObject({ otpRequired: true, email: 'ot**@example.com' });
@@ -85,37 +85,72 @@ describe('business login with an emailed code', () => {
     if (first !== lastCode()) await verify({ challengeToken: again.challengeToken, code: first }).expect(400);
   });
 
-  it('asks before replacing a session open in another browser, then closes that one', async () => {
-    const user = await signup({ email: 'single@example.com' });
-    const chromeSession = user; // signed up (and so logged in) in Chrome
+  const login = async (email: string, ua: string, extra: object = {}) => {
+    const step = await passwordStep(email, ua);
+    return { step, res: await verify({ challengeToken: step.challengeToken, code: lastCode(), ...extra }, ua) };
+  };
+  const me = (token: string) => api().get('/api/auth/me').set('Authorization', `Bearer ${token}`);
 
-    const step = await passwordStep(user.email, FIREFOX);
-    const conflict = await verify({ challengeToken: step.challengeToken, code: lastCode() }, FIREFOX).expect(409);
-    expect(conflict.body.error).toMatchObject({ code: 'SESSION_ACTIVE', details: { device: 'an unknown browser', lastSeenAt: expect.any(String) } });
+  it('keeps two devices logged in and asks which one to remove for a third', async () => {
+    const first = await signup({ email: 'devices@example.com' });
+    const second = (await login(first.email, FIREFOX)).res;
+    expect(second.status).toBe(200);
+    // The second login did not touch the first device.
+    await me(first.token).expect(200);
+    await me(second.body.accessToken).expect(200);
 
-    // "Log in here": the code was already accepted, so only force is needed.
-    const ok = await verify({ challengeToken: step.challengeToken, force: true }, FIREFOX).expect(200);
-    await api().get('/api/auth/me').set('Authorization', `Bearer ${ok.body.accessToken}`).expect(200);
+    const { step, res } = await login(first.email, CHROME);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({ code: 'DEVICE_LIMIT', details: { limit: 2, devices: [{ device: 'Firefox on Linux' }, { device: 'an unknown browser' }] } });
+    // Someone else's session id does not make room.
+    const stranger = await signup();
+    const strangerSession = (await Session.findOne({ userId: stranger.id }))!;
+    await verify({ challengeToken: step.challengeToken, removeSessionId: strangerSession.id }).expect(409);
+    await me(stranger.token).expect(200);
 
-    // The Chrome tab finds out on its next request or refresh.
-    const me = await api().get('/api/auth/me').set('Authorization', `Bearer ${chromeSession.token}`).expect(401);
-    expect(me.body.error.code).toBe('SESSION_REPLACED');
-    expect((await api().post('/api/auth/refresh').set('Cookie', chromeSession.cookie).expect(401)).body.error.code).toBe('SESSION_REPLACED');
-    await api().post('/api/auth/heartbeat').set('Authorization', `Bearer ${chromeSession.token}`).expect(401);
+    // The code was already accepted, so only the choice is needed.
+    const third = await verify({ challengeToken: step.challengeToken, removeSessionId: res.body.error.details.devices[1].id }).expect(200);
+    await me(third.body.accessToken).expect(200);
+    await me(second.body.accessToken).expect(200);
+    expect((await me(first.token).expect(401)).body.error.code).toBe('SESSION_REPLACED');
+    expect((await api().post('/api/auth/refresh').set('Cookie', first.cookie).expect(401)).body.error.code).toBe('SESSION_REPLACED');
+  });
 
-    // A session nobody has used for a while (browser closed) doesn't block a login.
-    await Session.updateMany({}, { lastSeenAt: new Date(Date.now() - 10 * 60_000) });
-    const later = await passwordStep(user.email, CHROME);
-    await verify({ challengeToken: later.challengeToken, code: lastCode() }).expect(200);
+  it('logging in again in the same browser does not use up a second place', async () => {
+    const user = await signup({ email: 'again@example.com' });
+    const step = await passwordStep(user.email);
+    await api().post('/api/auth/login/verify').set('Cookie', user.cookie).send({ challengeToken: step.challengeToken, code: lastCode() }).expect(200);
     expect(await Session.countDocuments({ userId: user.id, revokedAt: null })).toBe(1);
   });
 
-  it('keeps the open session marked as in use through heartbeats', async () => {
-    const user = await signup();
-    await Session.updateMany({}, { lastSeenAt: new Date(Date.now() - 10 * 60_000) });
-    await api().post('/api/auth/heartbeat').set('Authorization', `Bearer ${user.token}`).expect(204);
-    const step = await passwordStep(user.email);
-    await verify({ challengeToken: step.challengeToken, code: lastCode() }).expect(409);
+  it('follows the limit from the platform settings', async () => {
+    await PlatformSettings.updateOne({ key: 'platform' }, { maxDevices: 3 }, { upsert: true });
+    clearPlatformSettingsCache();
+    try {
+      const user = await signup({ email: 'three@example.com' });
+      expect((await login(user.email, FIREFOX)).res.status).toBe(200);
+      expect((await login(user.email, CHROME)).res.status).toBe(200);
+      expect((await login(user.email, CHROME)).res.status).toBe(409);
+    } finally {
+      await PlatformSettings.updateOne({ key: 'platform' }, { maxDevices: 2 });
+      clearPlatformSettingsCache();
+    }
+  });
+
+  it('lists the devices and logs one out', async () => {
+    const user = await signup({ email: 'list@example.com' });
+    const other = (await login(user.email, FIREFOX)).res.body.accessToken as string;
+    const auth = { Authorization: `Bearer ${user.token}` };
+    const { limit, devices } = (await api().get('/api/auth/sessions').set(auth).expect(200)).body as { limit: number; devices: { id: string; device: string; current: boolean }[] };
+    expect(limit).toBe(2);
+    expect(devices.map((d) => [d.device, d.current])).toEqual(expect.arrayContaining([['Firefox on Linux', false], ['an unknown browser', true]]));
+    const stranger = await signup();
+    const target = devices.find((d) => !d.current)!.id;
+    await api().delete(`/api/auth/sessions/${target}`).set('Authorization', `Bearer ${stranger.token}`).expect(404);
+    await api().delete(`/api/auth/sessions/${devices.find((d) => d.current)!.id}`).set(auth).expect(400);
+    await api().delete(`/api/auth/sessions/${target}`).set(auth).expect(204);
+    expect((await me(other).expect(401)).body.error.code).toBe('SESSION_REPLACED');
+    await me(user.token).expect(200);
   });
 });
 

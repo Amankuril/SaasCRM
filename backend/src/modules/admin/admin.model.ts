@@ -38,6 +38,8 @@ const platformSettingsSchema = new Schema(
     },
     // Off: /signup refuses new accounts (invites still work).
     signupsEnabled: { type: Boolean, default: true },
+    // How many devices one business user can be logged in on at the same time.
+    maxDevices: { type: Number, default: 2, min: 2, max: 20 },
     // On: business logins are refused (platform admins can still sign in).
     maintenanceMode: { type: Boolean, default: false },
     maintenanceMessage: { type: String, default: '', maxlength: 300 },

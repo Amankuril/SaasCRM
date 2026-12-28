@@ -1,6 +1,6 @@
 import type { Types } from 'mongoose';
 import { MessageTemplate } from '../templates/template.model.js';
-import { sendRequirements } from '../templates/templateSend.js';
+import { publicSavedMedia, sendRequirements } from '../templates/templateSend.js';
 import { allSteps, graphSchema, type Condition, type Graph, type MessageStep } from './sequence.graph.js';
 import type { SequenceDoc } from './sequence.model.js';
 
@@ -59,7 +59,7 @@ export async function checklist(seq: SequenceDoc, workspaceId: Types.ObjectId): 
     if (m.headerVariables.length !== req.header || m.bodyVariables.length !== req.body) return add('variables', `${label}: map every variable of the template.`, { stepId: m.id });
     const blank = [...m.headerVariables, ...m.bodyVariables].some((v) => v.source !== 'today' && !v.value.trim());
     if (blank) return add('variables', `${label}: some variables have no value chosen.`, { stepId: m.id });
-    if (req.headerMedia && !m.mediaUrl) add('media', `${label}: add a link to the header ${req.headerMedia.toLowerCase()}.`, { stepId: m.id });
+    if (req.headerMedia && !m.mediaUrl && !publicSavedMedia(template as never).header) add('media', `${label}: add the header ${req.headerMedia.toLowerCase()}.`, { stepId: m.id });
   });
 
   const incomplete = (c: Condition) =>

@@ -323,7 +323,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
                           onChange={(spec) => set({ buttonVariables: template.requirements.buttons.map((_, j) => (j === i ? spec : (draft.buttonVariables[j] ?? { source: 'static', value: '', fallback: '' }))) })}
                         />
                       ))}
-                      <TemplateExtrasFields requirements={template.requirements} value={draft.templateExtras ?? {}} onChange={(templateExtras) => set({ templateExtras })} disabled={!editable} error={save.error} shared />
+                      <TemplateExtrasFields templateId={template.id} requirements={template.requirements} value={draft.templateExtras ?? {}} onChange={(templateExtras) => set({ templateExtras })} disabled={!editable} error={save.error} shared />
                     </div>
                   {(fieldError(save.error, 'bodyVariables') || fieldError(save.error, 'headerVariables') || fieldError(save.error, 'buttonVariables')) && (
                     <p className="text-xs text-red-600">{fieldError(save.error, 'bodyVariables') ?? fieldError(save.error, 'headerVariables') ?? fieldError(save.error, 'buttonVariables')}</p>
@@ -430,7 +430,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
           <aside className="overflow-hidden rounded-xl border border-slate-200 bg-surface xl:sticky xl:top-6">
             <p className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-ink">Preview</p>
             {template ? (
-              <TemplatePreview components={template.components} headerParams={draft.headerVariables.map(sampleValue)} bodyParams={draft.bodyVariables.map(sampleValue)} {...extrasPreview(draft.templateExtras ?? {})} />
+              <TemplatePreview components={template.components} headerParams={draft.headerVariables.map(sampleValue)} bodyParams={draft.bodyVariables.map(sampleValue)} {...extrasPreview(draft.templateExtras ?? {}, template.requirements)} />
             ) : (
               <div className="wa-wallpaper p-4">
                 <p className="rounded-xl bg-surface/90 px-4 py-6 text-center text-sm text-slate-500">Choose a template to see the live preview.</p>
@@ -785,7 +785,7 @@ function ReviewDialog({
           </div>
         </div>
         <div className="space-y-2">
-          {template && <TemplatePreview components={template.components} headerParams={draft.headerVariables.map(sampleValue)} bodyParams={draft.bodyVariables.map(sampleValue)} {...extrasPreview(draft.templateExtras ?? {})} />}
+          {template && <TemplatePreview components={template.components} headerParams={draft.headerVariables.map(sampleValue)} bodyParams={draft.bodyVariables.map(sampleValue)} {...extrasPreview(draft.templateExtras ?? {}, template.requirements)} />}
           {p?.samples[0] && (
             <p className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
               <span className="font-medium text-slate-700">For {p.samples[0].contact}:</span> {p.samples[0].preview}

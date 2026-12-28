@@ -274,6 +274,22 @@ export class SandboxProvider implements WhatsAppProvider {
     return `sandbox-token-${code}-${randomBytes(8).toString('hex')}`;
   }
 
+  async listSharedAccounts(): Promise<string[]> {
+    return ['102290129340398'];
+  }
+
+  async listAccountNumbers() {
+    return [{ phoneNumberId: '106540352242922', displayPhoneNumber: '+91 52242 922', verifiedName: 'Sandbox Business' }];
+  }
+
+  async isOnBusinessApp() {
+    return false;
+  }
+
+  async listOtherApps(): Promise<string[]> {
+    return [];
+  }
+
   async registerPhone(): Promise<void> {}
 
   async markRead(): Promise<void> {}

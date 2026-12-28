@@ -28,6 +28,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/feedback';
 import { TemplatePreview } from '../../components/TemplatePreview';
+import { TemplateMediaField, extrasPreview } from '../../components/TemplateSendFields';
 import { Alert, Badge, Button, Card, Field, Input, LoadError, Select, Spinner, Toggle, cn, errorMessage, fieldError } from '../../components/ui';
 import {
   ApiError,
@@ -1150,9 +1151,18 @@ function MessageEditor({ step, onChange, refs, readOnly }: { step: MessageStepT;
           </div>
         )}
         {template?.requirements.headerMedia && (
-          <Field label={`Header ${template.requirements.headerMedia.toLowerCase()} link`} htmlFor={`media-${step.id}`} hint="A public https link sent with every message.">
-            <Input id={`media-${step.id}`} type="url" disabled={readOnly} placeholder="https://…" value={step.mediaUrl ?? ''} onChange={(e) => onChange({ ...step, mediaUrl: e.target.value.trim() || null })} />
-          </Field>
+          <TemplateMediaField
+            key={template.id}
+            id={`media-${step.id}`}
+            label={`Header ${template.requirements.headerMedia.toLowerCase()}`}
+            format={template.requirements.headerMedia}
+            templateId={template.id}
+            slot="header"
+            saved={template.requirements.savedMedia?.header}
+            value={step.mediaUrl ? { link: step.mediaUrl } : undefined}
+            disabled={readOnly}
+            onChange={(m) => onChange({ ...step, mediaUrl: m?.link ?? null })}
+          />
         )}
         <LabeledToggle label="Use a free message if the 24-hour window is open" checked={step.freeIfWindowOpen} disabled={readOnly} onChange={(freeIfWindowOpen) => onChange({ ...step, freeIfWindowOpen })} />
         <details className="text-sm">
@@ -1164,7 +1174,7 @@ function MessageEditor({ step, onChange, refs, readOnly }: { step: MessageStepT;
       </div>
       <div>
         {template ? (
-          <TemplatePreview components={template.components} headerParams={step.headerVariables.map(sample)} bodyParams={step.bodyVariables.map(sample)} />
+          <TemplatePreview components={template.components} headerParams={step.headerVariables.map(sample)} bodyParams={step.bodyVariables.map(sample)} {...extrasPreview(step.mediaUrl ? { headerMedia: { link: step.mediaUrl } } : {}, template.requirements)} />
         ) : (
           <div className="flex h-full min-h-28 items-center justify-center rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">Choose a template to see the preview</div>
         )}

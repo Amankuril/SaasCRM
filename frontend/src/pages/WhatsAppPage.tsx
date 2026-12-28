@@ -5,17 +5,23 @@ import { TemplatePreview } from '../components/TemplatePreview';
 import { ButtonValueInputs, TemplateExtrasFields, emptyExtras, extrasPreview, needsExtras } from '../components/TemplateSendFields';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, errorMessage, fieldError, LoadError } from '../components/ui';
 import { ApiError, api, type ChatMessage, type ConnectionPayload, type MessageTemplate, type TemplateExtras, type WhatsAppConnection } from '../lib/api';
-import { SignupCancelled, launchEmbeddedSignup } from '../lib/facebook';
+import { SignupCancelled, SignupFailed, launchEmbeddedSignup } from '../lib/facebook';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { useAuth } from '../auth/AuthContext';
 import { formatPhone } from '../lib/phone';
 
+interface SignupOutcome {
+  pin: string | null;
+  warning: string | null;
+  otherApps: string[];
+}
+
 export function WhatsAppPage() {
   const { workspace, can } = useWorkspace();
   const { user } = useAuth();
   // Result of a Facebook signup, kept here because the connect card unmounts once connected.
-  const [signup, setSignup] = useState<{ pin: string | null; warning: string | null } | null>(null);
+  const [signup, setSignup] = useState<SignupOutcome | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const query = useQuery({
     queryKey: ['whatsapp', workspace.id],
@@ -56,6 +62,11 @@ export function WhatsAppPage() {
                     </>
                   )}
                 </>
+              )}
+              {signup.otherApps.length > 0 && (
+                <p className="mt-1">
+                  This WhatsApp account is also connected to {signup.otherApps.join(', ')}. Customer messages reach every connected app, so automatic replies there keep running too.
+                </p>
               )}
             </Alert>
           )}
@@ -101,6 +112,16 @@ export function WhatsAppPage() {
   );
 }
 
+interface NumberChoice {
+  wabaId: string;
+  phoneNumberId: string;
+  displayPhoneNumber: string;
+  verifiedName: string | null;
+  inUse: boolean;
+}
+
+type SignupResponse = ({ connection: WhatsAppConnection } & SignupOutcome) | { connection: null; choices: NumberChoice[]; resumeToken: string };
+
 function ConnectCard({
   sandbox,
   embeddedSignup,
@@ -108,25 +129,41 @@ function ConnectCard({
 }: {
   sandbox: boolean;
   embeddedSignup: ConnectionPayload['embeddedSignup'];
-  onSignedUp: (result: { pin: string | null; warning: string | null }) => void;
+  onSignedUp: (result: SignupOutcome) => void;
 }) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const [showManual, setShowManual] = useState(!embeddedSignup.enabled);
+  // Several numbers in the shared account: the user picks one.
+  const [choice, setChoice] = useState<{ numbers: NumberChoice[]; resumeToken: string } | null>(null);
+  const finish = (body: object) => api.post<SignupResponse>(`/workspaces/${workspace.id}/whatsapp/connection/embedded-signup`, body);
+  const onFinished = (res: SignupResponse) => {
+    if (!res.connection) return setChoice({ numbers: res.choices, resumeToken: res.resumeToken });
+    setChoice(null);
+    onSignedUp({ pin: res.pin, warning: res.warning, otherApps: res.otherApps });
+    void queryClient.invalidateQueries({ queryKey: ['whatsapp', workspace.id] });
+    void queryClient.invalidateQueries({ queryKey: ['workspace', workspace.id] });
+  };
   const facebook = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (businessApp: boolean) => {
       if (!embeddedSignup.enabled) throw new Error('Facebook signup is not set up.');
-      const result = await launchEmbeddedSignup({ appId: embeddedSignup.appId, configId: embeddedSignup.configId, version: embeddedSignup.graphVersion });
-      // The code expires ~30 seconds after the popup closes: send it straight away.
-      return api.post<{ pin: string | null; warning: string | null }>(`/workspaces/${workspace.id}/whatsapp/connection/embedded-signup`, result);
+      setChoice(null);
+      const result = await launchEmbeddedSignup({ appId: embeddedSignup.appId, configId: embeddedSignup.configId, version: embeddedSignup.graphVersion, businessApp }).catch((err: Error) => {
+        // Keep what the popup said: nothing about it reaches the server otherwise.
+        const details = err instanceof SignupFailed ? err.details : {};
+        void api.post(`/workspaces/${workspace.id}/whatsapp/connection/signup-error`, { message: err.message.slice(0, 500), ...details }).catch(() => undefined);
+        throw err;
+      });
+      // The code works once and expires quickly: send it straight away.
+      return finish(result);
     },
-    onSuccess: (res) => {
-      onSignedUp({ pin: res.pin, warning: res.warning });
-      void queryClient.invalidateQueries({ queryKey: ['whatsapp', workspace.id] });
-      void queryClient.invalidateQueries({ queryKey: ['workspace', workspace.id] });
-    },
+    onSuccess: onFinished,
   });
-  const facebookError = facebook.error instanceof SignupCancelled ? null : facebook.error;
+  const pick = useMutation({
+    mutationFn: (n: NumberChoice) => finish({ resumeToken: choice!.resumeToken, wabaId: n.wabaId, phoneNumberId: n.phoneNumberId }),
+    onSuccess: onFinished,
+  });
+  const facebookError = pick.error ?? facebook.error;
   const [form, setForm] = useState({ wabaId: '', phoneNumberId: '', accessToken: '' });
   const connect = useMutation({
     mutationFn: () => api.put(`/workspaces/${workspace.id}/whatsapp/connection`, form),
@@ -150,15 +187,49 @@ function ConnectCard({
       {embeddedSignup.enabled ? (
         <div className="mt-4 rounded-xl border border-slate-200 p-5 text-center">
           <p className="text-sm text-slate-600">Log in with Facebook, pick or create your WhatsApp Business account, and add your number. We do the rest.</p>
-          <Button className="mt-4 bg-[#1877F2] hover:bg-[#166FE5]" loading={facebook.isPending} onClick={() => facebook.mutate()}>
+          <Button className="mt-4 bg-[#1877F2] hover:bg-[#166FE5]" loading={facebook.isPending && !facebook.variables} disabled={facebook.isPending} onClick={() => facebook.mutate(false)}>
             <FacebookIcon /> Connect WhatsApp with Facebook
           </Button>
+          <div className="mt-3">
+            <Button variant="secondary" loading={facebook.isPending && facebook.variables} disabled={facebook.isPending} onClick={() => facebook.mutate(true)}>
+              My number is on the WhatsApp Business app
+            </Button>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">The second button keeps the number working in the WhatsApp Business app on your phone.</p>
           {facebook.isPending && <p className="mt-2 text-xs text-slate-500">Finish the steps in the Facebook window…</p>}
           {facebookError != null && (
             <div className="mt-3 text-left">
-              <Alert>{facebookError instanceof Error && !(facebookError instanceof ApiError) ? facebookError.message : errorMessage(facebookError)}</Alert>
+              <Alert tone={facebookError instanceof SignupCancelled ? 'info' : 'error'}>{facebookError instanceof Error && !(facebookError instanceof ApiError) ? facebookError.message : errorMessage(facebookError)}</Alert>
             </div>
           )}
+          {choice && (
+            <div className="mt-4 text-left">
+              <p className="text-sm font-medium text-slate-800">Which number do you want to connect?</p>
+              <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                {choice.numbers.map((n) => (
+                  <li key={n.phoneNumberId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="block font-medium text-slate-800">{n.displayPhoneNumber}</span>
+                      <span className="block truncate text-xs text-slate-500">{n.inUse ? 'Already connected to another workspace' : n.verifiedName}</span>
+                    </span>
+                    <Button variant="secondary" loading={pick.isPending && pick.variables.phoneNumberId === n.phoneNumberId} disabled={n.inUse || pick.isPending} onClick={() => pick.mutate(n)}>
+                      Connect
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <details className="mt-4 text-left text-sm text-slate-600">
+            <summary className="cursor-pointer font-medium text-slate-700">Number not listed, or shown as “Ineligible”?</summary>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5">
+              <li>It is used in the WhatsApp Business app: use the second button above.</li>
+              <li>It belongs to another business portfolio: log in with the Facebook account that manages that portfolio, and choose the same portfolio in the window.</li>
+              <li>It is connected through another provider: choose the WhatsApp Business account that already has the number, instead of adding the number again.</li>
+              <li>It is on the normal WhatsApp app: move it to the WhatsApp Business app first.</li>
+            </ul>
+            <p className="mt-2">Do not delete the number or its WhatsApp account to fix this. Ask support first.</p>
+          </details>
         </div>
       ) : (
         <p className="mt-1 text-sm text-slate-500">
@@ -286,7 +357,7 @@ function ConnectionCard({ connection, canManage, onReconnect }: { connection: Wh
         {connection.status === 'connected' ? <Badge tone="green">Connected</Badge> : <Badge tone="red">Needs attention</Badge>}
       </div>
 
-      {canManage && connection.connectedVia === 'embedded_signup' && !connection.registered && <RegisterNumber />}
+      {canManage && connection.connectedVia === 'embedded_signup' && !connection.registered && !connection.onBusinessApp && <RegisterNumber />}
       {connection.status === 'error' && (
         <div className="mt-4">
           <Alert>
@@ -319,6 +390,7 @@ function ConnectionCard({ connection, canManage, onReconnect }: { connection: Wh
       </dl>
       <p className="mt-3 text-xs text-slate-400">
         Phone number ID {connection.phoneNumberId} · WABA {connection.wabaId} · {connection.connectedVia === 'embedded_signup' ? 'connected with Facebook' : 'connected manually'}
+        {connection.onBusinessApp && ' · also used in the WhatsApp Business app'}
       </p>
 
       {canManage && (
@@ -458,12 +530,12 @@ function SendTestCard() {
                     </Field>
                   ))}
                   <ButtonValueInputs requirements={template.requirements} values={buttonParams} onChange={setButtonParams} error={err} />
-                  <TemplateExtrasFields requirements={template.requirements} value={extras} onChange={setExtras} error={err} />
+                  <TemplateExtrasFields templateId={template.id} requirements={template.requirements} value={extras} onChange={setExtras} error={err} />
                   {headerParams.length + bodyParams.length + buttonParams.length === 0 && !needsExtras(template.requirements) && (
                     <p className="text-sm text-slate-500">This template has no variables.</p>
                   )}
                 </div>
-                <TemplatePreview components={template.components} headerParams={headerParams} bodyParams={bodyParams} {...extrasPreview(extras)} />
+                <TemplatePreview components={template.components} headerParams={headerParams} bodyParams={bodyParams} {...extrasPreview(extras, template.requirements)} />
               </div>
             )}
           </>

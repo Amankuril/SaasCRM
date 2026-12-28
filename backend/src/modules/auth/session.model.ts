@@ -9,11 +9,11 @@ const sessionSchema = new Schema(
     previousTokenHash: { type: String, default: null, index: true },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
-    // `replaced`: the account logged in somewhere else (one business session at a time).
+    // `replaced`: logged out from another device (the device list, or a login over the device limit).
     revokedReason: { type: String, enum: ['logout', 'replaced', 'reuse', null], default: null },
-    // `admin` sessions (Super Admin portal) are not limited to one at a time.
+    // `admin` sessions (Super Admin portal) do not count towards the device limit.
     portal: { type: String, enum: ['app', 'admin'], default: 'app' },
-    // Heartbeat from an open tab; a session seen recently counts as "logged in elsewhere".
+    // Heartbeat from an open tab, shown in the device list.
     lastSeenAt: { type: Date, default: () => new Date() },
     lastUsedAt: { type: Date, default: () => new Date() },
     userAgent: { type: String, default: null },

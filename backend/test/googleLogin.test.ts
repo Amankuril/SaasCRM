@@ -47,9 +47,7 @@ describe('sign in with Google', () => {
   it('logs into an existing account with the same email', async () => {
     const existing = await signup({ email: 'priya@gmail.com' });
     const token = tokenOf(await googleRoundTrip());
-    // Still signed in from sign-up: the usual "already logged in elsewhere" check applies.
-    expect((await api().post('/api/auth/login/verify').send({ challengeToken: token })).body.error.code).toBe('SESSION_ACTIVE');
-    const res = await api().post('/api/auth/login/verify').send({ challengeToken: token, force: true }).expect(200);
+    const res = await api().post('/api/auth/login/verify').send({ challengeToken: token }).expect(200);
     expect(res.body.user.id).toBe(existing.id);
     expect(await User.countDocuments({ email: 'priya@gmail.com' })).toBe(1);
   });

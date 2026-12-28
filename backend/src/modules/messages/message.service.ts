@@ -7,7 +7,7 @@ import { countryOf, findOrCreateContact, isInServiceWindow, normalizePhone } fro
 import { invalidatePricingRollup } from '../reports/messagePricing.service.js';
 import { syncSequenceMessage } from '../sequences/sequence.engine.js';
 import { MessageTemplate, type TemplateDoc } from '../templates/template.model.js';
-import { checkSendValues, pinOfferExpiry, sendRequirements, toSendParams, type TemplateExtras } from '../templates/templateSend.js';
+import { checkSendValues, pinOfferExpiry, sendRequirements, toSendParams, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import { Form } from '../forms/form.model.js';
 import { newFlowToken } from '../forms/flowToken.js';
 import type { UserDoc } from '../auth/user.model.js';
@@ -195,7 +195,7 @@ async function syncReminder(message: MessageDoc) {
 
 /** Snapshot of the template + rendered parameters, so history stays accurate if the template changes. */
 export function buildTemplateContent(template: TemplateDoc, headerParams: string[], bodyParams: string[], buttonParams: string[] = [], rawExtras: TemplateExtras = {}) {
-  const extras = pinOfferExpiry(rawExtras);
+  const extras = pinOfferExpiry(withSavedMedia(template, rawExtras));
   if (template.status !== 'APPROVED') {
     throw new AppError(422, 'TEMPLATE_NOT_APPROVED', `Template "${template.name}" is ${template.status.toLowerCase()}, not approved.`);
   }

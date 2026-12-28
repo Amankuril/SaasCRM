@@ -2,7 +2,7 @@ import { Router, type CookieOptions, type Request, type Response } from 'express
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { env, isProd, isTest } from '../../config/env.js';
-import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound, unauthorized } from '../../lib/errors.js';
 import { getMailer, loginCodeEmail } from '../../lib/mailer.js';
 import { generateOpaqueToken, hashToken } from '../../lib/tokens.js';
 import { emailSchema, parse, passwordSchema } from '../../lib/validate.js';
@@ -14,20 +14,21 @@ import {
   CODE_MAX_SENDS,
   CODE_RESEND_SECONDS,
   CODE_TTL_MINUTES,
-  activeAppSessions,
+  appSessions,
   assertNotLocked,
   clearFailedLogins,
+  closeAppSession,
   codeMatches,
   describeDevice,
   hashLoginCode,
   maskEmail,
   newLoginCode,
   recordFailedLogin,
-  replaceAppSessions,
   hashPassword,
   revokeSessionByToken,
   rotateSession,
   startSession,
+  toPublicDevice,
   verifyPassword,
   type IssuedTokens,
 } from './auth.service.js';
@@ -200,7 +201,7 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
   const tokenHash = hashToken(challengeToken);
   const code = newLoginCode();
   // OTP_BYPASS_EMAILS: the challenge starts verified and no code is sent; the browser goes
-  // straight to /login/verify (which still handles "logged in elsewhere").
+  // straight to /login/verify (which still applies the device limit).
   const bypass = env.OTP_BYPASS_EMAILS.has(user.email);
   const challenge = await LoginChallenge.create({
     userId: user._id,
@@ -256,8 +257,8 @@ async function findChallenge(token: unknown) {
 const verifySchema = z.object({
   challengeToken: z.string().min(1).max(200),
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.').optional(),
-  // "Log in here": close the session open on another browser.
-  force: z.boolean().default(false),
+  // Over the device limit: the device to log out to make room.
+  removeSessionId: z.string().regex(/^[a-f0-9]{24}$/).optional(),
 });
 
 authRouter.post('/login/verify', authLimiter, async (req, res) => {
@@ -278,17 +279,21 @@ authRouter.post('/login/verify', authLimiter, async (req, res) => {
 
   const user = await User.findById(challenge.userId);
   if (!user || user.status !== 'active') throw unauthorized('Your account has been disabled.', 'ACCOUNT_INACTIVE');
-  const [active] = await activeAppSessions(user._id);
-  if (active && !body.force) {
-    throw new AppError(409, 'SESSION_ACTIVE', 'This account is already logged in on another browser or tab.', {
-      device: describeDevice(active.userAgent),
-      lastSeenAt: active.lastSeenAt.toISOString(),
+  // Logging in again in the same browser replaces its own session, so it never fills the limit.
+  const cookie: unknown = req.cookies?.[REFRESH_COOKIE];
+  if (typeof cookie === 'string' && cookie) await Session.updateOne({ tokenHash: hashToken(cookie), userId: user._id, portal: 'app', revokedAt: null }, { revokedAt: new Date(), revokedReason: 'logout' });
+  if (body.removeSessionId) await closeAppSession(user._id, body.removeSessionId);
+  const limit = (await platformSettings()).maxDevices;
+  const open = await appSessions(user._id);
+  if (open.length >= limit) {
+    throw new AppError(409, 'DEVICE_LIMIT', `This account is already logged in on ${open.length} devices, and the limit is ${limit}. Log one out to continue.`, {
+      limit,
+      devices: open.map((s) => toPublicDevice(s)),
     });
   }
 
   challenge.usedAt = new Date();
   await challenge.save();
-  await replaceAppSessions(user._id);
   user.lastLoginAt = new Date();
   user.emailVerifiedAt ??= new Date();
   await user.save();
@@ -395,7 +400,20 @@ authRouter.post('/password/resend', authLimiter, async (req, res) => {
   res.json({ expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
 });
 
-/** Open tabs check in every minute: keeps the session "in use" and learns if it was replaced. */
+/** Settings > Active devices: where this account is logged in. */
+authRouter.get('/sessions', requireAuth, async (req, res) => {
+  const [sessions, settings] = await Promise.all([appSessions(req.user!._id), platformSettings()]);
+  res.json({ limit: settings.maxDevices, devices: sessions.map((s) => toPublicDevice(s, req.sessionId)) });
+});
+
+authRouter.delete('/sessions/:sessionId', requireAuth, async (req, res) => {
+  const id = String(req.params.sessionId);
+  if (id === req.sessionId) throw badRequest('CURRENT_DEVICE', 'This is the device you are using. Use "Log out" instead.');
+  if (!(await closeAppSession(req.user!._id, id))) throw notFound('That device is already logged out.');
+  res.status(204).end();
+});
+
+/** Open tabs check in every minute: keeps "last active" fresh and learns if the device was logged out. */
 authRouter.post('/heartbeat', requireAuth, async (req, res) => {
   await Session.updateOne({ _id: req.sessionId, revokedAt: null }, { lastSeenAt: new Date() });
   res.status(204).end();

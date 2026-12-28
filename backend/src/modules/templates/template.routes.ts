@@ -5,6 +5,7 @@ import { uploadFileName } from '../../lib/fileName.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
+import { can, type Role } from '../roles.js';
 import { credentialsOf, getConnection, providerToAppError } from '../whatsapp/connection.service.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
 import { CommunityTemplate, stripMedia, toPublicCommunityTemplate } from './community.model.js';
@@ -24,6 +25,9 @@ import {
   templateInputSchema,
   templateUsage,
 } from './template.service.js';
+import { toPublicFile } from '../files/file.routes.js';
+import { isSendable, storeFile } from '../files/file.service.js';
+import { hasSavedMedia, uploadSendMedia, type MediaSlot } from './templateMedia.js';
 import { checkWebhookSetup, ensureSubscribed, syncStatus, syncTemplates } from './templateSync.js';
 
 const listSchema = z.object({
@@ -110,7 +114,10 @@ templateRouter.post(
     assertConnected(conn);
     try {
       const handle = await whatsappProvider().uploadTemplateMedia(credentialsOf(conn), { data: req.body, mimeType, fileName });
-      res.status(201).json({ handle });
+      // Meta's handle only covers the review. Keep the file too, so sends can attach it. A sample
+      // over WhatsApp's sending limit is still fine for review, but cannot be sent.
+      const file = isSendable(mimeType, req.body.length) ? (await storeFile(req.workspace!._id, req.user!._id, { data: req.body, mimeType, name: fileName })).file : null;
+      res.status(201).json({ handle, file: file ? toPublicFile(file) : null });
     } catch (err) {
       throw providerToAppError(err, 'Could not upload this file to WhatsApp');
     }
@@ -246,6 +253,25 @@ templateRouter.delete('/:templateId', requirePermission('templates:manage'), asy
     metadata: { name: template.name, language: template.language },
   });
   res.status(204).end();
+});
+
+/**
+ * A file picked while sending this template. `remember=true` saves it on the template, so
+ * later sends (chat, campaigns, automations, API) attach it by themselves.
+ */
+templateRouter.post('/:templateId/media', requirePermission('messages:send'), express.raw({ type: MEDIA_TYPES, limit: `${MAX_UPLOAD_MB + 1}mb` }), async (req, res) => {
+  const { slot, remember } = parse(z.object({ slot: z.string().regex(/^(header|card-\d)$/).default('header'), remember: z.enum(['true', 'false']).default('false') }), req.query);
+  const template = await loadTemplate(req);
+  // Agents may add a missing file; replacing the one everybody sends needs template rights.
+  if (remember === 'true' && hasSavedMedia(template, slot as MediaSlot) && !can(req.membership!.role as Role, 'templates:manage')) throw forbidden();
+  const file = await uploadSendMedia(
+    template,
+    req.user!._id,
+    slot as MediaSlot,
+    { data: req.body, mimeType: String(req.headers['content-type'] ?? '').split(';')[0]!.trim(), name: uploadFileName(req.headers['x-file-name'], 'file') },
+    remember === 'true',
+  );
+  res.status(201).json({ file: toPublicFile(file), template: toPublicTemplate(template) });
 });
 
 templateRouter.post('/:templateId/duplicate', requirePermission('templates:manage'), async (req, res) => {
