@@ -27,10 +27,10 @@ export async function calendarToken(conn: Pick<CalendarConnectionDoc, 'workspace
   return accessToken;
 }
 
-const SOURCE_LABEL: Record<string, string> = { ai_assistant: 'AI agent', flow: 'a flow', manual: 'the inbox', api: 'the API', form: 'a form', reminder: 'a reminder' };
+const SOURCE_LABEL: Record<string, string> = { ai_assistant: 'AI agent', flow: 'a flow', manual: 'the inbox', api: 'the API', form: 'a form', reminder: 'a reminder', booking_page: 'the booking page', calling: 'Calling', whatsapp: 'WhatsApp' };
 
 async function eventFor(a: AppointmentDoc, conn: CalendarConnectionDoc, timeZone: string): Promise<CalendarEvent> {
-  const contact = await Contact.findOne({ _id: a.contactId, workspaceId: a.workspaceId }).select('name profileName phoneE164').lean();
+  const contact = await Contact.findOne({ _id: a.contactId, workspaceId: a.workspaceId }).select('name profileName phoneE164 email').lean();
   const who = contact ? contact.name || contact.profileName || contact.phoneE164 : 'Customer';
   return {
     summary: `${a.service} · ${who}`,
@@ -39,6 +39,7 @@ async function eventFor(a: AppointmentDoc, conn: CalendarConnectionDoc, timeZone
     end: new Date(a.startAt.getTime() + a.durationMinutes * 60_000),
     timeZone,
     reminderMinutes: conn.reminderMinutes.length ? conn.reminderMinutes : [30, 10],
+    inviteEmail: conn.inviteCustomers ? (contact?.email ?? null) : null,
   };
 }
 
@@ -61,7 +62,7 @@ export async function syncAppointment(workspaceId: Types.ObjectId, appointmentId
     if (!a) return;
     if (['cancelled', 'no_show'].includes(a.status)) {
       if (a.googleEventId) await client.deleteEvent(token, conn.calendarId, a.googleEventId).catch(ignoreGone);
-      a.set({ googleEventId: null, calendarError: null });
+      a.set({ googleEventId: null, googleStartAt: null, googleEndAt: null, calendarError: null });
       await a.save();
       return;
     }
@@ -76,7 +77,7 @@ export async function syncAppointment(workspaceId: Types.ObjectId, appointmentId
         a.googleEventId = await client.createEvent(token, conn.calendarId, event);
       }
     } else a.googleEventId = await client.createEvent(token, conn.calendarId, event);
-    a.calendarError = null;
+    a.set({ calendarError: null, googleStartAt: event.start, googleEndAt: event.end });
     await a.save();
     await CalendarConnection.updateOne({ _id: conn._id, workspaceId }, { lastError: null, lastSyncedAt: new Date() });
   } catch (err) {

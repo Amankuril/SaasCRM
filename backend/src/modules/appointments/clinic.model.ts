@@ -75,6 +75,10 @@ const settingsSchema = new Schema(
     address: { type: String, trim: true, maxlength: 300, default: '' },
     reminder24h: { type: reminderSchema, default: () => ({}) },
     reminder2h: { type: reminderSchema, default: () => ({}) },
+    /** WhatsApp message after a booking or change made outside the chat (booking page, team, Google). */
+    confirmation: { type: reminderSchema, default: () => ({}) },
+    /** Held while a booking is written, so one time is never given to two customers. */
+    bookingLockUntil: { type: Date, default: null },
     /** Lead status in Calling/RMDialer when the appointment changes. Empty = leave it. */
     statusMap: {
       booked: { type: String, default: 'Qualified' },

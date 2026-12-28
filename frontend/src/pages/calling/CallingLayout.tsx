@@ -27,7 +27,7 @@ export function CallingLayout() {
           { to: `${base}/reports`, label: 'Reports', icon: BarChart3 },
           { to: `${base}/team`, label: 'Callers', icon: UserCog },
           { to: `${base}/automations`, label: 'Automations', icon: Workflow },
-          ...(manage ? [{ to: `${base}/clinic`, label: 'Clinic setup', icon: Stethoscope }, { to: `${base}/settings`, label: 'Settings', icon: Settings }] : []),
+          ...(manage ? [{ to: `${base}/clinic`, label: 'Booking setup', icon: Stethoscope }, { to: `${base}/settings`, label: 'Settings', icon: Settings }] : []),
         ]}
       />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">

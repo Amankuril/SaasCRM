@@ -44,6 +44,8 @@ export interface OneTimePayment {
   paymentId: string;
   amount: number;
   currency: string;
+  /** False while the bank has only authorised it (the webhook reports the capture later). */
+  captured?: boolean;
 }
 
 export interface BillingProvider {
@@ -53,6 +55,8 @@ export interface BillingProvider {
   /** One-time purchase (feature unlocks). */
   createOrder?(args: { amount: number; currency: string; receipt: string; notes: Record<string, string> }): Promise<OneTimeOrder>;
   confirmOrder?(proof: { orderId: string; paymentId: string; signature: string }): Promise<OneTimePayment>;
+  /** The captured payment of an order, if any: finds payments whose confirmation never reached us. */
+  findOrderPayment?(orderId: string): Promise<OneTimePayment | null>;
   /** Paid one-time orders inside a webhook whose signature parseWebhook() already checked. */
   parseOrderPayments?(raw: Buffer): OneTimePayment[];
   /** Verifies the signature and normalizes the payload. Throws 401 on a bad signature. */
@@ -179,7 +183,13 @@ export class RazorpayProvider implements BillingProvider {
     if (received.length !== expected.length || !timingSafeEqual(received, expected)) throw new AppError(400, 'PAYMENT_NOT_VERIFIED', 'This payment could not be verified. If money was deducted, it will be confirmed or refunded automatically.');
     const pay = await this.call<{ amount?: number; currency?: string; status?: string; order_id?: string }>(`/payments/${encodeURIComponent(proof.paymentId)}`);
     if (pay.status === 'failed' || pay.order_id !== proof.orderId) throw new AppError(402, 'PAYMENT_FAILED', 'The payment did not go through. Try again.');
-    return { orderId: proof.orderId, paymentId: proof.paymentId, amount: Number(pay.amount ?? 0), currency: String(pay.currency ?? 'INR') };
+    return { orderId: proof.orderId, paymentId: proof.paymentId, amount: Number(pay.amount ?? 0), currency: String(pay.currency ?? 'INR'), captured: pay.status === 'captured' };
+  }
+
+  async findOrderPayment(orderId: string): Promise<OneTimePayment | null> {
+    const res = await this.call<{ items?: { id: string; amount: number; currency: string; status: string }[] }>(`/orders/${encodeURIComponent(orderId)}/payments`);
+    const pay = res.items?.find((p) => p.status === 'captured');
+    return pay ? { orderId, paymentId: pay.id, amount: pay.amount, currency: pay.currency, captured: true } : null;
   }
 
   parseOrderPayments(raw: Buffer): OneTimePayment[] {

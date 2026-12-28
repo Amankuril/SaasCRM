@@ -18,19 +18,19 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-/** Public: patients pick a service, doctor, day and time. */
+/** Public: patients pick a service, person, day and time. */
 export function BookingPage() {
   const { workspaceId = '' } = useParams();
   const info = useQuery({ queryKey: ['book', workspaceId], queryFn: () => call<Info>(workspaceId), retry: false });
   const tz = info.data?.clinic.timezone ?? 'Asia/Kolkata';
   const days = Array.from({ length: Math.min(14, info.data?.clinic.maxDaysAhead ?? 14) }, (_, i) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(Date.now() + i * 86_400_000)));
-  const [f, setF] = useState({ serviceId: '', doctorId: '', date: '', startAt: '', name: '', phone: '', note: '' });
+  const [f, setF] = useState({ serviceId: '', doctorId: '', date: '', startAt: '', name: '', phone: '', email: '', note: '' });
   const serviceId = f.serviceId || info.data?.services[0]?.id || '';
   const date = f.date || days[0] || '';
   const service = info.data?.services.find((s) => s.id === serviceId);
   const doctors = (info.data?.doctors ?? []).filter((d) => !service?.doctorIds.length || service.doctorIds.includes(d.id));
   const slots = useQuery({ queryKey: ['book-slots', workspaceId, serviceId, f.doctorId, date], queryFn: () => call<{ slots: { startAt: string; label: string }[] }>(`${workspaceId}/slots?date=${date}&serviceId=${serviceId}${f.doctorId ? `&doctorId=${f.doctorId}` : ''}`), enabled: !!serviceId && !!date });
-  const book = useMutation({ mutationFn: () => call<{ booked: { service: string; doctor: string | null; when: string; status: string } }>(workspaceId, { method: 'POST', body: JSON.stringify({ name: f.name, phone: f.phone, note: f.note, serviceId, doctorId: f.doctorId || null, startAt: f.startAt }) }), onError: (e) => e instanceof ApiError && e.code === 'SLOT_TAKEN' && (setF({ ...f, startAt: '' }), void slots.refetch()) });
+  const book = useMutation({ mutationFn: () => call<{ booked: { service: string; doctor: string | null; when: string; status: string; calendarUrl: string | null } }>(workspaceId, { method: 'POST', body: JSON.stringify({ name: f.name, phone: f.phone, email: f.email, note: f.note, serviceId, doctorId: f.doctorId || null, startAt: f.startAt }) }), onError: (e) => e instanceof ApiError && e.code === 'SLOT_TAKEN' && (setF({ ...f, startAt: '' }), void slots.refetch()) });
 
   if (info.isLoading) return <Spinner />;
   if (info.error) return <div className="mx-auto max-w-lg p-6"><Alert>{errorMessage(info.error)}</Alert></div>;
@@ -43,7 +43,8 @@ export function BookingPage() {
           <h1 className="mt-3 text-xl font-medium">{book.data.booked.status === 'requested' ? 'Request received' : 'You are booked'}</h1>
           <p className="mt-2 text-slate-600">{book.data.booked.service}{book.data.booked.doctor && ` with ${book.data.booked.doctor}`}</p>
           <p className="text-slate-600">{book.data.booked.when}</p>
-          {book.data.booked.status === 'requested' && <p className="mt-3 text-sm text-slate-500">The clinic will confirm on WhatsApp shortly.</p>}
+          {book.data.booked.status === 'requested' && <p className="mt-3 text-sm text-slate-500">We will confirm it soon.</p>}
+          {book.data.booked.calendarUrl && <a href={book.data.booked.calendarUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"><CalendarCheck className="size-4" /> Add to Google Calendar</a>}
           {d.clinic.address && <p className="mt-3 text-sm text-slate-500">{d.clinic.address}</p>}
         </Card>
       </div>
@@ -63,9 +64,9 @@ export function BookingPage() {
           </Select>
         </Field>
         {doctors.length > 1 && (
-          <Field label="Doctor" htmlFor="doc">
+          <Field label="With" htmlFor="doc">
             <Select id="doc" value={f.doctorId} onChange={(e) => setF({ ...f, doctorId: e.target.value, startAt: '' })}>
-              <option value="">Any doctor</option>
+              <option value="">Anyone available</option>
               {doctors.map((x) => <option key={x.id} value={x.id}>{x.name}{x.specialty && ` · ${x.specialty}`}</option>)}
             </Select>
           </Field>
@@ -100,8 +101,9 @@ export function BookingPage() {
           <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), book.mutate())}>
             <Field label="Your name" htmlFor="nm" error={fieldError(book.error, 'name')}><Input id="nm" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required autoComplete="name" /></Field>
             <Field label="WhatsApp number" htmlFor="ph" error={fieldError(book.error, 'phone')}><Input id="ph" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required inputMode="tel" autoComplete="tel" /></Field>
+            <Field label="Email (optional)" htmlFor="em" error={fieldError(book.error, 'email')}><Input id="em" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" /></Field>
             <Field label="Anything we should know? (optional)" htmlFor="nt"><Input id="nt" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-            {book.error && !fieldError(book.error, 'phone') && <Alert>{errorMessage(book.error)}</Alert>}
+            {book.error && !fieldError(book.error, 'phone') && !fieldError(book.error, 'email') && <Alert>{errorMessage(book.error)}</Alert>}
             <Button type="submit" className="w-full" loading={book.isPending}>Book appointment</Button>
           </form>
         </Card>

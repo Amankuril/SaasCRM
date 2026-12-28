@@ -19,7 +19,7 @@ import { templateExtrasSchema } from '../templates/templateSend.js';
  *  - wait_reply: "replied", "no_reply"
  *  - time_check: "true", "false"
  *  - loop: "item" (once per item), "done"
- *  - book_appointment: "booked", "no_reply"
+ *  - book_appointment: "booked", "no_reply"; from the booking setup also "rescheduled" / "cancelled" and "none"
  *  - google_sheets: "success", "failed"
  */
 export const NODE_TYPES = [
@@ -352,15 +352,28 @@ export const nodeConfigSchemas = {
     items: z.string().trim().min(1, 'Enter the items to loop over.').max(2000),
   }),
   book_appointment: z.object({
-    service: z.string().trim().min(1, 'Name the service or appointment type.').max(120),
+    // setup: services, staff, hours and holidays from the booking setup. custom: the times typed in this step.
+    mode: z.enum(['custom', 'setup']).default('custom'),
+    operation: z.enum(['book', 'reschedule', 'cancel']).default('book'),
+    serviceId: z.string().regex(/^[a-f0-9]{24}$/).nullable().default(null),
+    askStaff: z.boolean().default(false),
+    service: z.string().trim().max(120).default('Appointment'),
     durationMinutes: z.number().int().min(5).max(24 * 60).default(30),
-    datePrompt: z.string().trim().min(1, 'Write the message that asks for a date.').max(1024),
-    timePrompt: z.string().trim().min(1, 'Write the message that asks for a time.').max(1024),
+    datePrompt: z.string().trim().max(1024).default(''),
+    timePrompt: z.string().trim().max(1024).default(''),
     confirmation: z.string().trim().max(1024).default(''),
     daysAhead: z.number().int().min(1).max(10).default(7),
-    workingDays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one working day.').max(7),
-    slots: z.array(clock).min(1, 'Add at least one time slot.').max(10, 'Offer at most 10 time slots.'),
+    workingDays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+    slots: z.array(clock).max(10, 'Offer at most 10 time slots.').default([]),
     timeoutMinutes,
+  }).superRefine((c, ctx) => {
+    if (c.mode === 'setup') return;
+    const need = (ok: boolean, path: string, message: string) => ok || ctx.addIssue({ code: 'custom', path: [path], message });
+    need(!!c.service, 'service', 'Name the service or appointment type.');
+    need(!!c.datePrompt, 'datePrompt', 'Write the message that asks for a date.');
+    need(!!c.timePrompt, 'timePrompt', 'Write the message that asks for a time.');
+    need(c.workingDays.length > 0, 'workingDays', 'Choose at least one working day.');
+    need(c.slots.length > 0, 'slots', 'Add at least one time slot.');
   }),
   create_ticket: z.object({
     title: z.string().trim().min(1, 'Enter the ticket title.').max(200),
@@ -398,8 +411,11 @@ export function outputHandles(node: GraphNode): string[] {
       return ['true', 'false'];
     case 'loop':
       return ['item', 'done'];
-    case 'book_appointment':
-      return ['booked', 'no_reply'];
+    case 'book_appointment': {
+      if (node.data.mode !== 'setup') return ['booked', 'no_reply'];
+      const outcome = { book: 'booked', reschedule: 'rescheduled', cancel: 'cancelled' }[(node.data.operation as 'book') ?? 'book'];
+      return [outcome, 'none', 'no_reply'];
+    }
     case 'google_sheets':
       return ['success', 'failed'];
     case 'resolve_chat':

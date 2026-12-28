@@ -258,16 +258,20 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
   },
   book_appointment: {
     label: 'Book Appt.',
-    description: 'Let the customer pick a date and time',
+    description: 'Book, move or cancel an appointment',
     icon: CalendarCheck,
     accent: 'bg-slate-50 text-slate-600 ring-slate-200',
     group: 'Logic & Flow',
     defaults: () => ({
+      mode: 'setup',
+      operation: 'book',
+      serviceId: null,
+      askStaff: false,
       service: 'Appointment',
       durationMinutes: 30,
       datePrompt: 'Which day works for you?',
       timePrompt: 'Pick a time.',
-      confirmation: 'Your appointment is booked for {{vars.appointment_date}} at {{vars.appointment_time}}.',
+      confirmation: '',
       daysAhead: 7,
       workingDays: [1, 2, 3, 4, 5, 6],
       slots: ['10:00', '11:00', '12:00', '15:00', '16:00', '17:00'],
@@ -405,6 +409,10 @@ export function nodeOutputs(node: Pick<FlowGraphNode, 'type' | 'data'>): { id: s
         { id: 'done', label: 'Done' },
       ];
     case 'book_appointment':
+      if (node.data.mode === 'setup') {
+        const done = node.data.operation === 'cancel' ? { id: 'cancelled', label: 'Cancelled' } : node.data.operation === 'reschedule' ? { id: 'rescheduled', label: 'Moved' } : { id: 'booked', label: 'Booked' };
+        return [done, { id: 'none', label: node.data.operation && node.data.operation !== 'book' ? 'Nothing changed' : 'No free time' }, { id: 'no_reply', label: 'No reply' }];
+      }
       return [
         { id: 'booked', label: 'Booked' },
         { id: 'no_reply', label: 'No reply' },
@@ -507,6 +515,7 @@ export function nodeSummary(
     case 'loop':
       return d.items || 'Enter the items…';
     case 'book_appointment':
+      if (d.mode === 'setup') return d.operation === 'cancel' ? 'Cancel an appointment' : d.operation === 'reschedule' ? 'Move an appointment' : 'Book from your booking setup';
       return `${d.service || 'Appointment'} · ${d.slots?.length ?? 0} slot(s) a day`;
     case 'create_ticket':
       return d.title || 'Enter the ticket title…';

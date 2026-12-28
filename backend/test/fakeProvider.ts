@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import {
   ProviderError,
   type OutboundMessage,
+  type PricingPoint,
   type ProviderCredentials,
   type LibraryTemplate,
   type LibraryTemplateDraft,
@@ -85,6 +86,18 @@ export class FakeProvider implements WhatsAppProvider {
   accounts: Record<string, { phoneNumberId: string; displayPhoneNumber: string; verifiedName: string | null }[]> = {};
   onBusinessApp: boolean | null = false;
   otherApps: string[] = [];
+
+  pricingPoints: PricingPoint[] = [];
+  pricingError: Error | null = null;
+
+  async getPricingAnalytics(_c: unknown, { start, end }: { start: Date; end: Date }) {
+    if (this.pricingError) throw this.pricingError;
+    return this.pricingPoints.filter((p) => p.start >= start && p.start < end);
+  }
+
+  async getAccountCurrency(): Promise<string | null> {
+    return 'INR';
+  }
 
   async listSharedAccounts() {
     return Object.keys(this.accounts);

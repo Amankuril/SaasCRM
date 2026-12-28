@@ -5,16 +5,15 @@ import { env } from '../../config/env.js';
 import { AppError, badRequest, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
-import { publish } from '../../realtime/bus.js';
 import { audit } from '../audit/audit.service.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { Workspace } from '../workspaces/workspace.model.js';
-import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { Appointment } from './appointment.model.js';
 import { BlockedSlot, ClinicService, Doctor } from './clinic.model.js';
-import { onAppointmentChanged, whenLabel } from './clinic.service.js';
+import { addToCalendarUrl, bookSlot, notifyCustomer } from './booking.service.js';
+import { whenLabel } from './clinic.service.js';
 import { bookingSettings, freeSlots } from './slots.js';
 
 const id = z.string().regex(/^[a-f0-9]{24}$/);
@@ -51,6 +50,7 @@ clinicRouter.get('/', read, async (req, res) => {
       address: settings.address,
       reminder24h: { enabled: !!settings.reminder24h?.enabled, templateId: settings.reminder24h?.templateId ? String(settings.reminder24h.templateId) : null },
       reminder2h: { enabled: !!settings.reminder2h?.enabled, templateId: settings.reminder2h?.templateId ? String(settings.reminder2h.templateId) : null },
+      confirmation: { enabled: !!settings.confirmation?.enabled, templateId: settings.confirmation?.templateId ? String(settings.confirmation.templateId) : null },
       statusMap: settings.statusMap,
       bookingUrl: `${env.APP_URL.replace(/\/$/, '')}/book/${workspaceId}`,
     },
@@ -72,15 +72,16 @@ const settingsSchema = z.object({
   address: z.string().trim().max(300),
   reminder24h: z.object({ enabled: z.boolean(), templateId: id.nullable() }),
   reminder2h: z.object({ enabled: z.boolean(), templateId: id.nullable() }),
+  confirmation: z.object({ enabled: z.boolean(), templateId: id.nullable() }),
   statusMap: z.object({ booked: z.string().trim().max(60), completed: z.string().trim().max(60), noShow: z.string().trim().max(60), cancelled: z.string().trim().max(60) }),
 }).partial();
 
 clinicRouter.put('/settings', manage, async (req, res) => {
   const body = parse(settingsSchema, req.body);
   const workspaceId = req.workspace!._id;
-  for (const k of ['reminder24h', 'reminder2h'] as const) {
+  for (const k of ['reminder24h', 'reminder2h', 'confirmation'] as const) {
     const r = body[k];
-    if (r?.enabled && !r.templateId) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [`${k}.templateId`]: ['Choose an approved template.'] });
+    if (k !== 'confirmation' && r?.enabled && !r.templateId) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [`${k}.templateId`]: ['Choose an approved template.'] });
     if (r?.templateId && !(await MessageTemplate.exists({ _id: r.templateId, workspaceId }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [`${k}.templateId`]: ['Template not found.'] });
   }
   const s = await bookingSettings(workspaceId);
@@ -227,6 +228,7 @@ const bookSchema = z.object({
   serviceId: id,
   doctorId: id.nullable().optional(),
   startAt: z.string().datetime({ offset: true }),
+  email: z.string().trim().email('Enter a valid email.').max(254).optional().or(z.literal('')),
   note: z.string().trim().max(500).default(''),
   website: z.string().max(0).optional(), // honeypot
 });
@@ -240,33 +242,14 @@ bookingRouter.post('/:workspaceId', async (req, res) => {
   const service = await ClinicService.findOne({ _id: body.serviceId, workspaceId, active: true, bookable: true }).lean();
   if (!service) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { serviceId: ['Choose a service.'] });
   const tz = workspace.timezone;
-  const date = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(body.startAt));
-  const slots = await freeSlots(workspaceId, tz, { date, serviceId: body.serviceId, doctorId: body.doctorId ?? null });
-  const slot = slots.find((s) => new Date(s.startAt).getTime() === new Date(body.startAt).getTime());
-  if (!slot) throw new AppError(409, 'SLOT_TAKEN', 'That time was just taken. Please pick another.');
-  const doctorId = body.doctorId ?? slot.doctorIds[0] ?? null;
   // One open online booking per number per day keeps spam down.
   const contact = await findOrCreateContact(workspaceId, phone, 'booking_page');
   if (!contact.name) await Contact.updateOne({ _id: contact._id, workspaceId }, { $set: { name: body.name } });
   const dup = await Appointment.exists({ workspaceId, contactId: contact._id, source: 'booking_page', status: { $in: ['requested', 'scheduled', 'confirmed'] }, startAt: { $gt: new Date() } });
   if (dup) throw new AppError(409, 'ALREADY_BOOKED', 'You already have an upcoming booking. The clinic will contact you to change it.');
-  const appt = await Appointment.create({ workspaceId, contactId: contact._id, service: service.name, serviceId: service._id, doctorId, startAt: new Date(body.startAt), durationMinutes: service.durationMinutes, notes: body.note, source: 'booking_page', status: settings.requireApproval ? 'requested' : 'scheduled' });
-  // Re-check for a race: if another booking took the doctor meanwhile, undo ours.
-  const end = new Date(appt.startAt.getTime() + appt.durationMinutes * 60_000);
-  const clash = await Appointment.exists({ workspaceId, _id: { $lt: appt._id }, ...(doctorId ? { doctorId } : {}), status: { $in: ['requested', 'scheduled', 'confirmed', 'checked_in'] }, startAt: { $lt: end, $gte: new Date(appt.startAt.getTime() - 600 * 60_000) } }).then(async (hit) => {
-    if (!hit) return false;
-    // Exact check: does our booking now overlap someone booked before us beyond capacity?
-    const before = await Appointment.find({ workspaceId, _id: { $lt: appt._id }, ...(doctorId ? { doctorId } : {}), status: { $in: ['requested', 'scheduled', 'confirmed', 'checked_in'] }, startAt: { $lt: end, $gte: new Date(appt.startAt.getTime() - 600 * 60_000) } }).select('startAt durationMinutes').lean();
-    const overlapping = before.filter((b) => b.startAt.getTime() + (b.durationMinutes ?? 30) * 60_000 > appt.startAt.getTime());
-    return overlapping.length >= (doctorId ? 1 : (settings.parallel ?? 1));
-  });
-  if (clash) {
-    await Appointment.deleteOne({ _id: appt._id, workspaceId });
-    throw new AppError(409, 'SLOT_TAKEN', 'That time was just taken. Please pick another.');
-  }
-  syncAppointmentLater(workspaceId, appt._id);
-  publish(String(workspaceId), { type: 'appointments.changed' });
-  await onAppointmentChanged(workspaceId, appt, null, 'Booking page');
-  const doctor = doctorId ? await Doctor.findOne({ _id: doctorId, workspaceId }).select('name').lean() : null;
-  res.status(201).json({ booked: { service: service.name, doctor: doctor?.name ?? null, when: whenLabel(appt.startAt, tz), status: appt.status } });
+  if (body.email) await Contact.updateOne({ _id: contact._id, workspaceId, email: null }, { $set: { email: body.email.toLowerCase() } });
+  const appt = await bookSlot(workspace, { contactId: contact._id, service: service.name, serviceId: String(service._id), doctorId: body.doctorId ?? null, startAt: new Date(body.startAt), durationMinutes: service.durationMinutes, notes: body.note, source: 'booking_page' }, 'Booking page');
+  await notifyCustomer(workspace, appt, 'booked');
+  const doctor = appt.doctorId ? await Doctor.findOne({ _id: appt.doctorId, workspaceId }).select('name').lean() : null;
+  res.status(201).json({ booked: { service: service.name, doctor: doctor?.name ?? null, when: whenLabel(appt.startAt, tz), status: appt.status, calendarUrl: appt.status === 'requested' ? null : addToCalendarUrl(workspace, appt, settings.address) } });
 });

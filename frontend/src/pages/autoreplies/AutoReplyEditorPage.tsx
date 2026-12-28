@@ -14,6 +14,7 @@ import {
   type AutoReplyActionType,
   type AutoReplyEvent,
   type AutoReplyMatch,
+  type BookingSetup,
   type FlowSummary,
   type MessageSource,
   type MessageTemplate,
@@ -50,6 +51,7 @@ const DEFAULT_CONFIG: Record<AutoReplyActionType, Config> = {
   ai_chatbot: {},
   location: { name: '', address: '' },
   address: { text: 'Please share your delivery address.', country: 'IN' },
+  appointment: { operation: 'book', serviceId: null, askStaff: false },
   template: { templateId: '', headerVariables: [], bodyVariables: [], buttonVariables: [], templateExtras: {} },
   unsubscribe: { text: "You've been unsubscribed and won't receive offers from us. Reply START anytime to subscribe again." },
 };
@@ -403,6 +405,50 @@ function HeaderFooter({ config, setConfig }: { config: Config; setConfig: (p: Co
   );
 }
 
+function AppointmentFields({ config, setConfig }: { config: Config; setConfig: (p: Config) => void }) {
+  const { workspace } = useWorkspace();
+  const setup = useQuery({ queryKey: ['clinic', workspace.id], queryFn: () => api.get<BookingSetup>(`/workspaces/${workspace.id}/clinic`) });
+  return (
+    <>
+      <div>
+        <Label htmlFor="ar-op">What should it do?</Label>
+        <Select id="ar-op" value={config.operation ?? 'book'} onChange={(e) => setConfig({ operation: e.target.value })}>
+          <option value="book">Book an appointment</option>
+          <option value="reschedule">Move an appointment</option>
+          <option value="cancel">Cancel an appointment</option>
+        </Select>
+      </div>
+      {(config.operation ?? 'book') === 'book' && (
+        <>
+          <div>
+            <Label htmlFor="ar-service">Service</Label>
+            <Select id="ar-service" value={config.serviceId ?? ''} onChange={(e) => setConfig({ serviceId: e.target.value || null })}>
+              <option value="">Customer chooses</option>
+              {(setup.data?.services ?? []).filter((s) => s.active || s.id === config.serviceId).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {!config.serviceId && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="accent-brand-600" checked={!!config.askStaff} onChange={(e) => setConfig({ askStaff: e.target.checked })} /> Let the customer choose the staff member
+            </label>
+          )}
+        </>
+      )}
+      <Alert tone="info">
+        The customer picks a free day and time inside WhatsApp. Services, staff, hours and holidays come from your{' '}
+        <Link to={`/w/${workspace.id}/audience/appointments/setup`} className="font-medium underline">
+          booking setup
+        </Link>
+        .
+      </Alert>
+    </>
+  );
+}
+
 function ActionFields({ type, config, setConfig, err }: { type: AutoReplyActionType; config: Config; setConfig: (p: Config) => void; err: unknown }) {
   const { workspace } = useWorkspace();
   switch (type) {
@@ -534,6 +580,8 @@ function ActionFields({ type, config, setConfig, err }: { type: AutoReplyActionT
           <p className="text-xs text-slate-500 sm:col-span-2">Tip: in Google Maps, right-click your shop and click the numbers to copy latitude and longitude.</p>
         </div>
       );
+    case 'appointment':
+      return <AppointmentFields config={config} setConfig={setConfig} />;
     case 'address':
       return (
         <>

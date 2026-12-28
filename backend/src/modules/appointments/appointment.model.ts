@@ -22,6 +22,9 @@ const appointmentSchema = new Schema(
     /** The matching Google Calendar event, once synced. */
     googleEventId: { type: String, default: null },
     calendarError: { type: String, default: null },
+    /** The times Google last had, to tell a change made in Google from one made here. */
+    googleStartAt: { type: Date, default: null },
+    googleEndAt: { type: Date, default: null },
     /** When the WhatsApp reminder went out (it is sent once). */
     whatsappReminderAt: { type: Date, default: null },
     doctorId: { type: Schema.Types.ObjectId, ref: 'Doctor', default: null },
@@ -39,6 +42,7 @@ const appointmentSchema = new Schema(
 appointmentSchema.plugin(tenantScoped);
 appointmentSchema.index({ workspaceId: 1, startAt: 1 });
 appointmentSchema.index({ workspaceId: 1, contactId: 1 });
+appointmentSchema.index({ workspaceId: 1, googleEventId: 1 }, { partialFilterExpression: { googleEventId: { $type: 'string' } } });
 appointmentSchema.index({ status: 1, startAt: 1, whatsappReminderAt: 1 });
 appointmentSchema.index({ workspaceId: 1, doctorId: 1, startAt: 1 });
 

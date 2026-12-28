@@ -21,6 +21,9 @@ import { queueOutboundMessage, type SendInput } from '../messages/message.servic
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Flow, FlowExecution, FlowVersion, type ExecutionDoc, type FlowVersionDoc } from './flow.model.js';
+import { isTaken, withBookingLock } from '../appointments/booking.service.js';
+import { bookingStep, isBookingReply, stepMessage, type BookingConfig, type BookingStep } from '../appointments/bookingChat.js';
+import { onAppointmentChanged } from '../appointments/clinic.service.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { SheetAccessError, appendRow, parseSheetUrl } from '../integrations/googleSheets.js';
 import { authFor } from '../integrations/sheets.service.js';
@@ -298,6 +301,7 @@ function appointmentDays(cfg: NodeConfig<'book_appointment'>, timeZone: string) 
 
 async function bookingReply(exec: ExecutionDoc, version: FlowVersionDoc, node: GraphNode, replyId: string, text: string): Promise<boolean> {
   const cfg = node.data as NodeConfig<'book_appointment'>;
+  if (cfg.mode === 'setup') return setupBookingReply(exec, version, node, cfg, replyId);
   const workspaceId = exec.workspaceId as unknown as Types.ObjectId;
   const workspace = await Workspace.findById(workspaceId);
   const contact = await Contact.findOne({ _id: exec.contactId, workspaceId });
@@ -342,8 +346,19 @@ async function bookingReply(exec: ExecutionDoc, version: FlowVersionDoc, node: G
   }
   const startAt = zonedToUtc(date, slot, timeZone);
   const service = render(cfg.service, ctx).slice(0, 120) || 'Appointment';
-  const booked = await Appointment.create({ workspaceId, contactId: contact._id, service, startAt, durationMinutes: cfg.durationMinutes ?? 30, status: 'scheduled', source: 'flow', notes: 'Booked in a flow.' });
+  const durationMinutes = cfg.durationMinutes ?? 30;
+  // Check and write as one step: two customers can tap the same time at once.
+  const booked = await withBookingLock(workspaceId, async () => {
+    if (await isTaken(workspaceId, { startAt, durationMinutes, doctorId: null })) return null;
+    return Appointment.create({ workspaceId, contactId: contact._id, service, startAt, durationMinutes, status: 'scheduled', source: 'flow', notes: 'Booked in a flow.' });
+  });
+  if (!booked) {
+    await send(workspace, contact, exec, { type: 'list', text: 'Sorry, that time was just taken. Please pick a date again.', buttonText: 'Choose date', rows: days }, `${node.id}:dates:${Date.now()}`).catch(() => undefined);
+    await release(exec);
+    return true;
+  }
   syncAppointmentLater(workspaceId, booked._id);
+  await onAppointmentChanged(workspaceId, booked, null, 'Flow');
   const dayLabel = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(startAt);
   setVar(exec, 'appointment_date', dayLabel);
   setVar(exec, 'appointment_time', clock12(slot));
@@ -352,6 +367,52 @@ async function bookingReply(exec: ExecutionDoc, version: FlowVersionDoc, node: G
   publish(workspace.id as string, { type: 'appointments.changed' });
   if (cfg.confirmation) await send(workspace, contact, exec, { type: 'text', text: render(cfg.confirmation, ctx) }, `${node.id}:confirmed`).catch(() => undefined);
   return continueAfterReply(exec, version, node.id, 'booked', `${dayLabel}, ${clock12(slot)}`);
+}
+
+const OUTCOME = { book: 'booked', reschedule: 'rescheduled', cancel: 'cancelled' } as const;
+
+const setupConfig = (cfg: NodeConfig<'book_appointment'>, ctx: Parameters<typeof render>[1]): BookingConfig => ({
+  operation: cfg.operation,
+  serviceId: cfg.serviceId,
+  askStaff: cfg.askStaff,
+  datePrompt: cfg.datePrompt ? render(cfg.datePrompt, ctx) : undefined,
+  timePrompt: cfg.timePrompt ? render(cfg.timePrompt, ctx) : undefined,
+  source: 'flow',
+});
+
+/** A tap while a flow books, moves or cancels with the booking setup. */
+async function setupBookingReply(exec: ExecutionDoc, version: FlowVersionDoc, node: GraphNode, cfg: NodeConfig<'book_appointment'>, replyId: string): Promise<boolean> {
+  const workspaceId = exec.workspaceId as unknown as Types.ObjectId;
+  const workspace = await Workspace.findById(workspaceId);
+  const contact = await Contact.findOne({ _id: exec.contactId, workspaceId });
+  const ctx = contact ? { contact, exec } : null;
+  let step: BookingStep | null = null;
+  try {
+    if (workspace && ctx && isBookingReply(replyId)) step = await bookingStep(workspace, ctx.contact, setupConfig(cfg, ctx), replyId);
+  } catch (err) {
+    logger.error({ err, executionId: exec.id }, 'Booking step failed');
+  }
+  if (!workspace || !ctx || !step) {
+    // Something else: keep waiting, a human can pick it up in the inbox.
+    await release(exec);
+    return true;
+  }
+  if (step.kind === 'ask') {
+    await send(workspace, ctx.contact, exec, stepMessage(step), `${node.id}:${Date.now()}`).catch(() => undefined);
+    await release(exec);
+    return true;
+  }
+  if (step.kind === 'done') setBookingVars(exec, step, workspace.timezone || 'UTC');
+  const text = step.kind === 'done' && step.appointment.status !== 'requested' && cfg.confirmation ? render(cfg.confirmation, ctx) : undefined;
+  await send(workspace, ctx.contact, exec, stepMessage(step, text), `${node.id}:result`).catch(() => undefined);
+  return continueAfterReply(exec, version, node.id, step.kind === 'done' ? OUTCOME[cfg.operation] : 'none', step.text.slice(0, 200));
+}
+
+function setBookingVars(exec: ExecutionDoc, step: Extract<BookingStep, { kind: 'done' }>, timeZone: string) {
+  const { startAt, service } = step.appointment;
+  setVar(exec, 'appointment_date', new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(startAt));
+  setVar(exec, 'appointment_time', new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(startAt));
+  setVar(exec, 'appointment_service', service);
 }
 
 async function continueAfterReply(exec: ExecutionDoc, version: FlowVersionDoc, nodeId: string, handle: string, detail: string) {
@@ -730,6 +791,11 @@ async function executeNode(rawNode: GraphNode, ctx: RunContext): Promise<StepRes
 
     case 'book_appointment': {
       const cfg = node.data as NodeConfig<'book_appointment'>;
+      if (cfg.mode === 'setup') {
+        const step = (await bookingStep(ctx.workspace, contact, setupConfig(cfg, ctx), null))!;
+        await send(ctx.workspace, contact, exec, stepMessage(step), node.id);
+        return step.kind === 'ask' ? { kind: 'wait', wait: 'reply', ms: cfg.timeoutMinutes * 60_000, detail: 'waiting for a choice' } : { kind: 'next', handle: 'none', detail: step.kind === 'none' ? step.text : undefined };
+      }
       const days = appointmentDays(cfg, ctx.workspace.timezone || 'UTC');
       await send(ctx.workspace, contact, exec, { type: 'list', text: render(cfg.datePrompt, ctx), buttonText: 'Choose date', rows: days }, node.id);
       return { kind: 'wait', wait: 'reply', ms: cfg.timeoutMinutes * 60_000, detail: 'waiting for a date and time' };

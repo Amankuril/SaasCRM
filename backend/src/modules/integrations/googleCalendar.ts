@@ -19,6 +19,21 @@ export interface CalendarEvent {
   timeZone: string;
   /** Minutes before the start at which Google reminds the calendar owner. */
   reminderMinutes: number[];
+  /** Customer to invite by email, if any. */
+  inviteEmail?: string | null;
+}
+
+/** An event as Google returns it when changes are read. */
+export interface CalendarChange {
+  id: string;
+  cancelled: boolean;
+  /** Created by this app for an appointment. */
+  ours: boolean;
+  updated: Date | null;
+  start: { at: Date } | { date: string } | null;
+  end: { at: Date } | { date: string } | null;
+  /** Shown as "Free", or declined by the owner: does not take time. */
+  free: boolean;
 }
 
 export interface CalendarClient {
@@ -26,6 +41,8 @@ export interface CalendarClient {
   createEvent(accessToken: string, calendarId: string, event: CalendarEvent): Promise<string>;
   updateEvent(accessToken: string, calendarId: string, eventId: string, event: CalendarEvent): Promise<void>;
   deleteEvent(accessToken: string, calendarId: string, eventId: string): Promise<void>;
+  /** Changes since a sync token, or every event in the window. Throws NOT_FOUND when the token is too old. */
+  changes(accessToken: string, calendarId: string, from: { syncToken: string } | { timeMin: Date; timeMax: Date }): Promise<{ items: CalendarChange[]; nextSyncToken: string | null }>;
 }
 
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -52,8 +69,13 @@ const body = (e: CalendarEvent) => ({
   description: e.description,
   start: { dateTime: e.start.toISOString(), timeZone: e.timeZone },
   end: { dateTime: e.end.toISOString(), timeZone: e.timeZone },
+  extendedProperties: { private: { app: 'appointments' } },
+  ...(e.inviteEmail ? { attendees: [{ email: e.inviteEmail }] } : {}),
   reminders: { useDefault: false, overrides: e.reminderMinutes.map((minutes) => ({ method: 'popup', minutes })) },
 });
+
+/** Google emails invited customers about new and changed events. */
+const notify = (e: CalendarEvent) => (e.inviteEmail ? '?sendUpdates=all' : '');
 
 const googleClient: CalendarClient = {
   async calendars(accessToken) {
@@ -61,14 +83,40 @@ const googleClient: CalendarClient = {
     return (data?.items ?? []).map((c) => ({ id: c.id, name: c.summaryOverride || c.summary, primary: !!c.primary }));
   },
   async createEvent(accessToken, calendarId, event) {
-    const data = await call<{ id: string }>(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events`, { method: 'POST', body: body(event) });
+    const data = await call<{ id: string }>(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events${notify(event)}`, { method: 'POST', body: body(event) });
     return data!.id;
   },
   async updateEvent(accessToken, calendarId, eventId, event) {
-    await call(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: body(event) });
+    await call(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}${notify(event)}`, { method: 'PATCH', body: body(event) });
   },
   async deleteEvent(accessToken, calendarId, eventId) {
-    await call(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' });
+    await call(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`, { method: 'DELETE' });
+  },
+  async changes(accessToken, calendarId, from) {
+    type Moment = { dateTime?: string; date?: string };
+    type Item = { id: string; status?: string; updated?: string; start?: Moment; end?: Moment; transparency?: string; attendees?: { self?: boolean; responseStatus?: string }[]; extendedProperties?: { private?: Record<string, string> } };
+    const moment = (m?: Moment) => (m?.dateTime ? { at: new Date(m.dateTime) } : m?.date ? { date: m.date } : null);
+    const items: CalendarChange[] = [];
+    let pageToken: string | undefined;
+    let nextSyncToken: string | null = null;
+    do {
+      const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '2500', ...('syncToken' in from ? { syncToken: from.syncToken } : { timeMin: from.timeMin.toISOString(), timeMax: from.timeMax.toISOString() }), ...(pageToken ? { pageToken } : {}) });
+      const page = await call<{ items?: Item[]; nextPageToken?: string; nextSyncToken?: string }>(accessToken, `/calendars/${encodeURIComponent(calendarId)}/events?${q}`);
+      for (const e of page?.items ?? []) {
+        items.push({
+          id: e.id,
+          cancelled: e.status === 'cancelled',
+          ours: e.extendedProperties?.private?.app === 'appointments',
+          updated: e.updated ? new Date(e.updated) : null,
+          start: moment(e.start),
+          end: moment(e.end),
+          free: e.transparency === 'transparent' || !!e.attendees?.some((a) => a.self && a.responseStatus === 'declined'),
+        });
+      }
+      pageToken = page?.nextPageToken;
+      nextSyncToken = page?.nextSyncToken ?? nextSyncToken;
+    } while (pageToken);
+    return { items, nextSyncToken };
   },
 };
 

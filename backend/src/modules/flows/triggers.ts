@@ -1,11 +1,13 @@
 import type { Types } from 'mongoose';
 import { logger } from '../../lib/logger.js';
+import { handleBookingTap, isBookingReply } from '../appointments/bookingChat.js';
 import { autoReply } from '../ai/ai.service.js';
 import { findEventAutoReply, findKeywordAutoReply, fireAutoReply, messageSource } from '../autoreplies/autoReply.service.js';
 import { hasAccess } from '../billing/billing.service.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import type { ContactDoc } from '../contacts/contact.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
+import type { Graph } from './graph.js';
 import { deliverReply, exitExecutions, startExecution } from './engine.js';
 import { Flow, FlowExecution, FlowVersion, type FlowVersionDoc } from './flow.model.js';
 
@@ -53,6 +55,14 @@ export async function onInboundMessage(
   try {
     // Read-only plans: messages are stored, but no automation or AI runs.
     if (!(await hasAccess(workspaceId))) return;
+    // A booking option carries its whole choice, so it works without a waiting flow. A flow that is
+    // waiting on its own booking step still gets the tap first.
+    const tapped = message.content.replyId;
+    if (isBookingReply(tapped) && contact.consent?.status !== 'opted_out' && !(await waitsOnBooking(workspaceId, contact._id, tapped))) {
+      const ws = await Workspace.findById(workspaceId);
+      if (ws && ws.status !== 'suspended' && (await handleBookingTap(ws, contact, tapped, `booking:${message.id}`))) return;
+    }
+
     const waiting = await FlowExecution.findOne({ workspaceId, contactId: contact._id, status: 'waiting', 'waiting.kind': 'reply' }).sort({ updatedAt: -1 });
     if (waiting && (await deliverReply(waiting, message))) return;
 
@@ -107,6 +117,14 @@ export async function onInboundMessage(
   } catch (err) {
     logger.error({ err, contactId: contact.id }, 'Flow trigger handling failed');
   }
+}
+
+async function waitsOnBooking(workspaceId: Types.ObjectId, contactId: Types.ObjectId, replyId: string): Promise<boolean> {
+  const exec = await FlowExecution.findOne({ workspaceId, contactId, status: 'waiting', 'waiting.kind': 'reply' }).sort({ updatedAt: -1 }).lean();
+  if (!exec?.waiting) return false;
+  const version = await FlowVersion.findOne({ _id: exec.flowVersionId, workspaceId }).lean();
+  const node = (version?.graph as Graph | undefined)?.nodes.find((n) => n.id === exec.waiting!.nodeId);
+  return node?.type === 'book_appointment' && node.data.mode === 'setup' && (node.data.operation ?? 'book') === replyId.split(':')[1];
 }
 
 /** "Tag added" triggers (from a teammate editing a contact, or another flow). */

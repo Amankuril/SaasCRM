@@ -3,6 +3,8 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { badRequest, conflict } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { BOOKING_OPERATIONS, bookingStep, stepMessage } from '../appointments/bookingChat.js';
+import { ClinicService } from '../appointments/clinic.model.js';
 import { autoReply, getAgent } from '../ai/ai.service.js';
 import { CampaignRecipient } from '../campaigns/campaign.model.js';
 import { fieldValue, resolveVariables, type VariableSpec } from '../campaigns/campaign.service.js';
@@ -75,6 +77,10 @@ export const actionSchema = z.discriminatedUnion('type', [
       templateExtras: templateExtrasSchema.default({}),
     }),
   }),
+  z.object({
+    type: z.literal('appointment'),
+    config: z.object({ operation: z.enum(BOOKING_OPERATIONS).default('book'), serviceId: objectIdString('service').nullable().default(null), askStaff: z.boolean().default(false) }),
+  }),
   z.object({ type: z.literal('unsubscribe'), config: z.object({ text: message(1024) }) }),
 ]);
 export type AutoReplyAction = z.infer<typeof actionSchema>;
@@ -117,6 +123,10 @@ async function checkReferences(workspaceId: Types.ObjectId, action: AutoReplyAct
     case 'ai_chatbot': {
       const agent = await getAgent(workspaceId);
       if (!agent?.enabled) throw invalid('Turn on the AI Agent first (Automation → AI Agent).');
+      break;
+    }
+    case 'appointment': {
+      if (action.config.serviceId && !(await ClinicService.exists({ _id: action.config.serviceId, workspaceId, active: true }))) throw invalid('The selected service no longer exists.');
       break;
     }
     case 'template': {
@@ -308,6 +318,12 @@ async function runAction(workspace: WorkspaceDoc, contact: ContactDoc, rule: Aut
         return false;
       }
       await send({ type: 'template', to, templateId: c.templateId, headerParams: header, bodyParams: body, buttonParams: buttons, extras: c.templateExtras as TemplateExtras });
+      return true;
+    }
+    case 'appointment': {
+      const step = await bookingStep(workspace, contact, { ...action.config, source: 'whatsapp' }, null);
+      if (!step) return false;
+      await send({ ...stepMessage(step), to } as SendInput);
       return true;
     }
     case 'form': {

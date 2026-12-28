@@ -2,6 +2,7 @@ import {
   Bot,
   BotMessageSquare,
   BellOff,
+  CalendarCheck,
   CreditCard,
   ExternalLink,
   FileText,
@@ -36,6 +37,7 @@ export const ACTION_INFO: { type: AutoReplyActionType | 'order_gateway' | 'order
   { type: 'ai_chatbot', label: 'AI chatbot', icon: BotMessageSquare },
   { type: 'location', label: 'Location', icon: MapPin },
   { type: 'address', label: 'Address', icon: Navigation },
+  { type: 'appointment', label: 'Appointment', icon: CalendarCheck },
   { type: 'template', label: 'Template', icon: LayoutList },
   { type: 'unsubscribe', label: 'Unsubscribe message', icon: BellOff },
   // India payments: shown for parity, not available yet.
@@ -162,6 +164,21 @@ export function ReplyPreview({ action, names }: { action: AutoReply['action']; n
           {text(c.text || `Please fill in ${names?.form ?? 'this form'}.`)}
           {time}
           <ButtonRow icon={LayoutList}>{names?.form ?? 'Open form'}</ButtonRow>
+        </Bubble>
+      );
+    case 'appointment':
+      return c.operation === 'cancel' ? (
+        <Bubble>
+          <p>Cancel your Haircut on Mon, 5 Jan, 10:00 am?</p>
+          {time}
+          <ButtonRow icon={Reply}>Please cancel</ButtonRow>
+          <ButtonRow icon={Reply}>Keep it</ButtonRow>
+        </Bubble>
+      ) : (
+        <Bubble>
+          <p>Which day works for you?</p>
+          {time}
+          <ButtonRow icon={CalendarCheck}>Choose date</ButtonRow>
         </Bubble>
       );
     case 'address':

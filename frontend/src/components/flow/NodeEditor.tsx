@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type FlowGraphNode, type Member, type MessageTemplate, type StoredFile, type Tag, type TemplateExtras, type VariableSpec, type WaForm } from '../../lib/api';
+import { api, type BookingSetup, type FlowGraphNode, type Member, type MessageTemplate, type StoredFile, type Tag, type TemplateExtras, type VariableSpec, type WaForm } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { useStageOptions } from '../crm';
 import { TemplatePreview } from '../TemplatePreview';
@@ -664,9 +664,71 @@ function StageForm({ d, set }: { d: Data; set: (p: Data) => void }) {
 }
 
 function BookingForm({ d, set }: { d: Data; set: (p: Data) => void }) {
+  const { workspace } = useWorkspace();
+  const setup = useQuery({ queryKey: ['clinic', workspace.id], queryFn: () => api.get<BookingSetup>(`/workspaces/${workspace.id}/clinic`) });
   const slots: string[] = d.slots ?? [];
+  const operation = d.operation ?? 'book';
+  const mode = (
+    <Field label="Times to offer" htmlFor="bk-m">
+      <Select id="bk-m" value={d.mode ?? 'custom'} onChange={(e) => set({ mode: e.target.value, operation: 'book' })}>
+        <option value="setup">From my booking setup</option>
+        <option value="custom">Times I type here</option>
+      </Select>
+    </Field>
+  );
+  if (d.mode === 'setup') {
+    return (
+      <>
+        {mode}
+        <Field label="What should it do?" htmlFor="bk-o">
+          <Select id="bk-o" value={operation} onChange={(e) => set({ operation: e.target.value, confirmation: '' })}>
+            <option value="book">Book an appointment</option>
+            <option value="reschedule">Move an appointment</option>
+            <option value="cancel">Cancel an appointment</option>
+          </Select>
+        </Field>
+        {operation === 'book' && (
+          <>
+            <Field label="Service" htmlFor="bk-sv">
+              <Select id="bk-sv" value={d.serviceId ?? ''} onChange={(e) => set({ serviceId: e.target.value || null })}>
+                <option value="">Customer chooses</option>
+                {(setup.data?.services ?? []).filter((x) => x.active || x.id === d.serviceId).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="accent-brand-600" checked={!!d.askStaff} onChange={(e) => set({ askStaff: e.target.checked })} /> Let the customer choose the staff member
+            </label>
+          </>
+        )}
+        {operation !== 'cancel' && (
+          <>
+            <Field label="Message asking for a date" htmlFor="bk-dp">
+              <Input id="bk-dp" maxLength={1024} value={d.datePrompt ?? ''} onChange={(e) => set({ datePrompt: e.target.value })} />
+            </Field>
+            <Field label="Message asking for a time" htmlFor="bk-tp">
+              <Input id="bk-tp" maxLength={1024} value={d.timePrompt ?? ''} onChange={(e) => set({ timePrompt: e.target.value })} />
+            </Field>
+          </>
+        )}
+        <MessageText label="Confirmation message (optional)" value={d.confirmation ?? ''} onChange={(confirmation) => set({ confirmation })} />
+        <Timeout d={d} set={set} />
+        <p className="text-xs text-slate-500">
+          Services, staff, working hours and holidays come from your{' '}
+          <a href={`/w/${workspace.id}/audience/appointments/setup`} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">
+            booking setup
+          </a>
+          . The customer gets an &ldquo;Add to calendar&rdquo; button.
+        </p>
+      </>
+    );
+  }
   return (
     <>
+      {mode}
       <Field label="Service" htmlFor="bk-s">
         <Input id="bk-s" maxLength={120} value={d.service ?? ''} onChange={(e) => set({ service: e.target.value })} />
       </Field>

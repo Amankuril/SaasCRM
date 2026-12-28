@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { parsePricing } from './metaWebhook.js';
 import {
+  type PricingPoint,
   ProviderError,
   type NormalizedEvent,
   type OutboundMessage,
@@ -272,6 +273,25 @@ export class SandboxProvider implements WhatsAppProvider {
 
   async exchangeSignupCode(code: string): Promise<string> {
     return `sandbox-token-${code}-${randomBytes(8).toString('hex')}`;
+  }
+
+  /** Made-up but stable charges, so the billing report can be tried without Meta. */
+  async getPricingAnalytics(_creds: ProviderCredentials, { start, end }: { start: Date; end: Date }): Promise<PricingPoint[]> {
+    const DAY = 86_400_000;
+    const points: PricingPoint[] = [];
+    for (let t = Math.floor(start.getTime() / DAY) * DAY; t < Math.min(end.getTime(), Date.now()); t += DAY) {
+      const n = (Math.floor(t / DAY) * 7) % 11;
+      const base = { start: new Date(t), end: new Date(t + DAY), phone: '915224292200' };
+      points.push({ ...base, country: 'IN', type: 'regular', category: 'marketing', volume: 20 + n * 4, cost: (20 + n * 4) * 0.8631 });
+      points.push({ ...base, country: 'IN', type: 'regular', category: 'utility', volume: 10 + n, cost: (10 + n) * 0.115 });
+      if (n % 3 === 0) points.push({ ...base, country: 'AE', type: 'regular', category: 'marketing', volume: 3, cost: 3 * 3.9 });
+      points.push({ ...base, country: 'IN', type: 'free_customer_service', category: 'service', volume: 15 + n, cost: 0 });
+    }
+    return points;
+  }
+
+  async getAccountCurrency() {
+    return 'INR';
   }
 
   async listSharedAccounts(): Promise<string[]> {

@@ -12,6 +12,9 @@ interface CalendarConnection {
   calendarId: string;
   calendarName: string;
   reminderMinutes: number[];
+  blockBusy: boolean;
+  inviteCustomers: boolean;
+  lastPulledAt: string | null;
   whatsappReminder: { enabled: boolean; minutesBefore: number; templateId: string | null };
   lastError: string | null;
   lastSyncedAt: string | null;
@@ -105,7 +108,7 @@ export function GoogleCalendarPage() {
         <img src="/integrations/googlecalendar.svg" alt="" className="size-12" />
         <div>
           <h1 className="text-2xl font-medium text-ink">Google Calendar</h1>
-          <p className="text-sm text-slate-500">Every appointment booked in the inbox, a flow or the Appointments page becomes an event in your calendar.</p>
+          <p className="text-sm text-slate-500">Every appointment booked in the inbox, a flow or the Appointments page becomes an event in your calendar. If you move or delete the event in Google, the appointment changes here too.</p>
         </div>
       </div>
 
@@ -164,7 +167,7 @@ export function GoogleCalendarPage() {
 
           <section className="rounded-xl border border-slate-200 bg-surface p-5">
             <h2 className="font-medium text-ink">Calendar</h2>
-            <p className="mb-3 text-sm text-slate-500">New events go to this calendar.</p>
+            <p className="mb-3 text-sm text-slate-500">New events go to this calendar. Changes you make there are read every few minutes{conn.lastPulledAt ? ` (last at ${new Date(conn.lastPulledAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : ''}.</p>
             {calendars.error ? (
               <Alert>{errorMessage(calendars.error)}</Alert>
             ) : (
@@ -186,6 +189,20 @@ export function GoogleCalendarPage() {
                 ))}
               </Select>
             )}
+            <label className="mt-4 flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-0.5 accent-brand-600" disabled={!canManage || update.isPending} checked={conn.blockBusy} onChange={(e) => update.mutate({ blockBusy: e.target.checked })} />
+              <span>
+                <span className="font-medium text-ink">Do not offer times when this calendar is busy</span>
+                <span className="block text-slate-500">Events shown as &ldquo;Free&rdquo; in Google are ignored. A busy event closes that time for all staff.</span>
+              </span>
+            </label>
+            <label className="mt-3 flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-0.5 accent-brand-600" disabled={!canManage || update.isPending} checked={conn.inviteCustomers} onChange={(e) => update.mutate({ inviteCustomers: e.target.checked })} />
+              <span>
+                <span className="font-medium text-ink">Email customers a Google invitation</span>
+                <span className="block text-slate-500">Only customers whose email is saved. Google sends the emails.</span>
+              </span>
+            </label>
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-surface p-5">

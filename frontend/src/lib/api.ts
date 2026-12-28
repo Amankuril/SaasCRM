@@ -1008,7 +1008,7 @@ export interface SubscriptionInfo {
   graceEndsAt: string | null;
   cancelAtPeriodEnd: boolean;
   endedAt: string | null;
-  provider: 'razorpay' | 'sandbox' | 'manual' | 'none';
+  provider: 'razorpay' | 'sandbox' | 'manual' | 'wallet' | 'none';
   pending: { planCode: string; cycle: string; checkoutUrl: string; providerSubscriptionId: string; createdAt: string } | null;
   lastPaymentAt: string | null;
 }
@@ -1026,6 +1026,26 @@ export interface InvoiceInfo {
   failureReason: string | null;
   paidAt: string | null;
   createdAt: string;
+}
+
+/** Prepaid balance for this platform's own fees (never for Meta's charges). Amounts in paise. */
+export interface WalletInfo {
+  balance: number;
+  currency: string;
+  lowBalanceAt: number | null;
+  low: boolean;
+  minRecharge: number;
+  maxRecharge: number;
+  transactions: { id: string; type: 'recharge' | 'plan_payment' | 'refund'; amount: number; status: 'pending' | 'success' | 'failed'; balanceAfter: number | null; description: string; reference: string | null; createdAt: string }[];
+  total: number;
+  pages: number;
+}
+
+export interface MetaPaymentStatus {
+  status: 'problem' | 'working' | 'unknown' | 'not_connected';
+  lastChargedAt: string | null;
+  lastErrorAt: string | null;
+  manageUrl: string | null;
 }
 
 export interface BillingOverview {
@@ -1095,6 +1115,7 @@ export type AutoReplyActionType =
   | 'location'
   | 'address'
   | 'template'
+  | 'appointment'
   | 'unsubscribe';
 
 export interface AutoReplyAction {
@@ -1249,7 +1270,14 @@ export interface Appointment {
   source: AppointmentSource;
   notes: string;
   assignee: { id: string; name: string } | null;
+  doctor: { id: string; name: string } | null;
   createdAt: string;
+}
+
+/** Services, staff and hours customers book with. */
+export interface BookingSetup {
+  doctors: { id: string; name: string; specialty: string; active: boolean }[];
+  services: { id: string; name: string; durationMinutes: number; price: number | null; doctorIds: string[]; active: boolean }[];
 }
 
 // ---- Google Sheets integration ----
@@ -1534,6 +1562,34 @@ export interface MessagePricingReport {
   series: { date: string; incoming: number; outgoing: number; billable: number; estCost: number }[];
   breakdown: { type: string; category: string; total: number; billable: number; estCost: number; unpricedBillable: number }[];
 }
+
+export interface CostBucket {
+  key: string;
+  label: string;
+  volume: number;
+  cost: number;
+}
+/** What Meta reports it charged (approximate; the Meta invoice is final). */
+export type MetaCostReport =
+  | { connected: false; range: MessagePricingReport['range'] }
+  | {
+      connected: true;
+      range: MessagePricingReport['range'];
+      currency: string | null;
+      costAvailable: boolean;
+      withoutCost: number;
+      syncedAt: string | null;
+      error: string | null;
+      missingDays: number;
+      totals: { cost: number; volume: number; paid: number; free: number };
+      series: { date: string; cost: number; volume: number; categories: Record<string, number> }[];
+      byCategory: CostBucket[];
+      byCountry: CostBucket[];
+      byNumber: CostBucket[];
+      byTemplate: CostBucket[];
+      byCampaign: CostBucket[];
+      unpricedMessages: number;
+    };
 
 export interface RateCard {
   id: string;

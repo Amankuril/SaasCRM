@@ -5,7 +5,8 @@ import { parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { MessageTemplate } from '../templates/template.model.js';
-import { CalendarConnection, type CalendarConnectionDoc } from './calendar.model.js';
+import { CalendarBusy, CalendarConnection, type CalendarConnectionDoc } from './calendar.model.js';
+import { pullCalendar } from './calendarPull.service.js';
 import { calendarToken, syncAppointment } from './calendar.service.js';
 import { calendarClient } from './googleCalendar.js';
 import { CALENDAR_SCOPES, SheetAccessError, encodeState, googleAuthUrl, googleOAuthConfigured } from './googleSheets.js';
@@ -27,6 +28,9 @@ async function serialize(conn: CalendarConnectionDoc | null) {
       minutesBefore: conn.whatsappReminder?.minutesBefore ?? 30,
       templateId: conn.whatsappReminder?.templateId?.toString() ?? null,
     },
+    blockBusy: conn.blockBusy,
+    inviteCustomers: conn.inviteCustomers,
+    lastPulledAt: conn.lastPulledAt,
     lastError: conn.lastError,
     lastSyncedAt: conn.lastSyncedAt,
     connectedAt: conn.createdAt,
@@ -61,6 +65,8 @@ const settingsSchema = z.object({
   calendarId: z.string().trim().min(1).max(300),
   calendarName: z.string().trim().max(300),
   reminderMinutes: z.array(z.number().int().min(0).max(7 * 24 * 60)).max(5),
+  blockBusy: z.boolean(),
+  inviteCustomers: z.boolean(),
   whatsappReminder: z.object({
     enabled: z.boolean(),
     minutesBefore: z.number().int().min(5).max(7 * 24 * 60),
@@ -78,9 +84,11 @@ calendarRouter.patch('/', requirePermission('workspace:update'), async (req, res
   }
   const moved = input.calendarId !== undefined && input.calendarId !== conn.calendarId;
   conn.set(input);
+  if (moved) conn.set({ syncToken: null, lastPulledAt: null, fullPullAt: null });
   await conn.save();
   // A new calendar starts clean: upcoming appointments are created there.
-  if (moved) await Appointment.updateMany({ workspaceId, startAt: { $gte: new Date() } }, { googleEventId: null });
+  if (moved) await Appointment.updateMany({ workspaceId, startAt: { $gte: new Date() } }, { googleEventId: null, googleStartAt: null, googleEndAt: null });
+  if (moved) await CalendarBusy.deleteMany({ workspaceId });
   res.json({ connection: await serialize(conn) });
 });
 
@@ -89,6 +97,7 @@ calendarRouter.post('/sync', requirePermission('workspace:update'), async (req, 
   const workspaceId = req.workspace!._id;
   const conn = await CalendarConnection.findOne({ workspaceId });
   if (!conn) throw notFound('Google Calendar is not connected.');
+  await pullCalendar(conn);
   const upcoming = await Appointment.find({ workspaceId, startAt: { $gte: new Date() }, status: { $in: ['scheduled', 'confirmed'] } }).select('_id').limit(500).lean();
   for (const a of upcoming) await syncAppointment(workspaceId, a._id);
   const failed = await Appointment.countDocuments({ workspaceId, _id: { $in: upcoming.map((a) => a._id) }, calendarError: { $ne: null } });
@@ -100,5 +109,6 @@ calendarRouter.post('/sync', requirePermission('workspace:update'), async (req, 
 calendarRouter.delete('/', requirePermission('workspace:update'), async (req, res) => {
   const workspaceId = req.workspace!._id;
   await CalendarConnection.deleteOne({ workspaceId });
+  await CalendarBusy.deleteMany({ workspaceId });
   res.status(204).end();
 });

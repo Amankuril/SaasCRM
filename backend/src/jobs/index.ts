@@ -9,12 +9,14 @@ import { processTemplateSync, reconcileTemplates } from '../modules/templates/te
 import { importSampleMedia } from '../modules/templates/templateMedia.js';
 import { tickReminders } from '../modules/reminders/reminder.service.js';
 import { rollupRecentDays } from '../modules/reports/messagePricing.service.js';
+import { syncAllMetaCosts } from '../modules/reports/metaCosts.service.js';
 import { processDomainEvents } from '../modules/events/domainEvents.js';
 import { processSequenceRun, retrySequenceMessage, tickSequences } from '../modules/sequences/sequence.engine.js';
 import { runDailyTriggers } from '../modules/sequences/sequence.daily.js';
 import { autoSync, runSync } from '../modules/fbads/fbads.service.js';
 import { processLead } from '../modules/fbads/fbleads.service.js';
 import { sendAppointmentReminders } from '../modules/integrations/calendar.service.js';
+import { pullAllCalendars } from '../modules/integrations/calendarPull.service.js';
 import { processRmEvent } from '../modules/rmdialer/rm.ingest.js';
 import { processRmSync, scheduleSyncs } from '../modules/rmdialer/rm.sync.js';
 import { processRmPush } from '../modules/rmdialer/rm.push.js';
@@ -58,6 +60,11 @@ registerProcessor('pricing.rollup', async () => {
   await rollupRecentDays();
 });
 registerRepeating('pricing.rollup', 60 * 60 * 1000);
+// Meta's own daily charges: refresh recent days for every connected number.
+registerProcessor('pricing.meta', async () => {
+  await syncAllMetaCosts();
+});
+registerRepeating('pricing.meta', 3 * 60 * 60 * 1000);
 // Sequences: contact events (triggers, goals, STOP), the due-time scheduler and date triggers.
 registerProcessor('domain.events', processDomainEvents);
 registerProcessor('sequence.run', processSequenceRun);
@@ -85,6 +92,11 @@ registerProcessor('appointments.remind', async () => {
   await sendAppointmentReminders();
 });
 registerRepeating('appointments.remind', 60_000);
+// Changes made in Google Calendar: moved or deleted events, and times that are no longer free.
+registerProcessor('calendar.pull', async () => {
+  await pullAllCalendars();
+});
+registerRepeating('calendar.pull', 2 * 60_000);
 // RMDialer: stored webhook deliveries, Outbound API syncs, pushes to the Custom Webhook,
 // and a minute tick (nightly reconcile, health, follow-up / recall rules, daily summary).
 registerProcessor('rm.event', processRmEvent);

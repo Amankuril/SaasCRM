@@ -162,7 +162,7 @@ export function rateFor(rates: Rate[], market: string | null, category: string |
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-function bucketOf(day: string, group: Grouping): string {
+export function bucketOf(day: string, group: Grouping): string {
   if (group === 'daily') return day;
   if (group === 'monthly') return `${day.slice(0, 8)}01`;
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];

@@ -3,7 +3,9 @@ import { encryptSecret } from '../src/lib/crypto.js';
 import { Appointment } from '../src/modules/appointments/appointment.model.js';
 import { CalendarConnection } from '../src/modules/integrations/calendar.model.js';
 import { sendAppointmentReminders, syncAppointment } from '../src/modules/integrations/calendar.service.js';
-import { setCalendarClient, type CalendarClient, type CalendarEvent } from '../src/modules/integrations/googleCalendar.js';
+import { setCalendarClient, type CalendarChange, type CalendarClient, type CalendarEvent } from '../src/modules/integrations/googleCalendar.js';
+import { pullCalendar } from '../src/modules/integrations/calendarPull.service.js';
+import { SheetAccessError } from '../src/modules/integrations/googleSheets.js';
 import { GoogleAccount } from '../src/modules/integrations/sheets.model.js';
 import { MessageTemplate } from '../src/modules/templates/template.model.js';
 import { setWhatsAppProvider } from '../src/modules/whatsapp/provider/index.js';
@@ -16,6 +18,16 @@ class FakeCalendar implements CalendarClient {
   events = new Map<string, CalendarEvent>();
   deleted: string[] = [];
   n = 0;
+  incoming: CalendarChange[] = [];
+  reads: object[] = [];
+  expired = false;
+  async changes(_t: string, _c: string, from: object) {
+    this.reads.push(from);
+    if (this.expired && 'syncToken' in from) throw new SheetAccessError('NOT_FOUND', 'gone');
+    const items = this.incoming;
+    this.incoming = [];
+    return { items, nextSyncToken: `sync${this.reads.length}` };
+  }
   async calendars() {
     return [{ id: 'primary-id', name: 'Clinic', primary: true }];
   }
@@ -115,5 +127,58 @@ describe('google calendar', () => {
     expect(await sendAppointmentReminders()).toBe(0);
     await waitFor(async () => fake.sent.length > 0);
     expect(fake.sent[0]!.message).toMatchObject({ type: 'template', template: { name: 'meeting_reminder', bodyParams: ['Asha', 'Check-up', expect.any(String)] } });
+  });
+});
+
+describe('changes made in Google Calendar', () => {
+  const change = (id: string, start: Date | null, minutes = 30, extra: Partial<CalendarChange> = {}): CalendarChange => ({ id, cancelled: !start, ours: false, updated: new Date(), start: start && { at: start }, end: start && { at: new Date(start.getTime() + minutes * 60_000) }, free: false, ...extra });
+  const pull = async (wsId: string) => pullCalendar((await CalendarConnection.findOne({ workspaceId: wsId }))!);
+
+  it('moves and cancels the appointment, and ignores its own writes', async () => {
+    const ctx = await connected();
+    await pull(ctx.ws.id); // first read only sets the starting point
+    const startAt = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 3 * 86_400_000);
+    const { id } = (await api().post(`${ctx.base}/appointments`).set(ctx.as).send({ phone: '+919876500002', service: 'Consultation', startAt: startAt.toISOString(), durationMinutes: 30 }).expect(201)).body.appointment;
+    const get = async () => (await Appointment.findOne({ _id: id, workspaceId: ctx.ws.id }))!;
+    await waitFor(async () => !!(await get()).googleEventId);
+    const eventId = (await get()).googleEventId!;
+
+    calendar.incoming = [change(eventId, startAt, 30, { ours: true })];
+    await pull(ctx.ws.id);
+    expect(await get()).toMatchObject({ status: 'scheduled', rescheduledFrom: null });
+
+    const later = new Date(startAt.getTime() + 2 * 3_600_000);
+    calendar.incoming = [change(eventId, later, 60, { ours: true })];
+    await pull(ctx.ws.id);
+    expect((await get()).startAt).toEqual(later);
+    expect(await get()).toMatchObject({ durationMinutes: 60, rescheduledFrom: startAt });
+
+    calendar.incoming = [change(eventId, null)];
+    await pull(ctx.ws.id);
+    expect(await get()).toMatchObject({ status: 'cancelled', googleEventId: null });
+  });
+
+  it('blocks booking times taken by other events, and rereads everything when the token expires', async () => {
+    const ctx = await connected();
+    const slots = async (date: string) => {
+      const { freeSlots } = await import('../src/modules/appointments/slots.js');
+      return (await freeSlots((await CalendarConnection.findOne({ workspaceId: ctx.ws.id }))!.workspaceId as never, 'Asia/Kolkata', { date, serviceId: null, doctorId: null })).map((x) => x.startAt);
+    };
+    let d = new Date(Date.now() + 2 * 86_400_000);
+    while (d.getUTCDay() === 0) d = new Date(d.getTime() + 86_400_000);
+    const date = d.toISOString().slice(0, 10);
+    const free = await slots(date);
+    const first = new Date(free[0]!);
+    calendar.incoming = [change('lunch', first, 15), change('fyi', new Date(free[1]!), 15, { free: true })];
+    await pull(ctx.ws.id);
+    const now = await slots(date);
+    expect(now).not.toContain(free[0]);
+    expect(now).toContain(free[1]);
+
+    calendar.expired = true;
+    await pull(ctx.ws.id); // full read: the event is gone
+    expect(calendar.reads.at(-1)).toHaveProperty('timeMin');
+    expect(await slots(date)).toEqual(free);
+    expect((await CalendarConnection.findOne({ workspaceId: ctx.ws.id }))!.lastError).toBeNull();
   });
 });

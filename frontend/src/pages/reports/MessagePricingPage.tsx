@@ -1,64 +1,51 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download, Info, ReceiptIndianRupee, RefreshCw } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { TrendChart } from '../../components/TrendChart';
 import { Alert, Button, Card, EmptyState, Field, LoadError, PageHeader, Select, Spinner, cn, errorMessage } from '../../components/ui';
 import { api, type MessagePricingReport } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { DatePicker } from '../../components/DateTimePicker';
+import { MetaChargesReport } from './MetaChargesReport';
+import { CATEGORIES, Kpi, LABELS, MAX_DAYS, TYPES, fmtDay, inr, num, pricingLabel, shiftDay, spanDays, todayIn, type Group } from './pricingShared';
 
 type Direction = 'all' | 'incoming' | 'outgoing';
-type Group = MessagePricingReport['range']['group'];
+const TABS = [
+  ['charges', 'Meta charges'],
+  ['activity', 'Message activity'],
+] as const;
 
-const MAX_DAYS = 365;
-
-const TYPES: { value: string; label: string }[] = [
-  { value: 'all', label: 'All types' },
-  { value: 'regular', label: 'Regular' },
-  { value: 'free_customer_service', label: 'Free customer service' },
-  { value: 'free_entry_point', label: 'Free entry point' },
-  { value: 'not_available', label: 'Not available' },
-];
-const CATEGORIES: { value: string; label: string }[] = [
-  { value: 'all', label: 'All categories' },
-  { value: 'marketing', label: 'Marketing' },
-  { value: 'utility', label: 'Utility' },
-  { value: 'authentication', label: 'Authentication' },
-  { value: 'service', label: 'Service' },
-  { value: 'not_available', label: 'Not available' },
-];
-
-/** Meta's lowercase keys in plain words ("free_customer_service" -> "Free customer service"). */
-export function pricingLabel(key: string): string {
-  const known = [...TYPES, ...CATEGORIES].find((o) => o.value === key);
-  if (known) return known.label;
-  const words = key.replace(/_/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const num = (n: number) => n.toLocaleString('en-IN');
-
-function todayIn(timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-}
-function shiftDay(day: string, by: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + by);
-  return d.toISOString().slice(0, 10);
-}
-const spanDays = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
-
-const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-const LABELS: Record<Group, { format: (d: string) => string; column: string }> = {
-  daily: { format: fmtDay, column: 'Day' },
-  weekly: { format: (d) => `Week of ${fmtDay(d)}`, column: 'Week' },
-  monthly: { format: (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }), column: 'Month' },
-};
-
-/** Insights > Message pricing: what was sent and received, and what Meta bills for it. */
+/** Insights > Message pricing: what Meta charged, and what was sent and received. */
 export function MessagePricingPage() {
+  const { workspace } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'activity' ? 'activity' : 'charges';
+  return (
+    <>
+      <PageHeader
+        title="Message pricing"
+        description="What Meta charges for your WhatsApp messages. This is separate from your plan here."
+        actions={
+          <Link to={`/w/${workspace.id}/analytics`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+            <ArrowLeft className="size-4" strokeWidth={1.5} /> All reports
+          </Link>
+        }
+      />
+      <div className="mb-5 flex gap-5 border-b border-slate-200 text-sm" role="tablist">
+        {TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setParams(key === 'charges' ? {} : { tab: key }, { replace: true })} className={cn('-mb-px border-b-2 pb-2.5 font-medium', tab === key ? 'border-brand-600 text-ink' : 'border-transparent text-slate-500 hover:text-slate-800')}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'charges' ? <MetaChargesReport /> : <MessageActivity />}
+    </>
+  );
+}
+
+/** Messages counted by this app, with an estimate from the rate card. */
+function MessageActivity() {
   const { workspace } = useWorkspace();
   const today = todayIn(workspace.timezone);
   const [from, setFrom] = useState(() => shiftDay(today, -29));
@@ -97,20 +84,11 @@ export function MessagePricingPage() {
 
   return (
     <>
-      <PageHeader
-        title="Message pricing"
-        description="Incoming and outgoing message activity, and what WhatsApp charges for it."
-        actions={
-          <>
-            <Link to={`/w/${workspace.id}/analytics`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
-              <ArrowLeft className="size-4" strokeWidth={1.5} /> All reports
-            </Link>
-            <Button variant="secondary" onClick={() => void exportCsv()} loading={exporting} disabled={!!rangeError || !query.data}>
-              {!exporting && <Download className="size-4" strokeWidth={1.5} />} Export CSV
-            </Button>
-          </>
-        }
-      />
+      <div className="mb-4 flex justify-end">
+        <Button variant="secondary" onClick={() => void exportCsv()} loading={exporting} disabled={!!rangeError || !query.data}>
+          {!exporting && <Download className="size-4" strokeWidth={1.5} />} Export CSV
+        </Button>
+      </div>
 
       {exportError != null && (
         <div className="mb-4">
@@ -273,16 +251,6 @@ function Report({ data, group, onGroup, onRefresh, refreshing }: { data: Message
           </span>
         </p>
       </Card>
-    </div>
-  );
-}
-
-function Kpi({ label, value, hint, accent, className }: { label: string; value: ReactNode; hint?: string; accent?: boolean; className?: string }) {
-  return (
-    <div className={cn('rounded-xl border bg-surface p-3.5', accent ? 'border-brand-200' : 'border-slate-200', className)}>
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={cn('mt-1 text-xl font-semibold tabular-nums', accent ? 'text-brand-700' : 'text-ink')}>{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-400">{hint}</p>}
     </div>
   );
 }

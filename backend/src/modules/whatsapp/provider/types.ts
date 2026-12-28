@@ -206,6 +206,19 @@ export interface AccountNumber {
   verifiedName: string | null;
 }
 
+/** Meta's own charges for delivered messages: one row per day, number, country, type and category. */
+export interface PricingPoint {
+  start: Date;
+  end: Date;
+  phone: string | null;
+  country: string | null;
+  type: string | null;
+  category: string | null;
+  volume: number;
+  /** In the account's currency; null when Meta returns no cost (accounts on a partner's credit line). */
+  cost: number | null;
+}
+
 export interface WhatsAppProvider {
   readonly name: string;
   getPhoneNumber(creds: ProviderCredentials): Promise<PhoneNumberInfo>;
@@ -245,6 +258,10 @@ export interface WhatsAppProvider {
   isOnBusinessApp(creds: ProviderCredentials): Promise<boolean | null>;
   /** Other apps connected to the same WhatsApp Business account (they receive its messages too). */
   listOtherApps(creds: ProviderCredentials): Promise<string[]>;
+  /** Daily charges and volume of the business account (`pricing_analytics`, about a year back). */
+  getPricingAnalytics(creds: ProviderCredentials, range: { start: Date; end: Date }): Promise<PricingPoint[]>;
+  /** The currency Meta bills the business account in; null when it does not say. */
+  getAccountCurrency(creds: ProviderCredentials): Promise<string | null>;
   /** Registers the number for Cloud API messaging and sets its two-step verification PIN. */
   registerPhone(creds: ProviderCredentials, pin: string): Promise<void>;
   /** Sends a read receipt (blue ticks) for an inbound message. */

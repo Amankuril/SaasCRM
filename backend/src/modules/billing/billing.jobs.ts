@@ -44,13 +44,19 @@ export async function dueNotices(sub: SubscriptionDoc, now = new Date()): Promis
   if (sub.status === 'active' && !sub.cancelAtPeriodEnd && sub.cycle === 'yearly' && left(sub.currentPeriodEnd) <= 7) {
     notices.push({ key: `renewal_7d:${day(sub.currentPeriodEnd)}`, subject: `Your ${app} plan renews soon`, text: `Your yearly ${plan.name} plan renews on ${day(sub.currentPeriodEnd)}. Manage billing: ${billingUrl}` });
   }
+  if (sub.status === 'active' && sub.provider === 'wallet' && !sub.cancelAtPeriodEnd && left(sub.currentPeriodEnd) <= 5) {
+    const { getWallet, planPrice } = await import('./wallet.service.js');
+    const wallet = await getWallet(sub.workspaceId as unknown as Types.ObjectId);
+    const price = planPrice(plan, sub.cycle as 'monthly' | 'yearly');
+    if (wallet.balance < price) notices.push({ key: `wallet_low:${day(sub.currentPeriodEnd)}`, subject: `Add money to your ${app} wallet`, text: `Your ${plan.name} plan renews on ${day(sub.currentPeriodEnd)} from your wallet, but the balance is too low. Add money here: ${billingUrl}` });
+  }
   if (sub.status === 'active' && sub.cancelAtPeriodEnd && left(sub.currentPeriodEnd) <= 3) {
     notices.push({ key: `ending_3d:${day(sub.currentPeriodEnd)}`, subject: `Your ${app} plan is ending`, text: `Your plan ends on ${day(sub.currentPeriodEnd)} as requested. Changed your mind? ${billingUrl}` });
   }
   return notices.filter((n) => !sub.notices.includes(n.key));
 }
 
-async function ownerEmails(workspaceId: Types.ObjectId): Promise<string[]> {
+export async function ownerEmails(workspaceId: Types.ObjectId): Promise<string[]> {
   const owners = await WorkspaceMember.find({ workspaceId, role: 'owner' }).select('userId').lean();
   const users = await User.find({ _id: { $in: owners.map((o) => o.userId) } }).select('email').lean();
   return users.map((u) => u.email);
@@ -70,6 +76,9 @@ export async function processBillingSweep(_data: unknown = {}, _ctx?: JobContext
   })
     .setOptions({ skipTenantScope: true })
     .limit(5_000);
+
+  const { settlePendingRecharges } = await import('./wallet.service.js');
+  await settlePendingRecharges(now).catch((err: unknown) => logger.error({ err }, 'Checking wallet recharges failed'));
 
   let sent = 0;
   for (const sub of subs) {

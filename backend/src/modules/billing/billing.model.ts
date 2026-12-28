@@ -59,7 +59,7 @@ const subscriptionSchema = new Schema(
     graceEndsAt: { type: Date, default: null },
     cancelAtPeriodEnd: { type: Boolean, default: false },
     endedAt: { type: Date, default: null },
-    provider: { type: String, enum: ['razorpay', 'sandbox', 'manual', 'none'], default: 'none' },
+    provider: { type: String, enum: ['razorpay', 'sandbox', 'manual', 'wallet', 'none'], default: 'none' },
     providerSubscriptionId: { type: String, default: null },
     providerCustomerId: { type: String, default: null },
     // A checkout started but not paid yet.

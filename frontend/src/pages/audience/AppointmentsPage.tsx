@@ -1,10 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpDown, CalendarCheck, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, RefreshCw, Search, Table2, XCircle } from 'lucide-react';
+import { ArrowUpDown, CalendarCheck, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, RefreshCw, Search, Settings2, Table2, XCircle } from 'lucide-react';
 import { useDeferredValue, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { DayWeekCalendar, addDays, startOfDay, startOfWeek } from './DayWeekCalendar';
 import { ContactPicker, type PickedContact } from '../../components/ContactPicker';
 import { Dialog } from '../../components/Dialog';
 import { Alert, Button, EmptyState, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
-import { api, type Appointment, type AppointmentSource, type AppointmentStatus } from '../../lib/api';
+import { ApiError, api, type Appointment, type BookingSetup, type AppointmentSource, type AppointmentStatus } from '../../lib/api';
 import { useMembers } from '../../lib/hooks';
 import { DIAL_CODES } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -59,7 +61,8 @@ export function AppointmentsPage() {
   const [source, setSource] = useState('');
   const [range, setRange] = useState<DateRange>('all');
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
-  const [view, setView] = useState<'table' | 'calendar'>('table');
+  const [view, setView] = useState<'table' | 'day' | 'week' | 'calendar'>('table');
+  const [date, setDate] = useState(() => new Date());
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [editing, setEditing] = useState<Appointment | 'new' | null>(null);
   const [newAt, setNewAt] = useState<Date | null>(null);
@@ -69,11 +72,15 @@ export function AppointmentsPage() {
   const params = new URLSearchParams({ sort, limit: '500' });
   if (deferredQ) params.set('q', deferredQ);
   if (source) params.set('source', source);
-  // The calendar always shows its month; the table follows the date filter.
+  // The calendars show their own day, week or month; the table follows the date filter.
   const bounds =
     view === 'calendar'
       ? { from: new Date(month.getFullYear(), month.getMonth(), 1).toISOString(), to: new Date(month.getFullYear(), month.getMonth() + 1, 1, 0, 0, 0, -1).toISOString() }
-      : rangeBounds(range);
+      : view === 'day'
+        ? { from: startOfDay(date).toISOString(), to: new Date(addDays(startOfDay(date), 1).getTime() - 1).toISOString() }
+        : view === 'week'
+          ? { from: startOfWeek(date).toISOString(), to: new Date(addDays(startOfWeek(date), 7).getTime() - 1).toISOString() }
+          : rangeBounds(range);
   if (bounds.from) params.set('from', bounds.from);
   if (bounds.to) params.set('to', bounds.to);
   const list = useQuery({
@@ -96,11 +103,18 @@ export function AppointmentsPage() {
           <h1 className="text-2xl leading-8 font-medium text-ink">Appointments</h1>
           <p className="mt-0.5 text-sm text-slate-500">All appointments booked by customers through your AI assistant, flows or your team</p>
         </div>
-        {editable && (
-          <Button onClick={() => (setNewAt(null), setEditing('new'))}>
-            <CalendarPlus className="size-4" /> New appointment
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {can('calling:manage') && (
+            <Link to={`/w/${workspace.id}/audience/appointments/setup`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <Settings2 className="size-4" /> Booking setup
+            </Link>
+          )}
+          {editable && (
+            <Button onClick={() => (setNewAt(null), setEditing('new'))}>
+              <CalendarPlus className="size-4" /> New appointment
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mt-5 grid overflow-hidden rounded-xl border border-slate-200 bg-surface sm:grid-cols-3">
@@ -146,7 +160,9 @@ export function AppointmentsPage() {
             {(
               [
                 ['table', 'Table', Table2],
-                ['calendar', 'Calendar', CalendarDays],
+                ['day', 'Day', CalendarDays],
+                ['week', 'Week', CalendarDays],
+                ['calendar', 'Month', CalendarDays],
               ] as const
             ).map(([v, label, Icon]) => (
               <button key={v} type="button" onClick={() => setView(v)} className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm', view === v ? 'bg-slate-100 font-medium text-ink' : 'text-slate-500')}>
@@ -171,6 +187,8 @@ export function AppointmentsPage() {
 
       {view === 'calendar' ? (
         <MonthCalendar month={month} onMonth={setMonth} items={items} onOpen={(a) => setEditing(a)} onDay={editable ? (d) => (setNewAt(d), setEditing('new')) : undefined} />
+      ) : view !== 'table' ? (
+        <DayWeekCalendar mode={view} date={date} onDate={setDate} items={items} tone={(a) => STATUS[a.status].tone} onOpen={setEditing} onSlot={editable ? (d) => (setNewAt(d), setEditing('new')) : undefined} />
       ) : (
         <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-surface">
           <div className="overflow-x-auto">
@@ -200,6 +218,7 @@ export function AppointmentsPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         {a.service}
+                        {a.doctor && <span className="text-slate-500"> with {a.doctor.name}</span>}
                         <span className="block text-xs text-slate-400">{a.durationMinutes} min</span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-slate-700">{dateTime(a.startAt)}</td>
@@ -357,14 +376,16 @@ export function AppointmentDialog({ appointment, defaultAt, onClose, initialCont
   const [service, setService] = useState(appointment?.service ?? '');
   const [at, setAt] = useState(toLocalInput(appointment ? new Date(appointment.startAt) : (defaultAt ?? fallback)));
   const [duration, setDuration] = useState(appointment?.durationMinutes ?? 30);
+  const setup = useQuery({ queryKey: ['clinic', workspace.id], queryFn: () => api.get<BookingSetup>(`/workspaces/${workspace.id}/clinic`) }).data;
+  const [doctorId, setDoctorId] = useState(appointment?.doctor?.id ?? '');
   const [assigneeId, setAssigneeId] = useState(appointment?.assignee?.id ?? '');
   const [notes, setNotes] = useState(appointment?.notes ?? '');
   const [status, setStatus] = useState<AppointmentStatus>(appointment?.status ?? 'scheduled');
   const dial = DIAL_CODES.find((c) => c.iso === country)?.dial ?? '';
 
   const save = useMutation({
-    mutationFn: () => {
-      const common = { service, startAt: new Date(at).toISOString(), durationMinutes: duration, notes, assigneeId: assigneeId || null };
+    mutationFn: (allowOverlap: boolean) => {
+      const common = { allowOverlap, doctorId: doctorId || null, service, startAt: new Date(at).toISOString(), durationMinutes: duration, notes, assigneeId: assigneeId || null };
       if (appointment) return api.patch(`/workspaces/${workspace.id}/appointments/${appointment.id}`, { ...common, status });
       return api.post(`/workspaces/${workspace.id}/appointments`, {
         ...common,
@@ -378,6 +399,7 @@ export function AppointmentDialog({ appointment, defaultAt, onClose, initialCont
     },
   });
   const err = save.error;
+  const busy = err instanceof ApiError && err.code === 'STAFF_BUSY';
   const label = 'mb-1.5 block text-sm font-medium text-slate-600';
 
   return (
@@ -393,8 +415,8 @@ export function AppointmentDialog({ appointment, defaultAt, onClose, initialCont
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!service.trim() || !at}>
-              {appointment ? 'Save changes' : 'Book appointment'}
+            <Button onClick={() => save.mutate(busy)} loading={save.isPending} disabled={!service.trim() || !at}>
+              {busy ? 'Book anyway' : appointment ? 'Save changes' : 'Book appointment'}
             </Button>
           </>
         )
@@ -404,7 +426,7 @@ export function AppointmentDialog({ appointment, defaultAt, onClose, initialCont
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate();
+          save.mutate(false);
         }}
       >
         {err != null && <Alert>{fieldError(err, 'phone') ?? fieldError(err, 'service') ?? errorMessage(err)}</Alert>}
@@ -447,33 +469,55 @@ export function AppointmentDialog({ appointment, defaultAt, onClose, initialCont
           <label htmlFor="ap-service" className={label}>
             Service
           </label>
-          <Input id="ap-service" disabled={!editable} maxLength={120} placeholder="e.g. Teeth cleaning, Consultation" value={service} onChange={(e) => setService(e.target.value)} />
+          <Input id="ap-service" disabled={!editable} maxLength={120} placeholder="e.g. Teeth cleaning, Consultation" value={service} list="ap-services" onChange={(e) => {
+              setService(e.target.value);
+              const known = setup?.services.find((s) => s.name === e.target.value);
+              if (known && !appointment) setDuration(known.durationMinutes);
+            }} />
+          <datalist id="ap-services">
+            {setup?.services.map((s) => <option key={s.id} value={s.name} />)}
+          </datalist>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="ap-at" className={label}>
               Date &amp; time
             </label>
-            <Input id="ap-at" type="datetime-local" disabled={!editable} value={at} onChange={(e) => setAt(e.target.value)} />
+            <Input id="ap-at" type="datetime-local" disabled={!editable} value={at} onChange={(e) => (setAt(e.target.value), save.reset())} />
           </div>
           <div>
             <label htmlFor="ap-duration" className={label}>
               Duration
             </label>
             <Select id="ap-duration" disabled={!editable} value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
-              {[15, 30, 45, 60, 90, 120].map((m) => (
+              {[...new Set([15, 30, 45, 60, 90, 120, duration])].sort((a, b) => a - b).map((m) => (
                 <option key={m} value={m}>
                   {m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`}
                 </option>
               ))}
             </Select>
           </div>
+          {(!!setup?.doctors.length || !!appointment?.doctor) && (
+            <div>
+              <label htmlFor="ap-staff" className={label}>
+                With
+              </label>
+              <Select id="ap-staff" disabled={!editable} value={doctorId} onChange={(e) => (setDoctorId(e.target.value), save.reset())}>
+                <option value="">Anyone</option>
+                {(setup?.doctors ?? []).map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div>
             <label htmlFor="ap-assignee" className={label}>
-              With
+              Handled by
             </label>
             <Select id="ap-assignee" disabled={!editable || !members.data} value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
-              <option value="">Anyone</option>
+              <option value="">Nobody</option>
               {(members.data ?? []).map((m) => (
                 <option key={m.userId} value={m.userId}>
                   {m.name}

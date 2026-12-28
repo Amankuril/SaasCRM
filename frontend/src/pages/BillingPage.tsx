@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner, cn, errorM
 import { api, type BillingOverview, type LimitKey, type PlanInfo, type SubscriptionStatus } from '../lib/api';
 import { formatDate } from '../lib/options';
 import { loadRazorpay, type RazorpayResult } from '../lib/razorpay';
+import { MetaPaymentCard, WalletCard, useWallet } from './billing/WalletSection';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { brandName } from '../lib/branding';
 
@@ -43,7 +44,9 @@ export function BillingPage() {
   const [params, setParams] = useSearchParams();
   const [cycle, setCycle] = useState<'monthly' | 'yearly'>('monthly');
   const query = useQuery({ queryKey: ['billing', workspace.id], queryFn: () => api.get<BillingOverview>(`/workspaces/${workspace.id}/billing`) });
+  const wallet = useWallet();
   const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['wallet', workspace.id] });
     void queryClient.invalidateQueries({ queryKey: ['billing', workspace.id] });
     void queryClient.invalidateQueries({ queryKey: ['workspace', workspace.id] });
   };
@@ -94,6 +97,13 @@ export function BillingPage() {
       else setParams({ checkout: new URL(checkoutUrl).searchParams.get('checkout') ?? '' });
     },
   });
+  const payFromWallet = useMutation({
+    mutationFn: (plan: PlanInfo) => api.post(`/workspaces/${workspace.id}/billing/wallet/pay-plan`, { planCode: plan.code, cycle }),
+    onSuccess: () => {
+      refresh();
+      toast.success('Paid from your wallet. Your plan is active.');
+    },
+  });
   const cancel = useMutation({ mutationFn: () => api.post(`/workspaces/${workspace.id}/billing/cancel`), onSuccess: refresh });
   const discard = useMutation({ mutationFn: () => api.post(`/workspaces/${workspace.id}/billing/checkout/discard`), onSuccess: refresh });
 
@@ -101,7 +111,7 @@ export function BillingPage() {
   if (query.error) return <Alert>{errorMessage(query.error)}</Alert>;
   const { subscription: sub, plan, usage, plans, invoices, provider } = query.data;
   const sandboxCheckout = params.get('checkout');
-  const actionError = checkout.error ?? confirm.error ?? cancel.error ?? discard.error;
+  const actionError = checkout.error ?? payFromWallet.error ?? confirm.error ?? cancel.error ?? discard.error;
   const isPaid = sub.status === 'active' && sub.provider !== 'none';
 
   return (
@@ -147,6 +157,7 @@ export function BillingPage() {
             {sub.status !== 'trialing' && sub.planCode !== 'trial' && <Row label="Price" value={`${money(sub.cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly, plan.currency)} / ${sub.cycle === 'yearly' ? 'year' : 'month'}`} />}
             {sub.status === 'active' && <Row label={sub.cancelAtPeriodEnd ? 'Ends on' : 'Renews on'} value={formatDate(sub.currentPeriodEnd)} />}
             {sub.status === 'past_due' && sub.graceEndsAt && <Row label="Access until" value={formatDate(sub.graceEndsAt, true)} />}
+            {sub.provider === 'wallet' && <Row label="Paid from" value={`${brandName()} wallet`} />}
             {sub.endedAt && !sub.access && <Row label="Ended" value={formatDate(sub.endedAt)} />}
             <Row label="Usage period" value={`${formatDate(sub.currentPeriodStart)} – ${formatDate(sub.currentPeriodEnd)}`} />
           </dl>
@@ -198,6 +209,11 @@ export function BillingPage() {
         </Card>
       </div>
 
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <MetaPaymentCard />
+        <WalletCard manage={manage} razorpayKeyId={query.data.razorpayKeyId} onChange={() => void queryClient.invalidateQueries({ queryKey: ['billing', workspace.id] })} />
+      </div>
+
       <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-ink">Plans</h2>
         <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
@@ -211,6 +227,7 @@ export function BillingPage() {
       <div className="grid gap-4 md:grid-cols-3">
         {plans.map((p, idx) => {
           const current = sub.planCode === p.code && sub.access && sub.status !== 'trialing' && sub.cycle === cycle && !sub.cancelAtPeriodEnd;
+          const price = cycle === 'yearly' ? p.priceYearly : p.priceMonthly;
           const buyable = provider === 'sandbox' || p.purchasable[cycle];
           // Growth is the one we steer people to: badge and the only filled button.
           const popular = p.code === 'growth' || (!plans.some((x) => x.code === 'growth') && plans.length === 3 && idx === 1);
@@ -240,6 +257,16 @@ export function BillingPage() {
                 <Button className="mt-4" variant={current || !popular ? 'secondary' : 'primary'} disabled={current || !buyable} loading={checkout.isPending && checkout.variables?.code === p.code} onClick={() => checkout.mutate(p)}>
                   {current ? 'Current plan' : !buyable ? 'Not available yet' : sub.planCode === p.code ? 'Renew' : 'Choose'}
                 </Button>
+              )}
+              {manage && !current && !!wallet.data && wallet.data.balance >= price && price > 0 && (
+                <button
+                  type="button"
+                  disabled={payFromWallet.isPending}
+                  onClick={() => window.confirm(`Pay ${money(price, p.currency)} from your wallet for ${p.name}? It then renews from the wallet each ${cycle === 'yearly' ? 'year' : 'month'}. The new period starts today.`) && payFromWallet.mutate(p)}
+                  className="mt-2 text-sm font-medium text-brand-700 hover:underline disabled:opacity-50"
+                >
+                  Pay from wallet
+                </button>
               )}
             </Card>
           );

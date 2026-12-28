@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { csvCell } from '../../lib/csv.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { publish } from '../../realtime/bus.js';
@@ -13,6 +13,8 @@ import { WorkspaceMember } from '../workspaces/member.model.js';
 import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, Appointment, type AppointmentDoc } from './appointment.model.js';
 import { ClinicService, Doctor } from './clinic.model.js';
+import { isTaken, notifyCustomer, withBookingLock } from './booking.service.js';
+import { BUSY } from './slots.js';
 import { onAppointmentChanged } from './clinic.service.js';
 
 const objectIdString = z.string().regex(/^[a-f0-9]{24}$/);
@@ -45,6 +47,8 @@ const appointmentInput = z
     serviceId: objectIdString.nullable().default(null),
     status: z.enum(['scheduled', 'confirmed', 'requested']).default('scheduled'),
     source: z.enum(['manual', 'calling', 'whatsapp']).default('manual'),
+    /** Book even though the staff member is busy then. */
+    allowOverlap: z.boolean().default(false),
   })
   .refine((v) => !!v.contactId || !!v.phone, { message: 'Choose a customer or enter a phone number.', path: ['phone'] });
 
@@ -57,6 +61,7 @@ const updateSchema = z.object({
   doctorId: objectIdString.nullable(),
   serviceId: objectIdString.nullable(),
   status: z.enum(APPOINTMENT_STATUSES),
+  allowOverlap: z.boolean(),
 });
 
 /** Mongo filter for the list and export (search matches service, customer name or phone). */
@@ -108,6 +113,12 @@ async function serialize(workspaceId: Types.ObjectId, items: AppointmentDoc[]) {
 async function checkClinic(workspaceId: Types.ObjectId, input: { doctorId?: string | null; serviceId?: string | null }) {
   if (input.doctorId && !(await Doctor.exists({ _id: input.doctorId, workspaceId }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { doctorId: ['Choose a doctor.'] });
   if (input.serviceId && !(await ClinicService.exists({ _id: input.serviceId, workspaceId }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { serviceId: ['Choose a service.'] });
+}
+
+/** Staff cannot be booked twice at once, unless the person booking says so. */
+async function checkFree(workspaceId: Types.ObjectId, a: { startAt: Date; durationMinutes: number; doctorId: Types.ObjectId | string | null }, allowOverlap: boolean, ignore?: Types.ObjectId) {
+  if (!a.doctorId || allowOverlap || !(await isTaken(workspaceId, a, ignore))) return;
+  throw conflict('STAFF_BUSY', 'This staff member already has an appointment at that time.');
 }
 
 async function checkAssignee(workspaceId: Types.ObjectId, assigneeId: string | null | undefined) {
@@ -176,7 +187,9 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     if (input.name && !contact.name) await Contact.updateOne({ _id: contact._id, workspaceId }, { name: input.name });
     contactId = contact._id;
   }
-  const appointment = await Appointment.create({
+  const appointment = await withBookingLock(workspaceId, async () => {
+    await checkFree(workspaceId, { startAt: new Date(input.startAt), durationMinutes: input.durationMinutes, doctorId: input.doctorId }, input.allowOverlap);
+    return Appointment.create({
     workspaceId,
     contactId,
     service: input.service,
@@ -189,9 +202,11 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     status: input.status,
     source: input.source,
     createdBy: req.user!._id,
+    });
   });
   syncAppointmentLater(workspaceId, appointment._id);
   await onAppointmentChanged(workspaceId, appointment, null, req.user!.name);
+  await notifyCustomer(req.workspace!, appointment, 'booked');
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.status(201).json({ appointment: (await serialize(workspaceId, [appointment]))[0] });
 });
@@ -202,7 +217,8 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   await checkAssignee(req.workspace!._id, input.assigneeId);
   await checkClinic(req.workspace!._id, input);
   const previous = appointment.status;
-  const { startAt, status, ...rest } = input;
+  const { startAt, status, allowOverlap, ...rest } = input;
+  const before = { startAt: appointment.startAt.getTime(), doctorId: String(appointment.doctorId ?? ''), durationMinutes: appointment.durationMinutes };
   appointment.set(rest);
   if (startAt && new Date(startAt).getTime() !== appointment.startAt.getTime()) {
     appointment.rescheduledFrom = appointment.startAt;
@@ -212,9 +228,19 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   if (status && status !== appointment.status) appointment.set({ status, statusChangedAt: new Date() });
   // A new time means a new reminder.
   if (startAt) appointment.whatsappReminderAt = null;
-  await appointment.save();
+  const moved = appointment.startAt.getTime() !== before.startAt;
+  const takesTime = moved || String(appointment.doctorId ?? '') !== before.doctorId || appointment.durationMinutes > before.durationMinutes || (previous === 'cancelled' && appointment.status !== 'cancelled');
+  if (takesTime && BUSY.includes(appointment.status)) {
+    await withBookingLock(req.workspace!._id, async () => {
+      await checkFree(req.workspace!._id, { startAt: appointment.startAt, durationMinutes: appointment.durationMinutes, doctorId: appointment.doctorId ?? null }, !!allowOverlap, appointment._id);
+      await appointment.save();
+    });
+  } else await appointment.save();
   syncAppointmentLater(req.workspace!._id, appointment._id);
   await onAppointmentChanged(req.workspace!._id, appointment, previous, req.user!.name);
+  if (previous !== 'cancelled' && appointment.status === 'cancelled') await notifyCustomer(req.workspace!, appointment, 'cancelled');
+  else if (previous === 'requested' && ['scheduled', 'confirmed'].includes(appointment.status)) await notifyCustomer(req.workspace!, appointment, 'booked');
+  else if (moved && BUSY.includes(appointment.status)) await notifyCustomer(req.workspace!, appointment, 'rescheduled');
   publish(req.workspace!.id as string, { type: 'appointments.changed' });
   res.json({ appointment: (await serialize(req.workspace!._id, [appointment]))[0] });
 });

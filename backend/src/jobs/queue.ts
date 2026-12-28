@@ -22,6 +22,7 @@ export interface JobPayloads {
   'templates.reconcile': Record<string, never>;
   'reminders.tick': Record<string, never>;
   'pricing.rollup': Record<string, never>;
+  'pricing.meta': Record<string, never>;
   'domain.events': { workspaceId: string; events: import('../modules/events/domainEvents.js').DomainEvent[] };
   'sequences.tick': Record<string, never>;
   'sequences.daily': Record<string, never>;
@@ -31,6 +32,7 @@ export interface JobPayloads {
   'fbads.autosync': Record<string, never>;
   'fbleads.process': { workspaceId: string; leadId: string };
   'appointments.remind': Record<string, never>;
+  'calendar.pull': Record<string, never>;
   'rm.event': { workspaceId: string; eventId: string };
   'rm.sync': { workspaceId: string; mode: 'full' | 'delta' };
   'rm.push': { workspaceId: string; pushId: string };
@@ -57,6 +59,7 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'templates.reconcile': 'templates-reconcile',
   'reminders.tick': 'reminders',
   'pricing.rollup': 'pricing-rollup',
+  'pricing.meta': 'pricing-meta',
   'domain.events': 'domain-events',
   'sequences.tick': 'sequences-tick',
   'sequences.daily': 'sequences-daily',
@@ -66,6 +69,7 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'fbads.autosync': 'fbads-autosync',
   'fbleads.process': 'fbleads-process',
   'appointments.remind': 'appointments-remind',
+  'calendar.pull': 'calendar-pull',
   'rm.event': 'rm-events',
   'rm.sync': 'rm-sync',
   'rm.push': 'rm-push',
@@ -84,6 +88,7 @@ const CONCURRENCY: Record<JobName, number> = {
   'templates.reconcile': 1,
   'reminders.tick': 1,
   'pricing.rollup': 1,
+  'pricing.meta': 1,
   'domain.events': 5,
   'sequences.tick': 1,
   'sequences.daily': 1,
@@ -93,6 +98,7 @@ const CONCURRENCY: Record<JobName, number> = {
   'fbads.autosync': 1,
   'fbleads.process': 5,
   'appointments.remind': 1,
+  'calendar.pull': 1,
   'rm.event': 10,
   'rm.sync': 2,
   'rm.push': 5,

@@ -1,9 +1,10 @@
 import { Types } from 'mongoose';
+import { CalendarBusy, CalendarConnection } from '../integrations/calendar.model.js';
 import { Appointment } from './appointment.model.js';
 import { BlockedSlot, BookingSettings, ClinicService, Doctor, type BookingSettingsDoc, type Hours } from './clinic.model.js';
 
 const MIN = 60_000;
-const BUSY = ['requested', 'scheduled', 'confirmed', 'checked_in', 'completed'];
+export const BUSY = ['requested', 'scheduled', 'confirmed', 'checked_in', 'completed'];
 
 /** Minutes east of UTC for a timezone at a moment (e.g. 330 for Asia/Kolkata). */
 export function tzOffsetMinutes(tz: string, at: Date): number {
@@ -46,7 +47,7 @@ export interface Slot {
  * overlapping that doctor's other appointments. With no doctors set up, up to
  * `parallel` patients can share a time.
  */
-export async function freeSlots(workspaceId: Types.ObjectId, tz: string, input: { date: string; serviceId?: string | null; doctorId?: string | null; durationMinutes?: number }, now = new Date()): Promise<Slot[]> {
+export async function freeSlots(workspaceId: Types.ObjectId, tz: string, input: { date: string; serviceId?: string | null; doctorId?: string | null; durationMinutes?: number; ignoreAppointmentId?: Types.ObjectId }, now = new Date()): Promise<Slot[]> {
   const settings = await bookingSettings(workspaceId);
   const service = input.serviceId ? await ClinicService.findOne({ _id: input.serviceId, workspaceId, active: true }).lean() : null;
   const duration = service?.durationMinutes ?? input.durationMinutes ?? 30;
@@ -62,10 +63,14 @@ export async function freeSlots(workspaceId: Types.ObjectId, tz: string, input: 
   const earliest = new Date(now.getTime() + (settings.noticeMinutes ?? 0) * MIN);
   if (dayStart.getTime() > now.getTime() + (settings.maxDaysAhead ?? 30) * 24 * 60 * MIN) return [];
 
-  const [appts, blocks] = await Promise.all([
-    Appointment.find({ workspaceId, status: { $in: BUSY }, startAt: { $lt: dayEnd, $gte: new Date(dayStart.getTime() - 12 * 60 * MIN) } }).select('startAt durationMinutes doctorId').lean(),
+  const googleBlocks = await CalendarConnection.exists({ workspaceId, blockBusy: true });
+  const [appts, clinicBlocks, busy] = await Promise.all([
+    Appointment.find({ workspaceId, ...(input.ignoreAppointmentId ? { _id: { $ne: input.ignoreAppointmentId } } : {}), status: { $in: BUSY }, startAt: { $lt: dayEnd, $gte: new Date(dayStart.getTime() - 12 * 60 * MIN) } }).select('startAt durationMinutes doctorId').lean(),
     BlockedSlot.find({ workspaceId, from: { $lt: dayEnd }, to: { $gt: dayStart } }).lean(),
+    googleBlocks ? CalendarBusy.find({ workspaceId, from: { $lt: dayEnd }, to: { $gt: dayStart } }).lean() : [],
   ]);
+  // The owner's other Google Calendar events close the whole business, like a holiday.
+  const blocks: { doctorId?: Types.ObjectId | null; from: Date; to: Date }[] = [...clinicBlocks, ...busy.map((b) => ({ from: b.from, to: b.to }))];
   const overlaps = (aStart: number, aEnd: number, bStart: number, bEnd: number) => aStart < bEnd && bStart < aEnd;
 
   const columns: { id: string | null; hours: Hours }[] = anyDoctors ? doctors.map((d) => ({ id: String(d._id), hours: (d.hours as Hours | null) ?? settings.hours })) : [{ id: null, hours: settings.hours }];

@@ -8,6 +8,7 @@ import { listStages } from '../audience/stage.service.js';
 import { checkSendValues, sendRequirements, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Flow, FlowVersion } from './flow.model.js';
+import { ClinicService } from '../appointments/clinic.model.js';
 import { WAITING_NODES, nodeConfigSchemas, outputHandles, type Graph, type GraphNode } from './graph.js';
 
 export interface ValidationIssue {
@@ -68,6 +69,7 @@ export async function validateFlow(workspaceId: Types.ObjectId, flowId: Types.Ob
   if (hasInstantLoop(graph, byId)) add(null, 'The flow loops back without a wait, question or buttons step in between.');
 
   await checkReferences(workspaceId, graph, add);
+  await checkBookingServices(workspaceId, graph, add);
   if (trigger) await checkTriggerConflicts(workspaceId, flowId, trigger, add);
   return issues;
 }
@@ -90,6 +92,14 @@ function hasInstantLoop(graph: Graph, byId: Map<string, GraphNode>): boolean {
     return cyclic;
   };
   return graph.nodes.some((n) => visit(n.id));
+}
+
+/** Booking steps that use a service from the booking setup. */
+async function checkBookingServices(workspaceId: Types.ObjectId, graph: Graph, add: (nodeId: string | null, message: string) => unknown) {
+  for (const n of graph.nodes) {
+    if (n.type !== 'book_appointment' || n.data.mode !== 'setup' || !n.data.serviceId) continue;
+    if (!(await ClinicService.exists({ _id: String(n.data.serviceId), workspaceId, active: true }))) add(n.id, 'The selected service no longer exists.');
+  }
 }
 
 async function checkReferences(workspaceId: Types.ObjectId, graph: Graph, add: (nodeId: string | null, message: string) => void) {

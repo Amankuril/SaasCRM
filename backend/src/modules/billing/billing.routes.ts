@@ -14,6 +14,9 @@ import { WorkspaceMember } from '../workspaces/member.model.js';
 import { ACCESS_STATUSES, Invoice, LIMIT_KEYS, Plan, type PlanDoc, type SubscriptionDoc, type SubscriptionStatus } from './billing.model.js';
 import { addCycle, applyProviderEvent, getEntitlements, getPlan, usageFor } from './billing.service.js';
 import { ensurePlans } from './plans.js';
+import { metaPaymentStatus } from './metaPayment.js';
+import { Wallet, WalletTransaction, type WalletTransactionDoc } from './wallet.model.js';
+import { MAX_RECHARGE, MIN_RECHARGE, completeRecharge, getWallet, payPlanFromWallet, startRecharge } from './wallet.service.js';
 import { completeUnlock } from '../reminders/unlock.service.js';
 import { RazorpayProvider, billingProvider, type BillingCycle } from './provider.js';
 
@@ -206,6 +209,103 @@ billingRouter.post('/sandbox/complete', requirePermission('billing:manage'), asy
   res.json({ subscription: toPublicSubscription(fresh.subscription), plan: toPublicPlan(fresh.plan) });
 });
 
+// ---- Meta payment method (status only) and the platform wallet ----
+
+billingRouter.get('/meta-payment', requirePermission('workspace:read'), async (req, res) => {
+  res.json(await metaPaymentStatus(req.workspace!._id));
+});
+
+const toPublicTransaction = (t: WalletTransactionDoc) => ({
+  id: t.id as string,
+  type: t.type,
+  amount: t.amount,
+  status: t.status,
+  balanceAfter: t.balanceAfter ?? null,
+  description: t.description,
+  reference: t.providerPaymentId ?? t.providerOrderId ?? null,
+  createdAt: t.createdAt,
+});
+
+async function walletView(workspaceId: Types.ObjectId, page = 1) {
+  const limit = 20;
+  const [wallet, items, total] = await Promise.all([
+    getWallet(workspaceId),
+    WalletTransaction.find({ workspaceId }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+    WalletTransaction.countDocuments({ workspaceId }),
+  ]);
+  return {
+    balance: wallet.balance,
+    currency: wallet.currency,
+    lowBalanceAt: wallet.lowBalanceAt ?? null,
+    low: wallet.lowBalanceAt != null && wallet.balance < wallet.lowBalanceAt,
+    minRecharge: MIN_RECHARGE,
+    maxRecharge: MAX_RECHARGE,
+    transactions: items.map(toPublicTransaction),
+    total,
+    pages: Math.max(1, Math.ceil(total / limit)),
+  };
+}
+
+billingRouter.get('/wallet', requirePermission('workspace:read'), async (req, res) => {
+  const { page } = parse(z.object({ page: z.coerce.number().int().min(1).default(1) }), req.query);
+  res.json(await walletView(req.workspace!._id, page));
+});
+
+billingRouter.patch('/wallet', requirePermission('billing:manage'), async (req, res) => {
+  const { lowBalanceAt } = parse(z.object({ lowBalanceAt: z.number().int().min(0).max(MAX_RECHARGE).nullable() }), req.body);
+  const workspaceId = req.workspace!._id;
+  await getWallet(workspaceId);
+  await Wallet.updateOne({ workspaceId }, { $set: { lowBalanceAt, lowBalanceNotifiedAt: null } });
+  res.json(await walletView(workspaceId));
+});
+
+billingRouter.post('/wallet/recharge', requirePermission('billing:manage'), async (req, res) => {
+  const { amount } = parse(z.object({ amount: z.number().int().min(MIN_RECHARGE, `Add at least ₹${MIN_RECHARGE / 100}.`).max(MAX_RECHARGE, `Add at most ₹${(MAX_RECHARGE / 100).toLocaleString('en-IN')} at a time.`) }), req.body);
+  const workspaceId = req.workspace!._id;
+  const order = await startRecharge(workspaceId, req.user!._id, amount);
+  await audit(req, { workspaceId, action: 'billing.wallet_recharge_started', metadata: { amount } });
+  res.json({ ...order, razorpayKeyId: order.provider === 'razorpay' ? (env.RAZORPAY_KEY_ID ?? null) : null });
+});
+
+/** Only this workspace's own order is accepted. */
+async function ownRecharge(workspaceId: Types.ObjectId, orderId: string) {
+  const txn = await WalletTransaction.findOne({ workspaceId, type: 'recharge', providerOrderId: orderId });
+  if (!txn) throw notFound('Recharge not found.');
+  return txn;
+}
+
+billingRouter.post('/wallet/confirm', requirePermission('billing:manage'), async (req, res) => {
+  const provider = billingProvider();
+  if (!provider.confirmOrder) throw notFound();
+  const input = parse(z.object({ razorpay_order_id: z.string().min(1).max(64), razorpay_payment_id: z.string().min(1).max(64), razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/i) }), req.body);
+  const workspaceId = req.workspace!._id;
+  await ownRecharge(workspaceId, input.razorpay_order_id);
+  const payment = await provider.confirmOrder({ orderId: input.razorpay_order_id, paymentId: input.razorpay_payment_id, signature: input.razorpay_signature });
+  const done = await completeRecharge(payment);
+  // Money added after a missed renewal: renew right away.
+  await getEntitlements(workspaceId);
+  res.json({ completed: !!done, ...(await walletView(workspaceId)) });
+});
+
+billingRouter.post('/wallet/sandbox/complete', requirePermission('billing:manage'), async (req, res) => {
+  if (isProd || billingProvider().name !== 'sandbox') throw notFound();
+  const { orderId, outcome } = parse(z.object({ orderId: z.string().min(1), outcome: z.enum(['success', 'failure']) }), req.body);
+  const workspaceId = req.workspace!._id;
+  const txn = await ownRecharge(workspaceId, orderId);
+  if (outcome === 'success') await completeRecharge({ orderId, paymentId: `sandbox_pay_${orderId}`, amount: txn.amount, currency: 'INR' });
+  else await WalletTransaction.updateOne({ _id: txn._id, workspaceId, status: 'pending' }, { $set: { status: 'failed', completedAt: new Date() } });
+  await getEntitlements(workspaceId);
+  res.json({ completed: outcome === 'success', ...(await walletView(workspaceId)) });
+});
+
+billingRouter.post('/wallet/pay-plan', requirePermission('billing:manage'), async (req, res) => {
+  const { planCode, cycle } = parse(checkoutSchema, req.body);
+  const workspaceId = req.workspace!._id;
+  const sub = await payPlanFromWallet(workspaceId, req.user!._id, planCode, cycle);
+  await audit(req, { workspaceId, action: 'billing.plan_paid_from_wallet', metadata: { plan: planCode, cycle } });
+  res.json({ subscription: toPublicSubscription(sub) });
+});
+
 /** Razorpay webhook. Mounted under /api/webhooks (raw body, before the JSON parser). */
 export const billingWebhookRouter = Router();
 
@@ -221,7 +321,9 @@ billingWebhookRouter.post('/razorpay', express.raw({ type: '*/*', limit: '1mb' }
     const matched = await applyProviderEvent('razorpay', event);
     if (!matched) logger.warn({ eventId: event.eventId }, 'Unmatched Razorpay event');
   }
-  // One-time feature unlocks (safe to receive more than once).
-  for (const payment of provider.parseOrderPayments?.(raw) ?? []) await completeUnlock(payment);
+  // Wallet recharges and one-time feature unlocks (safe to receive more than once).
+  for (const payment of provider.parseOrderPayments?.(raw) ?? []) {
+    if (!(await completeRecharge(payment))) await completeUnlock(payment);
+  }
   res.json({ ok: true });
 });

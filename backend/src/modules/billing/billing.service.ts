@@ -66,6 +66,21 @@ export async function refreshState(sub: SubscriptionDoc, now = new Date()): Prom
   const plan = await getPlan(sub.planCode);
   const before = sub.status as SubscriptionStatus;
 
+  // Paid from the wallet: renew as soon as the period is over, or once money is added after a miss.
+  if (sub.provider === 'wallet' && !sub.cancelAtPeriodEnd && sub.currentPeriodEnd <= now && ['active', 'past_due', 'suspended'].includes(sub.status)) {
+    const { notifyLowBalance, renewFromWallet } = await import('./wallet.service.js');
+    let renewed = false;
+    while (sub.currentPeriodEnd <= now) {
+      const paid = await renewFromWallet(sub as never, plan, now);
+      if (!paid) break;
+      sub.set({ status: 'active', currentPeriodStart: paid.start, currentPeriodEnd: paid.end, graceEndsAt: null, endedAt: null, lastPaymentAt: now });
+      await sub.save();
+      await recordInvoice(sub, plan, { status: 'paid', provider: 'wallet', paymentId: paid.paymentId, amount: paid.amount });
+      renewed = true;
+    }
+    if (renewed) await notifyLowBalance(sub.workspaceId as unknown as Types.ObjectId);
+  }
+
   if (sub.status === 'trialing' && sub.trialEndsAt && sub.trialEndsAt <= now) {
     sub.set({ status: 'expired', endedAt: sub.trialEndsAt });
   } else if (sub.status === 'past_due' && sub.graceEndsAt && sub.graceEndsAt <= now) {
@@ -238,7 +253,7 @@ export async function nextInvoiceNumber(workspaceId: Types.ObjectId) {
   return `ZC-${workspaceId.toString().slice(-6).toUpperCase()}-${String(count + 1).padStart(4, '0')}`;
 }
 
-async function recordInvoice(
+export async function recordInvoice(
   sub: SubscriptionDoc,
   plan: PlanDoc,
   opts: { status: 'paid' | 'failed'; provider: string; paymentId: string | null; amount?: number; currency?: string; invoiceId?: string | null; failureReason?: string | null },

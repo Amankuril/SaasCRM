@@ -15,6 +15,7 @@ export const ACTION_TYPES = [
   'location',
   'address',
   'template',
+  'appointment',
   'unsubscribe',
 ] as const;
 export type ActionType = (typeof ACTION_TYPES)[number];

@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Field, Input, LoadError, PageHeader, Select, Spinner, Toggle, errorMessage } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
-import { api } from '../../lib/api';
+import { api, type MessageTemplate } from '../../lib/api';
 import { useRmSettings, when } from './shared';
 
 interface Hours { days: number[]; start: string; end: string; breakStart: string; breakEnd: string }
@@ -19,6 +19,7 @@ interface Settings {
   address: string;
   reminder24h: { enabled: boolean; templateId: string | null };
   reminder2h: { enabled: boolean; templateId: string | null };
+  confirmation: { enabled: boolean; templateId: string | null };
   statusMap: { booked: string; completed: string; noShow: string; cancelled: string };
   bookingUrl: string;
 }
@@ -54,17 +55,17 @@ function Setup({ data }: { data: Clinic }) {
   const addBlock = useMutation({ mutationFn: () => api.post(`${base}/blocked`, { doctorId: block.doctorId || null, from: new Date(block.from).toISOString(), to: new Date(block.to).toISOString(), reason: block.reason }), onSuccess: () => (setBlock({ doctorId: '', from: '', to: '', reason: '' }), refresh()) });
   const del = useMutation({ mutationFn: (path: string) => api.delete(`${base}/${path}`), onSuccess: refresh });
   const updSvcDoctors = useMutation({ mutationFn: (p: Clinic['services'][number]) => api.put(`${base}/services/${p.id}`, { name: p.name, durationMinutes: p.durationMinutes, price: p.price, doctorIds: p.doctorIds, bookable: p.bookable, active: p.active }), onSuccess: refresh });
-  const templates = rm?.templates ?? [];
+  const templates = useQuery({ queryKey: ['templates', workspace.id, 'APPROVED'], queryFn: () => api.get<{ templates: MessageTemplate[] }>(`/workspaces/${workspace.id}/templates?status=APPROVED`) }).data?.templates ?? [];
   const statuses = rm?.integration.statuses ?? [];
   const err = save.error ?? addDoc.error ?? addSvc.error ?? addBlock.error ?? del.error ?? updSvcDoctors.error;
 
   return (
     <>
-      <PageHeader title="Clinic setup" description="Doctors, services, timings, the online booking page and appointment reminders." />
+      <PageHeader title="Booking setup" description="Staff, services, timings, the online booking page and appointment reminders." />
       {err && <div className="mb-4"><Alert>{errorMessage(err)}</Alert></div>}
       <div className="space-y-6">
         <Card className="p-5">
-          <h2 className="text-base font-medium">Doctors</h2>
+          <h2 className="text-base font-medium">Staff</h2>
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
             {data.doctors.map((d) => (
               <li key={d.id} className="flex items-center gap-3 py-2">
@@ -74,9 +75,9 @@ function Setup({ data }: { data: Clinic }) {
             ))}
           </ul>
           <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), addDoc.mutate())}>
-            <Input className="w-56" placeholder="Dr. name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} aria-label="Doctor name" required />
-            <Input className="w-56" placeholder="Specialty (optional)" value={doc.specialty} onChange={(e) => setDoc({ ...doc, specialty: e.target.value })} aria-label="Specialty" />
-            <Button type="submit" variant="secondary" loading={addDoc.isPending}><Plus className="size-4" /> Add doctor</Button>
+            <Input className="w-56" placeholder="Name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} aria-label="Staff name" required />
+            <Input className="w-56" placeholder="Role or speciality (optional)" value={doc.specialty} onChange={(e) => setDoc({ ...doc, specialty: e.target.value })} aria-label="Specialty" />
+            <Button type="submit" variant="secondary" loading={addDoc.isPending}><Plus className="size-4" /> Add staff</Button>
           </form>
         </Card>
 
@@ -102,9 +103,9 @@ function Setup({ data }: { data: Clinic }) {
               </li>
             ))}
           </ul>
-          {data.doctors.length > 0 && <p className="mt-1 text-xs text-slate-500">Tap a doctor's name to say who does the service. None selected = any doctor.</p>}
+          {data.doctors.length > 0 && <p className="mt-1 text-xs text-slate-500">Tap a name to say who does the service. If nobody is selected, anyone can.</p>}
           <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), addSvc.mutate())}>
-            <Input className="w-56" placeholder="Service, e.g. Root canal" value={svc.name} onChange={(e) => setSvc({ ...svc, name: e.target.value })} aria-label="Service name" required />
+            <Input className="w-56" placeholder="Service, e.g. Consultation" value={svc.name} onChange={(e) => setSvc({ ...svc, name: e.target.value })} aria-label="Service name" required />
             <Input className="w-28" type="number" min={5} value={svc.durationMinutes} onChange={(e) => setSvc({ ...svc, durationMinutes: Number(e.target.value) })} aria-label="Minutes" />
             <Input className="w-28" type="number" min={0} placeholder="Price ₹" value={svc.price} onChange={(e) => setSvc({ ...svc, price: e.target.value })} aria-label="Price" />
             <Button type="submit" variant="secondary" loading={addSvc.isPending}><Plus className="size-4" /> Add service</Button>
@@ -129,7 +130,7 @@ function Setup({ data }: { data: Clinic }) {
             <Field label="Slot every (min)" htmlFor="st"><Input id="st" type="number" min={5} value={s.slotMinutes} onChange={(e) => setS({ ...s, slotMinutes: Number(e.target.value) })} /></Field>
             <Field label="Earliest booking (min from now)" htmlFor="nt"><Input id="nt" type="number" min={0} value={s.noticeMinutes} onChange={(e) => setS({ ...s, noticeMinutes: Number(e.target.value) })} /></Field>
             <Field label="Book up to (days ahead)" htmlFor="md"><Input id="md" type="number" min={1} value={s.maxDaysAhead} onChange={(e) => setS({ ...s, maxDaysAhead: Number(e.target.value) })} /></Field>
-            <Field label="Patients at once (no doctors set)" htmlFor="pl"><Input id="pl" type="number" min={1} value={s.parallel} onChange={(e) => setS({ ...s, parallel: Number(e.target.value) })} /></Field>
+            <Field label="Bookings at once (if no staff)" htmlFor="pl"><Input id="pl" type="number" min={1} value={s.parallel} onChange={(e) => setS({ ...s, parallel: Number(e.target.value) })} /></Field>
           </div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <Field label="Address (shown on the booking page and in reminders)" htmlFor="ad"><Input id="ad" value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} /></Field>
@@ -137,7 +138,7 @@ function Setup({ data }: { data: Clinic }) {
           </div>
           <div className="mt-4 space-y-3">
             <label className="flex items-center gap-2 text-sm"><Toggle checked={s.bookingEnabled} onChange={(v) => setS({ ...s, bookingEnabled: v })} label="Online booking" /> Online booking page is open</label>
-            <label className="flex items-center gap-2 text-sm"><Toggle checked={s.requireApproval} onChange={(v) => setS({ ...s, requireApproval: v })} label="Approve bookings" /> Front desk must accept online bookings</label>
+            <label className="flex items-center gap-2 text-sm"><Toggle checked={s.requireApproval} onChange={(v) => setS({ ...s, requireApproval: v })} label="Approve bookings" /> Your team must accept new bookings</label>
             {s.bookingEnabled && (
               <p className="text-sm">
                 Booking link: <a className="break-all text-brand-700 underline" href={s.bookingUrl} target="_blank" rel="noreferrer">{s.bookingUrl}</a> <span className="text-slate-500">— use it as {'{{booking_link}}'} in WhatsApp messages.</span>
@@ -147,12 +148,12 @@ function Setup({ data }: { data: Clinic }) {
         </Card>
 
         <Card className="p-5">
-          <h2 className="text-base font-medium">Appointment reminders on WhatsApp</h2>
-          <p className="mt-1 text-sm text-slate-500">Use a template with buttons Confirm / Reschedule / Cancel. Body values: {'{{1}}'} name, {'{{2}}'} service, {'{{3}}'} date and time, {'{{4}}'} doctor, {'{{5}}'} clinic, {'{{6}}'} address. The patient's button reply updates the appointment.</p>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {(['reminder24h', 'reminder2h'] as const).map((k) => (
+          <h2 className="text-base font-medium">Confirmation and reminders on WhatsApp</h2>
+          <p className="mt-1 text-sm text-slate-500">Use a template with buttons Confirm / Reschedule / Cancel. Body values: {'{{1}}'} name, {'{{2}}'} service, {'{{3}}'} date and time, {'{{4}}'} staff, {'{{5}}'} business, {'{{6}}'} address. For the confirmation, a normal message is sent instead when the customer wrote in the last 24 hours. The customer's button reply updates the appointment.</p>
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {(['confirmation', 'reminder24h', 'reminder2h'] as const).map((k) => (
               <div key={k} className="rounded-lg border border-slate-200 p-3">
-                <label className="flex items-center gap-2 text-sm font-medium"><Toggle checked={s[k].enabled} onChange={(v) => setS({ ...s, [k]: { ...s[k], enabled: v } })} label={k} /> {k === 'reminder24h' ? '24 hours before' : '2 hours before'}</label>
+                <label className="flex items-center gap-2 text-sm font-medium"><Toggle checked={s[k].enabled} onChange={(v) => setS({ ...s, [k]: { ...s[k], enabled: v } })} label={k} /> {k === 'confirmation' ? 'When booked, moved or cancelled' : k === 'reminder24h' ? '24 hours before' : '2 hours before'}</label>
                 <Select className="mt-2" aria-label="Template" value={s[k].templateId ?? ''} onChange={(e) => setS({ ...s, [k]: { ...s[k], templateId: e.target.value || null } })}>
                   <option value="">Choose a template</option>
                   {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
@@ -162,6 +163,7 @@ function Setup({ data }: { data: Clinic }) {
           </div>
         </Card>
 
+        {statuses.length > 0 && (
         <Card className="p-5">
           <h2 className="text-base font-medium">Lead status when the appointment changes</h2>
           <p className="mt-1 text-sm text-slate-500">Updates the lead here and in RMDialer.</p>
@@ -176,9 +178,10 @@ function Setup({ data }: { data: Clinic }) {
             ))}
           </div>
         </Card>
+        )}
         <div className="flex items-center justify-end gap-3">
           {save.isSuccess && <span className="text-sm text-brand-700">Saved</span>}
-          <Button onClick={() => save.mutate()} loading={save.isPending}>Save clinic settings</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending}>Save booking settings</Button>
         </div>
 
         <Card className="p-5">
@@ -186,7 +189,7 @@ function Setup({ data }: { data: Clinic }) {
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
             {data.blocked.map((b) => (
               <li key={b.id} className="flex items-center gap-3 py-2">
-                <span className="flex-1">{when(b.from)} → {when(b.to)} · {b.doctorId ? data.doctors.find((d) => d.id === b.doctorId)?.name : <Badge>Whole clinic</Badge>} {b.reason && `· ${b.reason}`}</span>
+                <span className="flex-1">{when(b.from)} → {when(b.to)} · {b.doctorId ? data.doctors.find((d) => d.id === b.doctorId)?.name : <Badge>Everyone</Badge>} {b.reason && `· ${b.reason}`}</span>
                 <Button variant="ghost" aria-label="Remove" onClick={() => del.mutate(`blocked/${b.id}`)}><Trash2 className="size-4" /></Button>
               </li>
             ))}
@@ -194,7 +197,7 @@ function Setup({ data }: { data: Clinic }) {
           </ul>
           <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), addBlock.mutate())}>
             <Select className="w-44" value={block.doctorId} onChange={(e) => setBlock({ ...block, doctorId: e.target.value })} aria-label="Who">
-              <option value="">Whole clinic</option>
+              <option value="">Everyone</option>
               {data.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </Select>
             <Input className="w-52" type="datetime-local" value={block.from} onChange={(e) => setBlock({ ...block, from: e.target.value })} aria-label="From" required />

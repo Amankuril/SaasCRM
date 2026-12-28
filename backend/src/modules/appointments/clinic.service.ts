@@ -3,8 +3,9 @@ import { logger } from '../../lib/logger.js';
 import { onDomainEvents } from '../events/domainEvents.js';
 import { Contact } from '../contacts/contact.model.js';
 import { isInServiceWindow } from '../contacts/contact.service.js';
+import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
-import { queueOutboundMessage } from '../messages/message.service.js';
+import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { sendRequirements } from '../templates/templateSend.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
@@ -119,6 +120,15 @@ export async function handleReminderReply(workspaceId: Types.ObjectId, contactId
     reply = `Your appointment is cancelled. To book again, use: ${bookingLink(workspaceId)}`;
   } else {
     appt.set({ reply: 'reschedule' });
+    await appt.save();
+    if (isInServiceWindow(contact)) {
+      const { bookingStep, stepMessage } = await import('./bookingChat.js');
+      const step = await bookingStep(workspace, contact, { operation: 'reschedule', source: 'whatsapp' }, `bk:reschedule:${appt.id as string}`);
+      if (step?.kind === 'ask') {
+        await queueOutboundMessage(workspace, null, { ...stepMessage(step), to: contact.phoneE164 } as SendInput, `clinic-reply-${appt.id as string}-reschedule-${now.getTime()}`, { source: 'chatbot' });
+        return kind;
+      }
+    }
     await FollowUp.create({ workspaceId, contactId, dueAt: now, note: `Wants to reschedule the ${appt.service} on ${whenLabel(appt.startAt, workspace.timezone)}`, source: 'automation' });
     reply = `No problem. Pick a new time here: ${bookingLink(workspaceId)} — or our team will call you shortly.`;
   }
@@ -133,7 +143,10 @@ export async function handleReminderReply(workspaceId: Types.ObjectId, contactId
 onDomainEvents(
   async (workspaceId, events) => {
     for (const e of events) {
-      if (e.type === 'message.inbound' && e.text) await handleReminderReply(workspaceId, new Types.ObjectId(e.contactId), e.text);
+      if (e.type !== 'message.inbound' || !e.text) continue;
+      // A keyword trigger for appointments answers this word itself.
+      if (await AutoReply.exists({ workspaceId, active: true, 'action.type': 'appointment', keywords: e.text.trim().toLowerCase() })) continue;
+      await handleReminderReply(workspaceId, new Types.ObjectId(e.contactId), e.text);
     }
   },
   async (workspaceId) => !!(await Appointment.exists({ workspaceId, startAt: { $gt: new Date() }, $or: [{ reminder24At: { $ne: null } }, { reminder2At: { $ne: null } }, { whatsappReminderAt: { $ne: null } }] })),

@@ -1,5 +1,6 @@
 import { env } from '../../../config/env.js';
 import {
+  type PricingPoint,
   ProviderError,
   type OutboundMessage,
   type AccountHealth,
@@ -95,6 +96,30 @@ export class MetaCloudProvider implements WhatsAppProvider {
 
   async subscribeApp(creds: ProviderCredentials): Promise<void> {
     await this.graph(creds, 'POST', `/${creds.wabaId}/subscribed_apps`);
+  }
+
+  async getPricingAnalytics(creds: ProviderCredentials, range: { start: Date; end: Date }): Promise<PricingPoint[]> {
+    const unix = (d: Date) => Math.floor(d.getTime() / 1000);
+    const field = `pricing_analytics.start(${unix(range.start)}).end(${unix(range.end)}).granularity(DAILY).dimensions(PRICING_CATEGORY,PRICING_TYPE,COUNTRY,PHONE)`;
+    type Point = { start: number; end: number; phone_number?: string; phone?: string; country?: string; pricing_type?: string; pricing_category?: string; volume?: number; cost?: number };
+    const res = await this.graph<{ pricing_analytics?: { data?: { data_points?: Point[] }[] } }>(creds, 'GET', `/${creds.wabaId}?fields=${field}`);
+    return (res.pricing_analytics?.data ?? []).flatMap((d) =>
+      (d.data_points ?? []).map((p) => ({
+        start: new Date(p.start * 1000),
+        end: new Date(p.end * 1000),
+        phone: p.phone_number ?? p.phone ?? null,
+        country: p.country ?? null,
+        type: p.pricing_type?.toLowerCase() ?? null,
+        category: p.pricing_category?.toLowerCase() ?? null,
+        volume: p.volume ?? 0,
+        cost: typeof p.cost === 'number' ? p.cost : null,
+      })),
+    );
+  }
+
+  async getAccountCurrency(creds: ProviderCredentials): Promise<string | null> {
+    const res = await this.graph<{ currency?: string }>(creds, 'GET', `/${creds.wabaId}?fields=currency`);
+    return res.currency ?? null;
   }
 
   async getWebhookSetup(creds: ProviderCredentials) {

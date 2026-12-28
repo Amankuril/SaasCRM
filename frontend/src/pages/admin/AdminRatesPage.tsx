@@ -5,7 +5,7 @@ import { AButton, AdminHeader, IconButton, Panel, useConfirm } from '../../compo
 import { Dialog } from '../../components/Dialog';
 import { Alert, Field, Input, Select, Spinner, errorMessage, fieldError } from '../../components/ui';
 import { api, type RateCard } from '../../lib/api';
-import { pricingLabel } from '../reports/MessagePricingPage';
+import { pricingLabel } from '../reports/pricingShared';
 
 const CATEGORIES = ['marketing', 'utility', 'authentication', 'authentication_international', 'service'];
 

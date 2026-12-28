@@ -408,7 +408,7 @@ async function calendarCallback(state: OAuthState, code: string, denied: boolean
     );
     await CalendarConnection.findOneAndUpdate(
       { workspaceId },
-      { $set: { googleAccountId: account._id, connectedBy: new Types.ObjectId(state.userId), lastError: null }, $setOnInsert: { calendarId: 'primary', calendarName: email } },
+      { $set: { googleAccountId: account._id, connectedBy: new Types.ObjectId(state.userId), lastError: null, syncToken: null, lastPulledAt: null, fullPullAt: null }, $setOnInsert: { calendarId: 'primary', calendarName: email } },
       { upsert: true, new: true },
     );
     return back('connected');

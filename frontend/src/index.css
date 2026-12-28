@@ -177,3 +177,13 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Chart columns growing from the baseline. */
+@theme {
+  --animate-grow-up: grow-up 0.5s ease-out both;
+  @keyframes grow-up {
+    from {
+      transform: scaleY(0);
+    }
+  }
+}

@@ -148,6 +148,14 @@ export function App() {
           <Route path="pipeline" element={<PipelinePage />} />
           <Route path="tasks" element={<TaskBoardPage />} />
           <Route path="appointments" element={<AppointmentsPage />} />
+          <Route
+            path="appointments/setup"
+            element={
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
+                <ClinicSetupPage />
+              </div>
+            }
+          />
         </Route>
         <Route path="calling" element={<CallingLayout />}>
           <Route index element={<CallingDashboardPage />} />
