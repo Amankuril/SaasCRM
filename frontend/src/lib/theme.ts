@@ -1,27 +1,68 @@
 import { useSyncExternalStore } from 'react';
 
-/** Colour theme of the app, remembered in this browser. The colours are in theme.css. */
+/**
+ * How the app looks for this person. Kept in this browser so the first paint is right, and on the
+ * account (Settings > Appearance) so every device gets it. The colours and fonts are in theme.css.
+ */
 export const THEMES = ['light', 'dark', 'night'] as const;
 export type Theme = (typeof THEMES)[number];
+export const ACCENTS = ['brand', 'blue', 'violet', 'rose', 'orange', 'teal'] as const;
+export const FONTS = ['default', 'system', 'classic', 'readable', 'serif'] as const;
+export const SIZES = ['small', 'normal', 'large'] as const;
 
-const KEY = 'zc.theme';
+export interface Appearance {
+  theme: Theme;
+  accent: (typeof ACCENTS)[number];
+  font: (typeof FONTS)[number];
+  size: (typeof SIZES)[number];
+  compact: boolean;
+}
+
+const DEFAULT: Appearance = { theme: 'light', accent: 'brand', font: 'default', size: 'normal', compact: false };
+const KEY = 'zc.appearance';
+const OLD_KEY = 'zc.theme';
 const listeners = new Set<() => void>();
-let current: Theme = 'light';
+let current: Appearance = DEFAULT;
+let save: ((a: Appearance) => void) | null = null;
 
-function apply(theme: Theme) {
-  current = theme;
-  document.documentElement.dataset.theme = theme;
+function apply(a: Appearance) {
+  current = a;
+  const d = document.documentElement.dataset;
+  d.theme = a.theme;
+  d.accent = a.accent;
+  d.font = a.font;
+  d.size = a.size;
+  if (a.compact) d.compact = '';
+  else delete d.compact;
   listeners.forEach((l) => l());
 }
 
-const read = (): Theme => {
+const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T => list.find((x) => x === v) ?? fallback;
+const clean = (v: Partial<Appearance>): Appearance => ({
+  theme: pick(THEMES, v.theme, DEFAULT.theme),
+  accent: pick(ACCENTS, v.accent, DEFAULT.accent),
+  font: pick(FONTS, v.font, DEFAULT.font),
+  size: pick(SIZES, v.size, DEFAULT.size),
+  compact: v.compact === true,
+});
+
+function read(): Appearance {
   try {
     const saved = localStorage.getItem(KEY);
-    return THEMES.find((t) => t === saved) ?? 'light';
+    return clean(saved ? (JSON.parse(saved) as Partial<Appearance>) : { theme: localStorage.getItem(OLD_KEY) as Theme });
   } catch {
-    return 'light';
+    return DEFAULT;
   }
-};
+}
+
+function keep(a: Appearance) {
+  apply(a);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(a));
+  } catch {
+    /* only for this visit then */
+  }
+}
 
 /** Runs before the first render, so the page does not flash. Other tabs follow a change. */
 export function applyStoredTheme() {
@@ -29,16 +70,22 @@ export function applyStoredTheme() {
   window.addEventListener('storage', (e) => e.key === KEY && apply(read()));
 }
 
-export function setTheme(theme: Theme) {
-  apply(theme);
-  try {
-    localStorage.setItem(KEY, theme);
-  } catch {
-    /* only for this visit then */
-  }
+/** Signed in: take over what the account has saved, and save changes there from now on. */
+export function connectAppearance(saved: Partial<Appearance> | null, saver: (a: Appearance) => void) {
+  if (saved) keep(clean(saved));
+  save = saver;
 }
+export const disconnectAppearance = () => {
+  save = null;
+};
 
-export const useTheme = () =>
+export function setAppearance(patch: Partial<Appearance>) {
+  keep({ ...current, ...patch });
+  save?.(current);
+}
+export const setTheme = (theme: Theme) => setAppearance({ theme });
+
+export const useAppearance = () =>
   useSyncExternalStore(
     (l) => {
       listeners.add(l);
@@ -46,3 +93,4 @@ export const useTheme = () =>
     },
     () => current,
   );
+export const useTheme = () => useAppearance().theme;

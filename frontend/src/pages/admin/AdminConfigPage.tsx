@@ -2,19 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, KeyRound, Mail, RotateCcw, Save } from 'lucide-react';
 import { useState } from 'react';
 import { AButton, AdminHeader, Panel, Switch, useConfirm } from '../../components/admin';
-import { Alert, Badge, Field, Input, Spinner, errorMessage, fieldError } from '../../components/ui';
+import { Alert, Badge, Field, Input, Select, Spinner, errorMessage, fieldError } from '../../components/ui';
 import { api } from '../../lib/api';
 
-type Group = 'urls' | 'meta' | 'razorpay' | 'email' | 'ai' | 'google';
+type Group = 'urls' | 'meta' | 'razorpay' | 'email' | 'ai' | 'google' | 'calling';
 
 interface ConfigField {
   key: string;
   group: Group;
   label: string;
-  kind: 'text' | 'url' | 'number' | 'boolean' | 'list';
+  kind: 'text' | 'url' | 'number' | 'boolean' | 'list' | 'select';
   secret: boolean;
   hint: string | null;
   placeholder: string | null;
+  options: { value: string; label: string }[] | null;
   source: 'admin' | 'env' | 'unset';
   value: string | null;
   last4: string | null;
@@ -22,7 +23,7 @@ interface ConfigField {
 
 interface ConfigPayload {
   fields: ConfigField[];
-  callbacks: { whatsappWebhook: string; leadgenWebhook: string; adsOAuthRedirect: string; razorpayWebhook: string; googleOAuthRedirect: string };
+  callbacks: { whatsappWebhook: string; leadgenWebhook: string; adsOAuthRedirect: string; razorpayWebhook: string; googleOAuthRedirect: string; googleAdsRedirect: string };
   serverOnly: { key: string; value: string }[];
 }
 
@@ -32,7 +33,8 @@ const GROUPS: { group: Group; title: string; description: string }[] = [
   { group: 'razorpay', title: 'Razorpay (subscriptions and one-time payments)', description: 'Where businesses pay you for their plan.' },
   { group: 'email', title: 'Email (SMTP)', description: 'Sends login codes and billing reminders.' },
   { group: 'ai', title: 'AI agent', description: 'Platform-wide Anthropic key used when a business has not added its own.' },
-  { group: 'google', title: 'Google Sheets', description: 'OAuth client so businesses can connect private sheets.' },
+  { group: 'calling', title: 'Calling', description: 'The company that carries calls made from Calling. Businesses use their own account with it.' },
+  { group: 'google', title: 'Google (Sheets, Calendar and Ads)', description: 'OAuth client so businesses can connect their Google account, and the developer token for Google Ads.' },
 ];
 
 const SOURCE_BADGE = {
@@ -84,6 +86,7 @@ function CallbacksPanel({ callbacks }: { callbacks: ConfigPayload['callbacks'] }
     ['Facebook Ads login redirect', callbacks.adsOAuthRedirect, 'Facebook Login for Business → Settings → Valid OAuth Redirect URIs.'],
     ['Razorpay webhook', callbacks.razorpayWebhook, 'Razorpay → Settings → Webhooks. Events: subscription.* and order.paid.'],
     ['Google OAuth redirect', callbacks.googleOAuthRedirect, 'Google Cloud → Credentials → your OAuth client → Authorized redirect URIs.'],
+    ['Google Ads redirect', callbacks.googleAdsRedirect, 'The same place. Needed for Ads Manager → Google Ads.'],
   ];
   return (
     <Panel title="URLs to paste" description="Set these once in each provider's dashboard. They are built from the Public API URL.">
@@ -179,6 +182,11 @@ function GroupPanel({ group, title, description, fields }: { group: Group; title
                 <Field label={label} htmlFor={`cfg-${f.key}`} hint={`${f.key}${f.hint ? ` · ${f.hint}` : ''}`} error={fieldError(save.error, f.key)}>
                   {f.kind === 'boolean' ? (
                     <Switch label={f.label} checked={value === 'true'} onChange={(v) => set(String(v))} />
+                  ) : f.options ? (
+                    <Select id={`cfg-${f.key}`} value={value} onChange={(e) => set(e.target.value)}>
+                      {!f.options.some((o) => o.value === value) && <option value={value}>{value}</option>}
+                      {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </Select>
                   ) : (
                     <div className="flex gap-2">
                       <Input

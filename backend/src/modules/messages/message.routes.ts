@@ -41,7 +41,7 @@ function serialize(m: MessageDoc, contact?: { phoneE164: string; name?: string |
     contact: contact ? { phone: contact.phoneE164, name: contact.name ?? contact.profileName } : null,
     direction: m.direction,
     type: m.type,
-    content: m.content,
+    content: m.content ?? {},
     status: m.status,
     error: m.error,
     providerMessageId: m.providerMessageId,

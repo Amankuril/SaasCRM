@@ -5,7 +5,7 @@ import { emitEvent } from '../developer/webhook.service.js';
 import { logger } from '../../lib/logger.js';
 import { enqueue, type JobContext } from '../../jobs/queue.js';
 import type { UserDoc } from '../auth/user.model.js';
-import { Contact, type ContactDoc } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { buildTemplateContent, queueCampaignMessage } from '../messages/message.service.js';
 import { MessageTemplate, type TemplateDoc } from '../templates/template.model.js';
 import { checkSendValues, sendRequirements, withSavedMedia, type TemplateExtras } from '../templates/templateSend.js';
@@ -54,7 +54,7 @@ const ids = (list?: (Types.ObjectId | string)[]) => (list ?? []).map((v) => new 
  * decides whether a matched contact is sent to or skipped with a reason).
  */
 export function targetingQuery(workspaceId: Types.ObjectId, filter: AudienceFilter) {
-  const query: Record<string, unknown> = { workspaceId };
+  const query: Record<string, unknown> = { workspaceId, ...IN_AUDIENCE };
   const tagCond: Record<string, unknown> = {};
   if (filter.tagsAny?.length) tagCond.$in = ids(filter.tagsAny);
   if (filter.excludeTags?.length) tagCond.$nin = ids(filter.excludeTags);

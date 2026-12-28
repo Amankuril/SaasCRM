@@ -5,13 +5,15 @@ import { recordInboundOnConversation, messagePreview } from '../inbox/conversati
 import { CampaignRecipient } from '../campaigns/campaign.model.js';
 import { assignCampaignReply } from '../campaigns/campaign.service.js';
 import { recordAttribution } from '../audience/attribution.service.js';
-import { Contact } from '../contacts/contact.model.js';
+import { Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { apiMessage, contactPayload } from '../developer/serializers.js';
 import { emitEvent } from '../developer/webhook.service.js';
 import { publishDomainEvents, type DomainEvent } from '../events/domainEvents.js';
 import { onInboundMessage } from '../flows/triggers.js';
+import { handleCommerceMessage } from '../commerce/order.service.js';
 import { handleFormReply } from '../forms/form.service.js';
 import { Workspace } from '../workspaces/workspace.model.js';
+import { confirmOptOut, isOptOutWord, messagingRules, sendAwayMessage } from '../workspaces/messagingRules.js';
 import { Message } from '../messages/message.model.js';
 import { applyStatusEvent } from '../messages/message.service.js';
 import { applyTemplateCategoryEvent, applyTemplateChangedEvent, applyTemplateStatusEvent } from '../templates/templateSync.js';
@@ -93,7 +95,7 @@ async function storeInboundMessage(workspaceId: Types.ObjectId, event: InboundMe
   // Blocked contacts: keep the message for the record, but no unread badge, reopening or automations.
   if (contact.blocked) return;
   await recordInboundOnConversation(workspaceId, contact._id, messagePreview(event.type, event.content), event.timestamp);
-  await applyConsentKeyword(workspaceId, contact._id, event);
+  const ownStopWord = await applyConsentKeyword(workspaceId, contact, event, messageId);
 
   const domain: DomainEvent[] = [];
   if (created) domain.push({ type: 'contact.created', contactId: String(contact._id), source: 'whatsapp_inbound' });
@@ -125,22 +127,36 @@ async function storeInboundMessage(workspaceId: Types.ObjectId, event: InboundMe
     if (handled) form = { formId: handled.form.id as string, valid: handled.submission.valid, data: (handled.submission.data ?? {}) as Record<string, unknown> };
   }
 
-  await onInboundMessage(workspaceId, contact, { id: messageId, type: event.type, content: event.content, form }, created);
+  // The built-in STOP and START are left out by the automations themselves.
+  if (ownStopWord) return;
+  if (await handleCommerceMessage(workspaceId, contact, { id: messageId, type: event.type, content: event.content })) return;
+
+  const answered = await onInboundMessage(workspaceId, contact, { id: messageId, type: event.type, content: event.content, form }, created);
+  if (!answered) await sendAwayMessage(workspaceId, contact, messageId);
 }
 
 const OPT_OUT = /^\s*(stop|unsubscribe|opt[\s-]?out|stop all)\s*[.!]?\s*$/i;
 const OPT_IN = /^\s*(start|subscribe|opt[\s-]?in)\s*[.!]?\s*$/i;
 
-/** "STOP" opts a contact out of broadcasts; "START" opts them back in. */
-async function applyConsentKeyword(workspaceId: Types.ObjectId, contactId: Types.ObjectId, event: InboundMessageEvent) {
+/**
+ * "STOP" opts a contact out of broadcasts; "START" opts them back in. A business can add its own
+ * words in Settings; returns true for those.
+ */
+async function applyConsentKeyword(workspaceId: Types.ObjectId, contact: ContactDoc, event: InboundMessageEvent, messageId: string): Promise<boolean> {
+  const contactId = contact._id;
   const text = event.type === 'text' ? String(event.content.text ?? '') : event.type === 'button' ? String(event.content.text ?? '') : '';
-  const status = OPT_OUT.test(text) ? 'opted_out' : OPT_IN.test(text) ? 'opted_in' : null;
-  if (!status) return;
+  const workspace = text.trim() && text.length <= 60 ? await Workspace.findById(workspaceId) : null;
+  const own = !!workspace && !OPT_OUT.test(text) && isOptOutWord(messagingRules(workspace), text);
+  const status = own || OPT_OUT.test(text) ? 'opted_out' : OPT_IN.test(text) ? 'opted_in' : null;
+  if (!status) return false;
+  // Sent before the opt-out is saved: afterwards nothing may go out.
+  if (status === 'opted_out' && workspace && contact.consent?.status !== 'opted_out' && messagingRules(workspace).optOut.confirm) await confirmOptOut(workspace, contact, messageId);
   const before = await Contact.findOneAndUpdate({ _id: contactId, workspaceId }, { consent: { status, source: 'keyword', updatedAt: event.timestamp } });
   if (status === 'opted_out' && before?.consent?.status !== 'opted_out') {
     await publishDomainEvents(workspaceId, [{ type: 'contact.opted_out', contactId: String(contactId) }]);
     await emitEvent(workspaceId, 'contact.opted_out', async () => ({ contact: await contactPayload(workspaceId, contactId), source: 'keyword' }));
   }
+  return own;
 }
 
 // The sandbox provider emits simulated receipts straight into the same pipeline.

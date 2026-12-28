@@ -63,6 +63,8 @@ export const envSchema = z.object({
   META_APP_SECRET: optionalString,
   // RMDialer calling app (per-workspace tokens are entered in the app; only the host is global).
   RMDIALER_BASE_URL: z.string().url().default('https://app.rmdialer.com'),
+  // Company that carries calls made from Calling (switched in Super Admin). `sandbox` fakes them.
+  CALLING_PROVIDER: z.enum(['exotel', 'twilio', 'sandbox']).default('exotel'),
   // Embedded Signup ("Connect WhatsApp with Facebook"): Meta App ID + the Facebook Login
   // for Business configuration id. Without both, businesses connect manually.
   META_APP_ID: optionalString,
@@ -100,6 +102,10 @@ export const envSchema = z.object({
   // "Anyone with the link" still work; with one, private sheets can be connected.
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,
+  // Google Ads API developer token (one per platform, from the Google Ads manager account).
+  GOOGLE_ADS_DEVELOPER_TOKEN: optionalString,
+  // `sandbox` fakes a Google Ads account (development and tests).
+  GOOGLE_ADS_PROVIDER: z.enum(['google', 'sandbox']).default('google'),
   // How often active Google Sheets campaigns are checked for new rows.
   SHEETS_POLL_SECONDS: z.coerce.number().int().min(15).max(3600).default(60),
 });

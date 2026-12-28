@@ -4,7 +4,7 @@ import { conflict, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { publish } from '../../realtime/bus.js';
-import { Contact } from './contact.model.js';
+import { IN_AUDIENCE, Contact } from './contact.model.js';
 import { TAG_COLORS, Tag, toPublicTag } from './tag.model.js';
 
 const tagSchema = z.object({
@@ -19,7 +19,7 @@ tagRouter.get('/', requirePermission('workspace:read'), async (req, res) => {
   const workspaceId = req.workspace!._id;
   const [tags, counts] = await Promise.all([
     Tag.find({ workspaceId }).sort({ name: 1 }).collation({ locale: 'en', strength: 2 }),
-    Contact.aggregate<{ _id: string; count: number }>([{ $match: { workspaceId } }, { $unwind: '$tags' }, { $group: { _id: '$tags', count: { $sum: 1 } } }]),
+    Contact.aggregate<{ _id: string; count: number }>([{ $match: { workspaceId, ...IN_AUDIENCE } }, { $unwind: '$tags' }, { $group: { _id: '$tags', count: { $sum: 1 } } }]),
   ]);
   const countById = new Map(counts.map((c) => [String(c._id), c.count]));
   res.json({ tags: tags.map((t) => ({ ...toPublicTag(t), contactCount: countById.get(t.id as string) ?? 0 })) });

@@ -1,12 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Columns3, Download, List, Plus, Search } from 'lucide-react';
+import { Columns3, Download, List, PhoneCall, Plus, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Modal } from '../../components/crm';
+import { useToast } from '../../components/feedback';
 import { Alert, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { formatPhone } from '../../lib/phone';
+import { useClickToCall } from './CallPanel';
+import { ImportLeads } from './ImportLeads';
 import { LeadDrawer } from './LeadDrawer';
 import { RANGES, StatusPill, rmBase, useRmSettings, when, type Lead } from './shared';
 
@@ -27,6 +30,9 @@ export function LeadsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const call = useClickToCall();
+  const toast = useToast();
   const settings = useRmSettings();
   const statuses = settings.data?.integration.statuses ?? [];
   const employees = settings.data?.employees ?? [];
@@ -41,7 +47,7 @@ export function LeadsPage() {
   if (view === 'board') query.set('limit', '500');
   const list = useQuery({ queryKey: ['rm-leads', workspace.id, query.toString()], queryFn: () => api.get<LeadList>(`${rmBase(workspace.id)}/leads?${query}`), placeholderData: keepPreviousData });
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['rm-leads', workspace.id] });
-  const bulk = useMutation({ mutationFn: (b: { action: 'status' | 'push' | 'exclude'; status?: string }) => api.post<{ updated: number }>(`${rmBase(workspace.id)}/leads/bulk`, { ids: selected, ...b }), onSuccess: () => (setSelected([]), invalidate()) });
+  const bulk = useMutation({ mutationFn: (b: { action: 'status' | 'push' | 'exclude' | 'assign' | 'audience' | 'dnd'; status?: string; assignedTo?: string | null }) => api.post<{ updated: number }>(`${rmBase(workspace.id)}/leads/bulk`, { ids: selected, ...b }), onSuccess: (r, b) => (setSelected([]), invalidate(), toast.success(b.action === 'audience' ? `${r.updated} lead(s) added to Audience.` : `${r.updated} lead(s) updated.`)) });
   const move = useMutation({ mutationFn: (p: { id: string; status: string }) => api.patch(`${rmBase(workspace.id)}/leads/${p.id}`, { status: p.status }), onSuccess: invalidate });
   const exportCsv = useMutation({ mutationFn: () => api.download(`${rmBase(workspace.id)}/leads?${params}&format=csv`, 'leads.csv') });
   const switchView = (v: 'table' | 'board') => {
@@ -55,7 +61,7 @@ export function LeadsPage() {
     <>
       <PageHeader
         title="Leads"
-        description="Every lead from RMDialer, ads, forms and WhatsApp. Changes sync back to RMDialer."
+        description="People to call. This list is separate from Audience: add someone there only when you choose to."
         actions={
           <>
             <div className="flex rounded-lg border border-slate-300 p-0.5">
@@ -69,6 +75,11 @@ export function LeadsPage() {
             {can('contacts:export') && (
               <Button variant="secondary" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
                 <Download className="size-4" /> Export
+              </Button>
+            )}
+            {can('contacts:import') && (
+              <Button variant="secondary" onClick={() => setImporting(true)}>
+                <Upload className="size-4" /> Import
               </Button>
             )}
             {can('contacts:manage') && (
@@ -150,9 +161,22 @@ export function LeadsPage() {
               <option key={s.name}>{s.name}</option>
             ))}
           </Select>
-          <Button variant="secondary" onClick={() => bulk.mutate({ action: 'push' })} loading={bulk.isPending}>
-            Send to RMDialer
+          {can('conversations:assign') && (
+            <Select className="w-44" aria-label="Assign to" value="" onChange={(e) => e.target.value && bulk.mutate({ action: 'assign', assignedTo: e.target.value === '-' ? null : e.target.value })}>
+              <option value="">Assign to…</option>
+              {employees.map((e) => <option key={e.rmUserId} value={e.rmUserId}>{e.name}</option>)}
+              <option value="-">Nobody</option>
+            </Select>
+          )}
+          <Button variant="secondary" onClick={() => bulk.mutate({ action: 'audience' })} loading={bulk.isPending}>
+            Add to Audience
           </Button>
+          <Button variant="ghost" onClick={() => bulk.mutate({ action: 'dnd' })}>Do not call</Button>
+          {settings.data?.integration.hasCustomWebhookUrl && (
+            <Button variant="ghost" onClick={() => bulk.mutate({ action: 'push' })}>
+              Send to RMDialer
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => bulk.mutate({ action: 'exclude' })}>
             Stop automations
           </Button>
@@ -169,7 +193,7 @@ export function LeadsPage() {
         <LoadError error={list.error} onRetry={() => void list.refetch()} />
       ) : !d?.items.length ? (
         <Card>
-          <EmptyState title="No leads match">Leads from RMDialer appear after the first sync. Try clearing the filters.</EmptyState>
+          <EmptyState title={params.size ? 'No leads match' : 'No leads yet'}>{params.size ? 'Try clearing the filters.' : 'Add a lead, or import a CSV or Excel file.'}</EmptyState>
         </Card>
       ) : view === 'board' ? (
         <div className="flex gap-3 overflow-x-auto pb-4">
@@ -206,7 +230,7 @@ export function LeadsPage() {
           })}
         </div>
       ) : (
-        <Card className="overflow-x-auto">
+        <Card className="relative overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="border-b border-slate-200 text-left text-xs text-slate-500">
               <tr>
@@ -220,7 +244,8 @@ export function LeadsPage() {
                 <th className="px-3 py-2 text-right font-medium">Calls</th>
                 <th className="px-3 py-2 font-medium">Last call</th>
                 <th className="px-3 py-2 font-medium">Next follow-up</th>
-                <th className="px-3 py-2 font-medium">Latest remark</th>
+                <th className="px-3 py-2 font-medium">Latest note</th>
+                <th className="px-3 py-2 font-medium"><span className="sr-only">Call</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -240,6 +265,17 @@ export function LeadsPage() {
                   <td className="px-3 py-2 text-slate-600">{when(l.lastCallAt)}</td>
                   <td className={cn('px-3 py-2', l.nextFollowupAt && new Date(l.nextFollowupAt) < new Date() ? 'text-red-600' : 'text-slate-600')}>{when(l.nextFollowupAt)}</td>
                   <td className="max-w-56 truncate px-3 py-2 text-slate-500" title={l.latestRemark ?? ''}>{l.latestRemark ?? '—'}</td>
+                  <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    {l.dnd || l.callConsent === 'refused' ? (
+                      <span className="text-xs whitespace-nowrap text-red-600">Do not call</span>
+                    ) : (
+                      can('messages:send') && (
+                        <Button variant="secondary" aria-label={`Call ${l.name}`} loading={call.isPending && call.variables?.contactId === l.id} onClick={() => call.mutate({ contactId: l.id })}>
+                          <PhoneCall className="size-4" />
+                        </Button>
+                      )
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -258,6 +294,7 @@ export function LeadsPage() {
         </Card>
       )}
       {open && <LeadDrawer id={open} onClose={() => setOpen(null)} />}
+      {importing && <ImportLeads onClose={() => setImporting(false)} onDone={invalidate} />}
       {adding && <AddLead onClose={() => setAdding(false)} onDone={(id) => (setAdding(false), invalidate(), setOpen(id))} />}
     </>
   );
@@ -265,8 +302,10 @@ export function LeadsPage() {
 
 function AddLead({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
   const { workspace } = useWorkspace();
-  const statuses = useRmSettings().data?.integration.statuses ?? [];
-  const [f, setF] = useState({ name: '', phone: '', email: '', source: 'Walk-in', status: 'New', note: '' });
+  const { can } = useWorkspace();
+  const settings = useRmSettings().data;
+  const statuses = settings?.integration.statuses ?? [];
+  const [f, setF] = useState({ name: '', phone: '', email: '', source: 'Walk-in', status: 'New', note: '', assignedTo: '' });
   const save = useMutation({ mutationFn: () => api.post<{ lead: Lead; pushed: boolean }>(`${rmBase(workspace.id)}/leads`, f), onSuccess: (r) => onDone(r.lead.id) });
   return (
     <Modal title="Add lead" onClose={onClose}>
@@ -282,9 +321,17 @@ function AddLead({ onClose, onDone }: { onClose: () => void; onDone: (id: string
             </Select>
           </Field>
         </div>
+        {can('conversations:assign') && !!settings?.employees.length && (
+          <Field label="Assign to" htmlFor="l-assign" error={fieldError(save.error, 'assignedTo')}>
+            <Select id="l-assign" value={f.assignedTo} onChange={(e) => setF({ ...f, assignedTo: e.target.value })}>
+              <option value="">Nobody yet</option>
+              {settings.employees.map((e) => <option key={e.rmUserId} value={e.rmUserId}>{e.name}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label="Note" htmlFor="l-note"><Input id="l-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         {save.error && !fieldError(save.error, 'phone') && <Alert>{errorMessage(save.error)}</Alert>}
-        <p className="text-xs text-slate-500">The lead is also added to RMDialer's calling list (when the Custom Webhook is set up).</p>
+        <p className="text-xs text-slate-500">The lead stays in Calling and is not added to Audience.{settings?.integration.hasCustomWebhookUrl && ' It is also sent to RMDialer.'}</p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={save.isPending}>Add lead</Button>

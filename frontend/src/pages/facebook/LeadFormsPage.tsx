@@ -7,6 +7,8 @@ import { useToast } from '../../components/feedback';
 import { Alert, Badge, Button, Card, EmptyState, Field, LoadError, PageHeader, Select, Spinner, Toggle, cn, errorMessage, fieldError } from '../../components/ui';
 import { api, type LeadForm, type LeadFormMode, type LeadSetup, type LeadTemplate } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { NewLeadFormDialog } from './NewLeadFormDialog';
+import { useAdsSetup } from './SetupPage';
 import { MODE_OPTIONS, TemplateParams, useLeadTemplates } from './leadShared';
 
 /** Automation > Facebook Leads > Lead forms: Pages to subscribe, and what each form's leads get. */
@@ -18,6 +20,8 @@ export function LeadFormsPage() {
   const base = `/workspaces/${workspace.id}/facebook-ads`;
   const setup = useQuery({ queryKey: ['lead-setup', workspace.id], queryFn: () => api.get<LeadSetup>(`${base}/lead-setup`) });
   const templates = useLeadTemplates();
+  const adsSetup = useAdsSetup();
+  const [newForm, setNewForm] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['lead-setup', workspace.id] });
 
   const refreshPages = useMutation({
@@ -54,8 +58,8 @@ export function LeadFormsPage() {
         <Card>
           <EmptyState icon={<FileText className="size-6" strokeWidth={1.5} />} title={s.connectionStatus === 'error' ? 'Reconnect Facebook first' : 'Connect Facebook first'}>
             Lead Ads uses the same Facebook connection as Ads.{' '}
-            <Link to="../ads" className="font-medium text-brand-700 hover:underline">
-              Go to Facebook Ads
+            <Link to="../setup" className="font-medium text-brand-700 hover:underline">
+              Open Setup
             </Link>
           </EmptyState>
         </Card>
@@ -69,7 +73,12 @@ export function LeadFormsPage() {
 
   return (
     <>
-      <PageHeader title="Lead forms" description="Follow up every Facebook Instant Form lead on WhatsApp, cleaned up and scored by AI." />
+      <PageHeader
+        title="Lead forms"
+        description="Follow up every Facebook Instant Form lead on WhatsApp, cleaned up and scored by AI."
+        actions={manage && s.pages.some((p) => p.subscribed) && <Button onClick={() => setNewForm(true)}>New form</Button>}
+      />
+      {newForm && <NewLeadFormDialog pageId={adsSetup.data?.page?.id ?? s.pages.find((p) => p.subscribed)!.id} onClose={() => setNewForm(false)} />}
 
       <div className="mb-5 grid gap-3 lg:grid-cols-3">
         <Card className="p-4 lg:col-span-2">
@@ -221,7 +230,7 @@ function FormCard({ form, pageName, templates, manage }: { form: LeadForm; pageN
           </p>
         </div>
         <div className="flex gap-2">
-          <Link to={`../ads/leads?form=${form.id}`} className="inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100">
+          <Link to={`../meta/leads?form=${form.id}`} className="inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100">
             View leads
           </Link>
           {manage && (

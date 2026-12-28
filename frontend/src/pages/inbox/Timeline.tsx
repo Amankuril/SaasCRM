@@ -1,10 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { AlertCircle, Check, CheckCheck, ChevronDown, Clock, FileText, Lock, StickyNote } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, ChevronDown, Clock, FileText, Lock, ShoppingCart, StickyNote } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { initials } from '../../components/crm';
 import { Button, Spinner, cn, LoadError } from '../../components/ui';
 import { api, type TimelineItem } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { Link } from 'react-router';
+import { money } from '../catalog/shared';
 
 const dayKey = (iso: string) => new Date(iso).toDateString();
 function dayLabel(iso: string) {
@@ -111,7 +113,8 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
   const c = item.content as { text?: string; preview?: string; caption?: string; title?: string; filename?: string; mediaType?: string; template?: { name: string } };
   const isFormReply = item.type === 'interactive' && item.content.interactiveType === 'nfm_reply';
   const isMedia = item.type === 'media' || ['image', 'video', 'document', 'audio', 'sticker'].includes(item.type);
-  const body = item.type === 'template' ? c.preview : isFormReply ? 'Form submitted' : (c.text ?? c.caption ?? c.title ?? (isMedia ? null : `[${item.type} message]`));
+  const cart = item.type === 'order' ? ((item.content.items as { product_retailer_id?: string; quantity?: number; item_price?: number; currency?: string }[] | undefined) ?? []) : null;
+  const body = cart ? (c.text ?? null) : item.type === 'product' ? c.text || String(item.content.productName ?? 'Product') : item.type === 'template' ? c.preview : isFormReply ? 'Form submitted' : (c.text ?? c.caption ?? c.title ?? (isMedia ? null : `[${item.type} message]`));
 
   return (
     <div className={cn('flex items-end gap-2', out ? 'justify-end' : 'justify-start')}>
@@ -128,7 +131,14 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
               <FileText className="size-3.5" /> {c.filename ?? c.mediaType ?? item.type}
             </p>
           )}
+          {cart && <CartSummary items={cart} />}
           {body && <p className="break-words whitespace-pre-wrap">{body}</p>}
+          {(item.type === 'products' || item.type === 'product') && (
+            <span className="mt-1.5 inline-block rounded-md border border-emerald-300 bg-surface/70 px-2 py-0.5 text-xs text-sky-700">
+              {item.type === 'product' ? `Product ${String(item.content.productId)}` : `${((item.content.sections as { productIds: string[] }[]) ?? []).reduce((n, s) => n + s.productIds.length, 0)} products`}
+            </span>
+          )}
+          {item.type === 'catalog' && <span className="mt-1.5 inline-block rounded-md border border-emerald-300 bg-surface/70 px-2 py-0.5 text-xs text-sky-700">View catalog</span>}
           {item.type === 'buttons' && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {((item.content.buttons as { id: string; title: string }[]) ?? []).map((b) => (
@@ -160,6 +170,19 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
         </div>
         {out && item.sentBy && <p className="mt-1 px-1 text-[11px] text-slate-400">{item.sentBy}</p>}
       </div>
+    </div>
+  );
+}
+
+/** A cart the customer sent, with a way to its order. */
+function CartSummary({ items }: { items: { product_retailer_id?: string; quantity?: number; item_price?: number; currency?: string }[] }) {
+  const { workspace } = useWorkspace();
+  const total = items.reduce((n, i) => n + (Number(i.item_price) || 0) * (Number(i.quantity) || 1), 0);
+  return (
+    <div className="mb-1 min-w-52">
+      <p className="flex items-center gap-1.5 font-medium"><ShoppingCart className="size-4" /> Order: {items.length} product(s)</p>
+      <ul className="mt-1 text-slate-600">{items.map((i, n) => <li key={n} className="flex justify-between gap-4"><span className="truncate">{i.quantity ?? 1} × {i.product_retailer_id}</span></li>)}</ul>
+      <p className="mt-1 flex justify-between gap-4 border-t border-black/10 pt-1"><span className="tabular-nums">{money(total, items[0]?.currency ?? workspace.currency)}</span><Link to={`/w/${workspace.id}/orders`} className="text-sky-700 hover:underline">Open orders</Link></p>
     </div>
   );
 }

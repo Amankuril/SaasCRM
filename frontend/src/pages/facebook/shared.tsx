@@ -21,9 +21,9 @@ export const ENTITY_PAGES: { slug: string; kind: FbKind | null; title: string; s
   { slug: 'creatives', kind: 'creative', title: 'Creatives', singular: 'Creative', icon: ImageIcon, tone: 'bg-pink-50 text-pink-700', description: 'Images, copy and calls to action.' },
   { slug: 'ads', kind: 'ad', title: 'Ads', singular: 'Ad', icon: Boxes, tone: 'bg-amber-50 text-amber-700', description: 'Attach creatives to ad sets to deliver.' },
   { slug: 'audiences', kind: 'audience', title: 'Audiences', singular: 'Audience', icon: UserRoundSearch, tone: 'bg-emerald-50 text-emerald-700', description: 'Retarget customers and find lookalikes.' },
-  { slug: 'pixels', kind: 'pixel', title: 'Pixels', singular: 'Pixel', icon: Crosshair, tone: 'bg-orange-50 text-orange-700', description: 'Conversion tracking for your website.' },
+  { slug: 'pixels', kind: 'pixel', title: 'Events', singular: 'Pixel', icon: Crosshair, tone: 'bg-orange-50 text-orange-700', description: 'Conversion tracking for your website.' },
   { slug: 'leads', kind: null, title: 'Leads', singular: 'Lead', icon: Radio, tone: 'bg-teal-50 text-teal-700', description: 'Instant Form leads with an AI WhatsApp follow-up.' },
-  { slug: 'insights', kind: null, title: 'Insights', singular: 'Insight', icon: BarChart3, tone: 'bg-slate-100 text-slate-700', description: 'Reach, spend, clicks and cost per lead.' },
+  { slug: 'insights', kind: null, title: 'Results', singular: 'Result', icon: BarChart3, tone: 'bg-slate-100 text-slate-700', description: 'Reach, spend, clicks and cost per lead.' },
 ];
 
 export const OBJECTIVES = [

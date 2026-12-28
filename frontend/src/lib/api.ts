@@ -1,3 +1,4 @@
+import type { Appearance } from './theme';
 /**
  * Thin fetch wrapper. The short-lived access token lives only in memory; the refresh
  * token is an httpOnly cookie the browser sends to /api/auth/refresh automatically.
@@ -225,7 +226,9 @@ export type Permission =
   | 'developer:manage'
   | 'audit:read'
   | 'calling:view'
-  | 'calling:manage';
+  | 'calling:manage'
+  | 'catalog:manage'
+  | 'orders:manage';
 
 export interface User {
   id: string;
@@ -234,6 +237,9 @@ export interface User {
   isPlatformAdmin: boolean;
   emailVerified: boolean;
   createdAt: string;
+  /** Null until the person changes something in Settings > Appearance. */
+  appearance: Partial<Appearance> | null;
+  notify: { muted: string[]; email: string[] };
 }
 
 export type WorkspaceStatus = 'setup' | 'active' | 'suspended';
@@ -248,6 +254,9 @@ export interface Workspace {
   currency: string;
   status: WorkspaceStatus;
   createdAt: string;
+  logoUrl: string | null;
+  /** Language new message templates start with. */
+  language: string;
 }
 
 export interface WorkspaceSummary extends Workspace {
@@ -1986,6 +1995,8 @@ export interface AnalyticsDetails {
     daily: { day: string; connected: number; missed: number }[];
   } | null;
   appointments: { total: number; completed: number; cancelled: number; noShow: number; open: number; daily: { day: string; count: number }[] };
+  /** `sales` has one formatted amount per currency. */
+  orders: { total: number; sales: string[]; daily: { day: string; count: number }[] };
 }
 
 export interface ContactProfile {
@@ -1995,6 +2006,7 @@ export interface ContactProfile {
   callCount: number;
   calls: { id: string; type: string; at: string; seconds: number; connected: boolean; by: string | null }[];
   appointments: { id: string; service: string; startAt: string; status: string }[];
+  orders: { id: string; number: string; items: number; total: string; status: string; at: string }[];
   followUps: { id: string; dueAt: string; note: string | null; status: 'open' | 'done' }[];
   notes: { id: string; body: string; by: string; at: string }[];
 }

@@ -12,6 +12,7 @@ import { requestId } from './middleware/requestContext.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { publicPagesRouter } from './modules/admin/sitePages.js';
 import { publicBrandingRouter } from './modules/admin/branding.routes.js';
+import { googleAdsOAuthRouter } from './modules/googleads/googleads.routes.js';
 import { fbOAuthRouter } from './modules/fbads/fbads.routes.js';
 import { leadgenWebhookRouter } from './modules/fbads/fbleads.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -23,6 +24,8 @@ import { googleCallbackRouter } from './modules/integrations/sheets.routes.js';
 import { publicFileRouter } from './modules/files/file.routes.js';
 import { workspacesRouter } from './modules/workspaces/workspace.routes.js';
 import { rmWebhookRouter } from './modules/rmdialer/rm.routes.js';
+import { callingWebhookRouter, recordingRouter } from './modules/calling/calling.routes.js';
+import { commerceWebhookRouter } from './modules/commerce/commerce.routes.js';
 import { bookingRouter } from './modules/appointments/clinic.routes.js';
 import './jobs/index.js';
 
@@ -52,6 +55,8 @@ export function createApp() {
   app.use('/api/webhooks', billingWebhookRouter);
   app.use('/api/webhooks', leadgenWebhookRouter);
   app.use('/api/webhooks', rmWebhookRouter);
+  app.use('/api/webhooks', callingWebhookRouter);
+  app.use('/api/webhooks', commerceWebhookRouter);
   // Large enough for CSV contact imports (up to 5,000 rows).
   app.use(express.json({ limit: '5mb' }));
   app.use(cookieParser());
@@ -67,9 +72,11 @@ export function createApp() {
   app.use('/api/public/book', bookingRouter);
   // Uploaded automation files, fetched by WhatsApp when it delivers them.
   app.use('/api/files', publicFileRouter);
+  app.use('/api/calling', recordingRouter);
   app.use('/api/branding', publicBrandingRouter);
   app.use('/api/integrations', googleCallbackRouter);
   app.use('/api/facebook-ads', fbOAuthRouter);
+  app.use('/api/google-ads', googleAdsOAuthRouter);
   app.use('/api/invitations', publicInvitationRouter);
   app.use('/api/workspaces', requireAuth, workspacesRouter);
   app.use('/api/admin', requireAuth, requirePlatformAdmin, adminRouter);

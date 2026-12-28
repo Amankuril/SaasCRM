@@ -18,7 +18,8 @@ export type RealtimeEvent =
   | { type: 'tasks.changed' }
   | { type: 'appointments.changed' }
   | { type: 'templates.changed' }
-  | { type: 'reminders.changed' };
+  | { type: 'reminders.changed' }
+  | { type: 'orders.changed' };
 
 /** Internal only (never sent to browsers): a device was logged out, so its connection must close. */
 type InternalEvent = { type: 'session.closed'; sessionId: string };

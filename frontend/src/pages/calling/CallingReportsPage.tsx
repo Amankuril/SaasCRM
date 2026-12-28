@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { Card, LoadError, PageHeader, Select, Spinner } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
-import { Bars, Kpi, RANGES, duration, rmBase } from './shared';
+import { Bars, Kpi, RANGES, duration, rmBase, useCallingSettings } from './shared';
 
 interface Report {
   overview: { leads: number; calls: number; connected: number; connectRate: number | null; talkSeconds: number; avgTalkSeconds: number; leadsWorked: number; won: number; conversion: number | null };
   funnel: { step: string; value: number }[];
   byStatus: { status: string; count: number }[];
   bySource: { source: string; count: number; won: number }[];
+  byOutcome: { outcome: string; count: number }[];
   byLine: { line: string; calls: number; connected: number; missed: number }[];
   byBranch: { branch: string; count: number }[];
   aging: { bucket: string; count: number }[];
@@ -27,6 +28,7 @@ export function CallingReportsPage() {
   const q = useQuery({ queryKey: ['rm-report', workspace.id, range], queryFn: () => api.get<Report>(`${rmBase(workspace.id)}/reports?range=${range}`) });
   const days = range === '7d' ? 7 : range === 'today' || range === 'yesterday' ? 1 : range === 'all' ? 365 : 30;
   const clinic = useQuery({ queryKey: ['clinic-report', workspace.id, days], queryFn: () => api.get<ClinicReport>(`/workspaces/${workspace.id}/clinic/report?days=${days}`) });
+  const outcomes = useCallingSettings().data?.outcomes ?? [];
   const d = q.data;
   return (
     <>
@@ -59,6 +61,7 @@ export function CallingReportsPage() {
             <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Funnel</h2><Bars rows={d.funnel.map((f) => ({ label: f.step, value: f.value }))} /></Card>
             <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Leads by status</h2><Bars rows={d.byStatus.map((s) => ({ label: s.status, value: s.count }))} /></Card>
             <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Leads by source</h2><Bars rows={d.bySource.map((s) => ({ label: s.source, value: s.count, sub: s.won ? `${s.won} won` : undefined }))} /></Card>
+            <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Call outcomes</h2><Bars rows={d.byOutcome.map((o) => ({ label: outcomes.find((x) => x.key === o.outcome)?.label ?? o.outcome, value: o.count }))} /></Card>
             <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Calls by line</h2><Bars rows={d.byLine.map((l) => ({ label: l.line, value: l.calls, sub: `${l.missed} missed` }))} /></Card>
             <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Lead aging (last call)</h2><Bars rows={d.aging.map((a) => ({ label: AGING[a.bucket] ?? a.bucket, value: a.count }))} /></Card>
             <Card className="p-4"><h2 className="mb-3 text-sm font-medium">Leads by branch</h2><Bars rows={d.byBranch.map((b) => ({ label: b.branch, value: b.count }))} /></Card>

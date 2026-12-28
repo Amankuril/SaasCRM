@@ -10,6 +10,7 @@ import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { graph, graphAll } from './fbads.graph.js';
 import { FB_KINDS, FbApiLog, FbConnection, FbEntity, type FbConnectionDoc, type FbKind } from './fbads.model.js';
+import { adsSetup, choosePage, createLeadForm, createQuickAd, leadFormSchema, quickAdSchema } from './fbads.quick.js';
 import {
   asAppError,
   authorizeUrl,
@@ -52,7 +53,7 @@ function serializeConnection(c: FbConnectionDoc | null) {
 export const fbOAuthRouter = Router();
 fbOAuthRouter.get('/oauth/callback', async (req, res) => {
   const state = readState(String(req.query.state ?? ''));
-  const back = (workspaceId: string | null, query: string) => res.redirect(`${env.APP_URL}${workspaceId ? `/w/${workspaceId}/facebook/ads` : '/'}?${query}`);
+  const back = (workspaceId: string | null, query: string) => res.redirect(`${env.APP_URL}${workspaceId ? `/w/${workspaceId}/ads-manager/setup` : '/'}?${query}`);
   if (!state) return back(null, 'fb=expired');
   if (req.query.error || !req.query.code) return back(state.workspaceId, 'fb=cancelled');
   try {
@@ -128,6 +129,33 @@ fbAdsRouter.post('/disconnect', manage, async (req, res) => {
   await disconnect(req.workspace!._id);
   await audit(req, { workspaceId: req.workspace!._id, action: 'fbads.disconnected', targetType: 'fb_connection' });
   res.json({ ok: true });
+});
+
+// ---- the guided way: setup steps, lead form, one-page ad ----
+
+fbAdsRouter.get('/setup', view, async (req, res) => {
+  res.json(await adsSetup(req.workspace!._id));
+});
+
+fbAdsRouter.put('/page', manage, async (req, res) => {
+  const { pageId } = parse(z.object({ pageId: z.string().regex(/^\d+$/, 'Choose a Page.') }), req.body);
+  const out = await choosePage(req.workspace!._id, pageId);
+  await audit(req, { workspaceId: req.workspace!._id, action: 'fbads.page_chosen', targetType: 'fb_page', targetId: pageId });
+  res.json({ ...out, setup: await adsSetup(req.workspace!._id) });
+});
+
+fbAdsRouter.post('/lead-forms', manage, async (req, res) => {
+  const v = parse(leadFormSchema, req.body);
+  const id = await createLeadForm(req.workspace!._id, v);
+  await audit(req, { workspaceId: req.workspace!._id, action: 'fbads.lead_form_created', targetType: 'fb_lead_form', targetId: id, metadata: { name: v.name } });
+  res.status(201).json({ id });
+});
+
+fbAdsRouter.post('/quick-ad', manage, async (req, res) => {
+  const v = parse(quickAdSchema, req.body);
+  const out = await createQuickAd(req.workspace!._id, v);
+  await audit(req, { workspaceId: req.workspace!._id, action: 'fbads.quick_ad_created', targetType: 'fb_campaign', targetId: out.campaignId, metadata: { name: v.name, goal: v.goal, dailyBudget: v.dailyBudget, launched: out.launched } });
+  res.status(201).json(out);
 });
 
 // ---- lists ----
@@ -312,6 +340,10 @@ fbAdsRouter.post('/adsets', manage, async (req, res) => {
   if (!campaign) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { campaignId: ['Choose a campaign.'] });
   const campaignBudget = campaign.dailyBudget != null || campaign.lifetimeBudget != null;
   if (!campaignBudget && v.budgetMode === 'campaign') throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { budget: ['This campaign has no budget: set one for the ad set.'] });
+  // Chat and Instant Form ad sets are tied to a Page: the one chosen in Setup.
+  const perPage = v.optimizationGoal === 'CONVERSATIONS' ? 'WHATSAPP' : v.optimizationGoal === 'LEAD_GENERATION' ? 'ON_AD' : null;
+  const pageId = perPage ? (await FbConnection.findOne({ workspaceId }).select('pageId').lean())?.pageId : null;
+  if (perPage && !pageId) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { optimizationGoal: ['Choose your Facebook Page in Setup first.'] });
   const geo: Record<string, unknown> = {};
   const byType = (t: string) => v.locations.filter((l) => l.type === t);
   if (byType('country').length) geo.countries = byType('country').map((l) => l.key);
@@ -335,6 +367,7 @@ fbAdsRouter.post('/adsets', manage, async (req, res) => {
       status: v.status,
       targeting,
       optimization_goal: v.optimizationGoal,
+      ...(perPage ? { destination_type: perPage, promoted_object: { page_id: pageId } } : {}),
       billing_event: v.billingEvent,
       bid_strategy: v.bidStrategy,
       ...(v.bidAmount ? { bid_amount: minor(v.bidAmount) } : {}),

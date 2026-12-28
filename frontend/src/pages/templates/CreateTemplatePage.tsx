@@ -90,7 +90,7 @@ export function CreateTemplatePage() {
     return <Builder key={t.id} initial={initial} existing={t} />;
   }
 
-  if (!form) return <TypePicker onPick={(type) => setForm(emptyForm(type))} />;
+  if (!form) return <TypePicker onPick={(type) => setForm(emptyForm(type, workspace.language))} />;
   return <Builder key={form.type} initial={form} onChangeType={() => setForm(null)} />;
 }
 

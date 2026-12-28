@@ -9,7 +9,7 @@ import { AiUsage } from '../ai/ai.model.js';
 import { User } from '../auth/user.model.js';
 import { Campaign } from '../campaigns/campaign.model.js';
 import { campaignStats } from '../campaigns/campaign.service.js';
-import { Contact } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact } from '../contacts/contact.model.js';
 import { Flow, FlowExecution } from '../flows/flow.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { Message } from '../messages/message.model.js';
@@ -60,8 +60,8 @@ export async function buildAnalytics(workspaceId: Types.ObjectId, timezone: stri
       { $match: { workspaceId, createdAt: range } },
       { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone } }, direction: '$direction' }, n: { $sum: 1 } } },
     ]),
-    Contact.countDocuments({ workspaceId }),
-    Contact.countDocuments({ workspaceId, createdAt: range }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE, createdAt: range }),
     Conversation.countDocuments({ workspaceId, status: 'open' }),
     Conversation.countDocuments({ workspaceId, status: 'pending' }),
     Conversation.countDocuments({ workspaceId, status: 'open', assigneeId: null }),

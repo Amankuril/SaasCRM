@@ -20,16 +20,16 @@ const PRESETS = [
 ];
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function lastDays(n: number) {
+export function lastDays(n: number) {
   const to = new Date();
   const from = new Date();
   from.setDate(to.getDate() - (n - 1));
   return { from: ymd(from), to: ymd(to) };
 }
 
-const int = (n: number) => Math.round(n).toLocaleString('en-IN');
+export const int = (n: number) => Math.round(n).toLocaleString('en-IN');
 
-/** Facebook Ads > Insights: reach, spend, clicks and cost per lead, live from Meta. */
+/** Ads Manager > Meta Ads > Results: reach, spend, clicks and cost per lead, live from Meta. */
 export function InsightsPage() {
   const { workspace } = useWorkspace();
   const [preset, setPreset] = useState('30');
@@ -50,9 +50,9 @@ export function InsightsPage() {
   return (
     <>
       <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-        <ArrowLeft className="size-4" /> Back to Facebook Ads
+        <ArrowLeft className="size-4" /> Back to overview
       </Link>
-      <PageHeader title="Insights" description={`Live from Meta${d?.timezone ? `, in the ad account's time zone (${d.timezone})` : ''}.`} />
+      <PageHeader title="Results" description={`Live from Meta${d?.timezone ? `, in the ad account's time zone (${d.timezone})` : ''}.`} />
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <Select
@@ -170,7 +170,7 @@ export function InsightsPage() {
   );
 }
 
-function Tile({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+export function Tile({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <Card className="p-4">
       <p className="text-xs text-slate-500">{label}</p>

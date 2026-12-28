@@ -17,17 +17,17 @@ function Back({ to, label }: { to: string; label: string }) {
   );
 }
 
-function FormCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+export function FormCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      <h2 className={cn('text-sm font-semibold text-ink', !description && 'mb-3')}>{title}</h2>
       {description && <p className="mb-4 text-xs text-slate-500">{description}</p>}
       <div className="space-y-4">{children}</div>
     </Card>
   );
 }
 
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label={label}>
       {options.map((o) => (
@@ -40,13 +40,13 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
 }
 
 /** Shows Meta's error in plain words; field errors go next to their fields. */
-function FormError({ error }: { error: unknown }) {
+export function FormError({ error }: { error: unknown }) {
   if (error == null) return null;
   const hasFieldErrors = error instanceof ApiError && error.code === 'VALIDATION_ERROR';
   return <Alert>{hasFieldErrors ? 'Some fields need attention (see below).' : errorMessage(error)}</Alert>;
 }
 
-const toIso = (local: string) => (local ? new Date(local).toISOString() : null);
+export const toIso = (local: string) => (local ? new Date(local).toISOString() : null);
 
 // ---------------------------------------------------------------------------
 
@@ -165,7 +165,7 @@ export function NewCampaignPage() {
 
 // ---------------------------------------------------------------------------
 
-interface Location {
+export interface Location {
   type: 'country' | 'region' | 'city';
   key: string;
   name: string;
@@ -180,13 +180,14 @@ function useDebounced<T>(value: T, ms = 300) {
   return v;
 }
 
-function SearchPicker<T extends { name: string }>({ type, label, placeholder, chosen, keyOf, onAdd, onRemove, describe }: { type: 'interests' | 'locations'; label: string; placeholder: string; chosen: T[]; keyOf: (t: T) => string; onAdd: (t: T) => void; onRemove: (t: T) => void; describe?: (t: T) => string }) {
+/** `path`: another search address, for example Google's locations. */
+export function SearchPicker<T extends { name: string }>({ type, path, label, placeholder, chosen, keyOf, onAdd, onRemove, describe }: { type?: 'interests' | 'locations'; path?: string; label: string; placeholder: string; chosen: T[]; keyOf: (t: T) => string; onAdd: (t: T) => void; onRemove: (t: T) => void; describe?: (t: T) => string }) {
   const { workspace } = useWorkspace();
   const [q, setQ] = useState('');
   const debounced = useDebounced(q.trim());
   const results = useQuery({
-    queryKey: ['fbads-search', workspace.id, type, debounced],
-    queryFn: () => api.get<{ results: T[] }>(`/workspaces/${workspace.id}/facebook-ads/search/${type}?q=${encodeURIComponent(debounced)}`),
+    queryKey: ['fbads-search', workspace.id, path ?? type, debounced],
+    queryFn: () => api.get<{ results: T[] }>(`${path ?? `/workspaces/${workspace.id}/facebook-ads/search/${type}`}?q=${encodeURIComponent(debounced)}`),
     enabled: debounced.length >= 2,
   });
   const fresh = (results.data?.results ?? []).filter((r) => !chosen.some((c) => keyOf(c) === keyOf(r)));
@@ -456,9 +457,9 @@ export function NewAdSetPage() {
 
 // ---------------------------------------------------------------------------
 
-type Upload = { type: 'image'; hash: string; preview: string } | { type: 'video'; videoId: string; preview: string };
+export type Upload = { type: 'image'; hash: string; preview: string } | { type: 'video'; videoId: string; preview: string };
 
-function MediaInput({ label, accept, value, onChange }: { label: string; accept: string; value: Upload | null; onChange: (u: Upload | null) => void }) {
+export function MediaInput({ label, accept, value, onChange }: { label: string; accept: string; value: Upload | null; onChange: (u: Upload | null) => void }) {
   const { workspace } = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

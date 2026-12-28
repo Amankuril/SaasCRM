@@ -34,6 +34,8 @@ import {
   X,
   Zap,
   type LucideIcon,
+  Package,
+  ShoppingCart,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
@@ -84,12 +86,19 @@ const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: 'Commerce',
+    items: [
+      { to: 'catalog', label: 'Catalog', icon: Package },
+      { to: 'orders', label: 'Orders', icon: ShoppingCart },
+    ],
+  },
+  {
     section: 'Automation',
     items: [
       { to: 'auto-replies', label: 'Keyword triggers', icon: Zap },
       { to: 'flows', label: 'Flow builder', icon: Workflow },
       { to: 'sequences', label: 'Sequences', icon: ListOrdered },
-      { to: 'facebook', label: 'Facebook Ads', icon: Target, permission: 'ads:view' },
+      { to: 'ads-manager', label: 'Ads Manager', icon: Target, permission: 'ads:view' },
       { to: 'reminders', label: 'Date reminders', icon: CalendarClock },
       { to: 'forms', label: 'Forms', icon: ClipboardList },
       { to: 'ai', label: 'AI agent', icon: Bot },
@@ -127,8 +136,9 @@ export function WorkspaceLayout() {
   const broadcastRoute = useMatch('/w/:workspaceId/broadcast/*');
   const audienceRoute = useMatch('/w/:workspaceId/audience/*');
   const sequencesRoute = useMatch('/w/:workspaceId/sequences/*');
-  const facebookRoute = useMatch('/w/:workspaceId/facebook/*');
-  const fullBleed = inboxRoute || builderRoute || formBuilderRoute || templatesRoute || broadcastRoute || audienceRoute || sequencesRoute || facebookRoute;
+  const callingRoute = useMatch('/w/:workspaceId/calling/*');
+  const adsRoute = useMatch('/w/:workspaceId/ads-manager/*');
+  const fullBleed = inboxRoute || builderRoute || formBuilderRoute || templatesRoute || broadcastRoute || audienceRoute || sequencesRoute || adsRoute || callingRoute;
   const { pathname } = useLocation();
   useRealtime(workspaceId!);
   // Every page opens at the top, whatever the last page was scrolled to.
@@ -401,7 +411,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     loading: { dot: 'bg-slate-300', text: 'Checking WhatsApp…', className: 'border-slate-200 text-slate-500' },
     none: { dot: 'bg-amber-500', text: can('provider:manage') ? 'Connect WhatsApp' : 'WhatsApp not connected', className: 'border-amber-200 bg-amber-50 text-amber-800' },
     error: { dot: 'bg-red-500', text: can('provider:manage') ? 'WhatsApp disconnected · Reconnect' : 'WhatsApp disconnected', className: 'border-red-200 bg-red-50 text-red-700' },
-    ok: { dot: 'bg-brand-500', text: conn?.displayPhoneNumber ?? 'WhatsApp connected', className: 'border-slate-200 text-slate-700 hover:bg-slate-50' },
+    ok: { dot: 'bg-emerald-500', text: conn?.displayPhoneNumber ?? 'WhatsApp connected', className: 'border-slate-200 text-slate-700 hover:bg-slate-50' },
   }[state];
 
   return (
@@ -606,9 +616,11 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
         className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-surface px-2.5 py-2 text-left transition-colors hover:border-slate-300"
         aria-expanded={open}
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-xs font-medium text-white">
-          {initials(workspace.name)}
-        </span>
+        {workspace.logoUrl ? (
+          <img src={workspace.logoUrl} alt="" className="size-7 shrink-0 rounded-md bg-white object-contain" />
+        ) : (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-xs font-medium text-white">{initials(workspace.name)}</span>
+        )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{workspace.name}</span>
         <ChevronsUpDown className="size-4 text-slate-400" />
       </button>

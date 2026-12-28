@@ -190,7 +190,7 @@ export interface OAuthState {
   userId: string;
   /** The Sheets campaign being set up; empty when connecting Google Calendar. */
   campaignId: string;
-  purpose?: 'sheets' | 'calendar' | 'login';
+  purpose?: 'sheets' | 'calendar' | 'login' | 'ads';
   /** Login only: matches a cookie set in the browser that started it (stops login CSRF). */
   nonce?: string;
   /** Login only: where to go after signing in (an app path). */
@@ -223,16 +223,16 @@ export function decodeState(raw: string): OAuthState | null {
   }
 }
 
-export function googleAuthUrl(state: string, extraScopes: string[] = []): string {
+export function googleAuthUrl(state: string, extraScopes: string[] = [], options: { redirectPath?: string; onlyExtra?: boolean } = {}): string {
   const params = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID ?? '',
-    redirect_uri: `${env.PUBLIC_API_URL}${GOOGLE_REDIRECT_PATH}`,
+    redirect_uri: `${env.PUBLIC_API_URL}${options.redirectPath ?? GOOGLE_REDIRECT_PATH}`,
     response_type: 'code',
-    scope: [...SCOPES, ...extraScopes].join(' '),
+    scope: [...(options.onlyExtra ? ['openid', 'email'] : SCOPES), ...extraScopes].join(' '),
     access_type: 'offline',
     // Always ask, so Google returns a refresh token even on a repeat connection.
     prompt: 'consent',
-    include_granted_scopes: 'true',
+    ...(options.onlyExtra ? {} : { include_granted_scopes: 'true' }),
     state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
@@ -256,6 +256,7 @@ interface TokenResponse {
   expires_in: number;
   refresh_token?: string;
   id_token?: string;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -274,12 +275,12 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
 }
 
 /** Exchanges the callback code; returns the refresh token and the account's email. */
-export async function exchangeCode(code: string): Promise<{ refreshToken: string; email: string; accessToken: string; expiresIn: number }> {
-  const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: `${env.PUBLIC_API_URL}${GOOGLE_REDIRECT_PATH}` });
+export async function exchangeCode(code: string, redirectPath = GOOGLE_REDIRECT_PATH): Promise<{ refreshToken: string; email: string; accessToken: string; expiresIn: number; scope: string }> {
+  const t = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: `${env.PUBLIC_API_URL}${redirectPath}` });
   if (!t.refresh_token) throw new SheetAccessError('GOOGLE_AUTH', 'Google did not grant offline access. Try connecting again.');
   // The id_token came straight from Google over TLS, so its payload is read without re-verifying.
   const payload = t.id_token ? (JSON.parse(Buffer.from(t.id_token.split('.')[1] ?? '', 'base64url').toString()) as { email?: string }) : {};
-  return { refreshToken: t.refresh_token, email: payload.email ?? 'Google account', accessToken: t.access_token, expiresIn: t.expires_in };
+  return { refreshToken: t.refresh_token, email: payload.email ?? 'Google account', accessToken: t.access_token, expiresIn: t.expires_in, scope: t.scope ?? '' };
 }
 
 export interface GoogleIdentity {

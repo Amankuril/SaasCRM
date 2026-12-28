@@ -6,7 +6,7 @@ import { assertWithinLimit } from '../billing/billing.service.js';
 import { onTagsAdded } from '../flows/triggers.js';
 import { MAX_IMPORT_ROWS, ensureTags } from './contact.import.js';
 import { Contact } from './contact.model.js';
-import { normalizeImportPhone } from './contact.service.js';
+import { moveToAudience, normalizeImportPhone } from './contact.service.js';
 import type { ContactListDoc } from './contactList.model.js';
 
 const countryCode = z.string().regex(/^[A-Z]{2}$/, 'Choose a country.');
@@ -75,6 +75,7 @@ export async function addToList(workspaceId: Types.ObjectId, list: ContactListDo
     ]));
   }
 
+  await moveToAudience(workspaceId, existing.filter((c) => c.callingOnly).map((c) => c._id));
   const updates = rows.flatMap((r) => {
     const current = byPhone.get(r.phone);
     if (!current) return [];

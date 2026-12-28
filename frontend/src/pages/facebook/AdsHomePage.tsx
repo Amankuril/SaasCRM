@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, Building2, CheckCircle2, LogOut, Megaphone, RefreshCw, ScrollText, ShieldCheck, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { AlertTriangle, ArrowRight, Building2, CheckCircle2, LogOut, RefreshCw, ScrollText, ShieldCheck, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { Link, Navigate } from 'react-router';
 import { relativeTime } from '../../components/crm';
 import { Dialog } from '../../components/Dialog';
 import { ConfirmDialog, useToast } from '../../components/feedback';
@@ -25,7 +25,6 @@ export function AdsHomePage() {
   const { workspace, can } = useWorkspace();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [params, setParams] = useSearchParams();
   const home = useAdsHome();
   const manage = can('ads:manage');
   const base = `/workspaces/${workspace.id}/facebook-ads`;
@@ -33,19 +32,6 @@ export function AdsHomePage() {
   const [showLogs, setShowLogs] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['fbads', workspace.id] });
-
-  // Back from Facebook login.
-  useEffect(() => {
-    const fb = params.get('fb');
-    if (!fb) return;
-    if (fb === 'choose') setPicking(true);
-    if (fb === 'cancelled') toast.error('Facebook login was cancelled.');
-    if (fb === 'expired') toast.error('That login link expired. Try Connect Facebook again.');
-    if (fb === 'error') toast.error(`Facebook login failed: ${params.get('message') ?? 'unknown error'}`);
-    setParams({}, { replace: true });
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const connect = useMutation({
     mutationFn: () => api.post<{ url: string }>(`${base}/connect`),
@@ -69,29 +55,8 @@ export function AdsHomePage() {
   if (home.error) return <LoadError error={home.error} onRetry={() => void home.refetch()} />;
   const { connection: c, counts } = home.data;
 
-  if (!c || (c.status === 'pending' && !picking && !c.adAccountId)) {
-    return (
-      <>
-        <PageHeader title="Facebook Ads" description={`Manage campaigns, ad sets, creatives and audiences from ${brandName()}, and follow up Lead Ads on WhatsApp.`} />
-        <Card className="mx-auto max-w-xl p-8 text-center">
-          <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-[#1877f2]/10 text-[#1877f2]">
-            <Megaphone className="size-6" strokeWidth={1.5} />
-          </span>
-          <h2 className="text-lg font-medium text-ink">{c?.status === 'pending' ? 'Choose your ad account' : 'Connect your Meta ad account'}</h2>
-          <p className="mt-2 text-sm text-slate-600">Log in with Facebook and pick the ad account to manage. {brandName()} only uses the permissions you approve, and you can disconnect at any time.</p>
-          {manage ? (
-            <Button className="mt-5" onClick={() => (c?.status === 'pending' ? setPicking(true) : connect.mutate())} loading={connect.isPending}>
-              {c?.status === 'pending' ? 'Choose ad account' : 'Connect Facebook'}
-            </Button>
-          ) : (
-            <p className="mt-4 text-sm text-slate-500">Ask an owner or admin to connect Facebook.</p>
-          )}
-          {home.data.provider === 'sandbox' && <p className="mt-3 text-xs text-amber-700">Sandbox mode: a test ad account is used instead of Facebook.</p>}
-        </Card>
-        {picking && <AccountPicker onClose={() => setPicking(false)} />}
-      </>
-    );
-  }
+  // Not connected yet, or no ad account chosen: Setup shows the steps.
+  if (!c || !c.adAccountId) return <Navigate to="../setup" replace />;
 
   const broken = c.status === 'error';
   const syncing = ['queued', 'running'].includes(c.sync.status);
@@ -100,11 +65,14 @@ export function AdsHomePage() {
   return (
     <>
       <PageHeader
-        title="Facebook Ads"
-        description="Manage campaigns, ad sets and creatives from one place."
+        title="Meta Ads"
+        description="Your Facebook and Instagram ads in one place."
         actions={
           manage && (
             <>
+              <Link to="create" className="inline-flex min-h-9 items-center rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700">
+                Create ad
+              </Link>
               <Button variant="secondary" onClick={() => setPicking(true)} disabled={broken}>
                 <Building2 className="size-4" /> Change ad account
               </Button>
@@ -224,7 +192,7 @@ function Counter({ label, value, warn }: { label: string; value: number; warn?: 
   );
 }
 
-function AccountPicker({ current, onClose }: { current?: FbConnectionInfo; onClose: () => void }) {
+export function AccountPicker({ current, onClose }: { current?: FbConnectionInfo; onClose: () => void }) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const toast = useToast();

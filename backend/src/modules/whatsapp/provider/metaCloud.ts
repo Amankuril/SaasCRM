@@ -1,4 +1,5 @@
 import { env } from '../../../config/env.js';
+import { logger } from '../../../lib/logger.js';
 import {
   type PricingPoint,
   ProviderError,
@@ -6,6 +7,7 @@ import {
   type AccountHealth,
   type BusinessProfile,
   type BusinessProfileUpdate,
+  type CatalogRequest,
   type PhoneNumberInfo,
   type ProviderCredentials,
   type ProviderErrorKind,
@@ -232,6 +234,17 @@ export class MetaCloudProvider implements WhatsAppProvider {
                   body: { text: message.body },
                   ...(message.footer ? { footer: { text: message.footer } } : {}),
                   action: { name: 'catalog_message', ...(message.thumbnailProductId ? { parameters: { thumbnail_product_retailer_id: message.thumbnailProductId } } : {}) },
+                },
+              }
+          : message.type === 'product'
+            ? {
+                ...base,
+                type: 'interactive',
+                interactive: {
+                  type: 'product',
+                  ...(message.body ? { body: { text: message.body } } : {}),
+                  ...(message.footer ? { footer: { text: message.footer } } : {}),
+                  action: { catalog_id: message.catalogId, product_retailer_id: message.productId },
                 },
               }
           : message.type === 'products'
@@ -501,6 +514,51 @@ export class MetaCloudProvider implements WhatsAppProvider {
 
   async markRead(creds: ProviderCredentials, providerMessageId: string): Promise<void> {
     await this.graph(creds, 'POST', `/${creds.phoneNumberId}/messages`, { messaging_product: 'whatsapp', status: 'read', message_id: providerMessageId });
+  }
+
+  async listCatalogs(creds: ProviderCredentials) {
+    const res = await this.graph<{ data?: { id: string; name?: string }[] }>(creds, 'GET', `/${creds.wabaId}/product_catalogs?fields=id,name`);
+    return (res.data ?? []).map((c) => ({ id: c.id, name: c.name ?? c.id }));
+  }
+
+  async connectCatalog(creds: ProviderCredentials, catalogId: string): Promise<void> {
+    if (!(await this.listCatalogs(creds)).some((c) => c.id === catalogId)) await this.graph(creds, 'POST', `/${creds.wabaId}/product_catalogs`, { catalog_id: catalogId });
+    // Showing the catalog and cart is a convenience: product messages work without it.
+    await this.graph(creds, 'POST', `/${creds.phoneNumberId}/whatsapp_commerce_settings?is_catalog_visible=true&is_cart_enabled=true`).catch((err: Error) => logger.warn({ err: err.message }, 'Could not show the catalog on the number'));
+  }
+
+  async syncProducts(creds: ProviderCredentials, catalogId: string, requests: CatalogRequest[]) {
+    const res = await this.graph<{ handles?: string[]; validation_status?: { retailer_id?: string; errors?: { message?: string }[] }[] }>(creds, 'POST', `/${catalogId}/items_batch`, {
+      item_type: 'PRODUCT_ITEM',
+      allow_upsert: true,
+      requests: requests.map((r) =>
+        r.method === 'DELETE'
+          ? { method: 'DELETE', data: { id: r.id } }
+          : {
+              method: 'UPDATE',
+              data: {
+                id: r.item.id,
+                title: r.item.title,
+                description: r.item.description,
+                availability: r.item.availability,
+                condition: r.item.condition,
+                price: r.item.price,
+                sale_price: r.item.salePrice,
+                link: r.item.link,
+                image: r.item.images.map((url) => ({ url })),
+                brand: r.item.brand,
+                ...(r.item.category ? { product_type: r.item.category } : {}),
+              },
+            },
+      ),
+    });
+    return { handles: res.handles ?? [], rejected: (res.validation_status ?? []).flatMap((v) => (v.retailer_id && v.errors?.length ? [{ id: v.retailer_id, message: v.errors.map((e) => e.message).join(' ') }] : [])) };
+  }
+
+  async checkProductBatch(creds: ProviderCredentials, catalogId: string, handle: string) {
+    const res = await this.graph<{ data?: { status?: string; errors?: { id?: string; message?: string }[] }[] }>(creds, 'GET', `/${catalogId}/check_batch_request_status?handle=${encodeURIComponent(handle)}`);
+    const b = res.data?.[0];
+    return { finished: !b || /finished|error|canceled/i.test(b.status ?? ''), errors: (b?.errors ?? []).flatMap((e) => (e.id ? [{ id: String(e.id), message: e.message ?? 'Meta rejected this product.' }] : [])) };
   }
 
   private async graph<T = unknown>(creds: ProviderCredentials, method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {

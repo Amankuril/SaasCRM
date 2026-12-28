@@ -11,11 +11,13 @@ import { enqueue } from '../../jobs/queue.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { can, type Role } from '../roles.js';
 import { audit } from '../audit/audit.service.js';
+import { activeAccount, recordingLink, startCall } from '../calling/call.service.js';
+import { assertWithinLimit } from '../billing/billing.service.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { User } from '../auth/user.model.js';
 import { Contact, type ContactDoc } from '../contacts/contact.model.js';
-import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
+import { findOrCreateContact, moveToAudience, normalizePhone } from '../contacts/contact.service.js';
 import { Message } from '../messages/message.model.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
@@ -23,6 +25,7 @@ import { buildDailySummary, setLeadStatus } from './rm.automation.js';
 import { testToken } from './rm.client.js';
 import { refreshNextFollowup } from './rm.ingest.js';
 import {
+  DEFAULT_RM_STATUSES,
   RM_EVENTS,
   RULE_TRIGGERS,
   RmBranch,
@@ -125,7 +128,7 @@ const manage = requirePermission('calling:manage');
 const send = requirePermission('messages:send');
 
 /** Agents only see leads assigned to them and their own calls (their mapped RMDialer employee ids). */
-async function scope(req: Request): Promise<string[] | null> {
+export async function callerScope(req: Request): Promise<string[] | null> {
   const role = req.membership!.role as Role;
   if (can(role, 'conversations:view_all')) return null;
   const mine = await RmEmployee.find({ workspaceId: req.workspace!._id, userId: req.user!._id }).select('rmUserId').lean();
@@ -169,7 +172,7 @@ function publicIntegration(i: RmIntegrationDoc | null, workspaceId: string) {
     syncRunning: i?.syncRunning ?? false,
     syncState: i?.syncState ?? [],
     healthAlertAt: i?.healthAlertAt ?? null,
-    statuses: i?.statuses ?? [],
+    statuses: i?.statuses ?? DEFAULT_RM_STATUSES,
     lineLabels: i?.lineLabels ?? { sim0: 'Clinic number', sim1: 'Ads number', adsSim: '1' },
     workingHours: i?.workingHours ?? { start: '09:00', end: '20:00', days: [1, 2, 3, 4, 5, 6] },
     links: i?.links ?? { map: '', review: '', doctor: '' },
@@ -184,7 +187,7 @@ function publicIntegration(i: RmIntegrationDoc | null, workspaceId: string) {
 
 /** Sync health for the badge: connected / webhook paused / token error / plan expired. */
 function health(i: RmIntegrationDoc | null): { state: 'setup' | 'connected' | 'webhook_paused' | 'token_error' | 'plan_expired' | 'paused'; detail: string | null } {
-  if (!i || i.status === 'setup') return { state: 'setup', detail: 'Finish the RMDialer setup in Settings.' };
+  if (!i || i.status === 'setup') return { state: 'setup', detail: 'RMDialer is not connected.' };
   if (i.status === 'paused') return { state: 'paused', detail: 'Sync is paused in Settings.' };
   if (i.status === 'error') return { state: /expired|plan/i.test(i.lastError ?? '') ? 'plan_expired' : 'token_error', detail: i.lastError ?? null };
   if (i.healthAlertAt && (!i.lastEventAt || i.healthAlertAt > i.lastEventAt)) return { state: 'webhook_paused', detail: 'No live updates from RMDialer for a while. Open RMDialer → Post Data and press Resume on paused events.' };
@@ -228,7 +231,7 @@ const settingsSchema = z.object({
   paused: z.boolean().optional(),
 });
 
-async function ensureIntegration(req: Request): Promise<RmIntegrationDoc> {
+export async function ensureIntegration(req: Request): Promise<RmIntegrationDoc> {
   const workspaceId = req.workspace!._id;
   const existing = await RmIntegration.findOne({ workspaceId });
   if (existing) return existing;
@@ -425,7 +428,7 @@ function contactName(c: { name?: string | null; profileName?: string | null; pho
 
 rmRouter.get('/dashboard', view, async (req, res) => {
   const workspaceId = req.workspace!._id;
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const callScope = mine ? { 'employee.id': { $in: mine } } : {};
   const leadScope = mine ? { 'rm.assignedTo.id': { $in: mine } } : {};
   const now = new Date();
@@ -510,6 +513,9 @@ interface CallRow {
   via?: string | null;
   channel?: string | null;
   isAdsLine?: boolean | null;
+  outcome?: string | null;
+  outcomeNote?: string | null;
+  voice?: { state?: string | null } | null;
 }
 function serializeCall(c: CallRow, contact?: { name?: string | null; profileName?: string | null; phoneE164: string; rm?: { status?: string | null } | null } | null) {
   return {
@@ -530,6 +536,9 @@ function serializeCall(c: CallRow, contact?: { name?: string | null; profileName
     status: contact?.rm?.status ?? c.leadStatus ?? null,
     via: c.via,
     channel: c.channel,
+    state: c.voice?.state ?? null,
+    outcome: c.outcome ?? null,
+    outcomeNote: c.outcomeNote ?? null,
   };
 }
 
@@ -543,6 +552,7 @@ const callListSchema = rangeSchema.extend({
   leadType: z.enum(['lead', 'not_lead', 'lost', 'missed']).optional(),
   status: z.string().optional(),
   line: z.string().optional(),
+  outcome: z.string().max(40).optional(),
   unique: z.coerce.boolean().default(false),
   q: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -553,7 +563,7 @@ const callListSchema = rangeSchema.extend({
 rmRouter.get('/calls', view, async (req, res) => {
   const q = parse(callListSchema, req.query);
   const workspaceId = req.workspace!._id;
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const filter: Record<string, unknown> = { workspaceId, ...between('callAt', resolveRange(q)) };
   if (mine) filter['employee.id'] = { $in: mine };
   if (q.type) filter.callType = { $in: q.type.split(',') };
@@ -568,6 +578,7 @@ rmRouter.get('/calls', view, async (req, res) => {
   if (q.leadType === 'lost') filter.lostLead = true;
   if (q.leadType === 'missed') filter.missedLead = true;
   if (q.status) filter.leadStatus = q.status;
+  if (q.outcome) filter.outcome = q.outcome === 'none' ? null : q.outcome;
   if (q.q) {
     const digits = q.q.replace(/\D/g, '');
     filter.$or = [{ contactName: { $regex: escapeRegex(q.q), $options: 'i' } }, ...(digits.length >= 3 ? [{ phoneE164: { $regex: digits } }] : [])];
@@ -588,8 +599,8 @@ rmRouter.get('/calls', view, async (req, res) => {
   const byId = new Map(contacts.map((c) => [String(c._id), c]));
   const rows = (items as CallRow[]).map((c) => serializeCall(c, c.contactId ? byId.get(String(c.contactId)) : null));
   if (q.format === 'csv') {
-    const header = ['Name', 'Phone', 'Type', 'Time', 'Duration (s)', 'Connected', 'Employee', 'Line', 'Status', 'Recording'];
-    const lines = rows.map((r: ReturnType<typeof serializeCall>) => [r.name, r.phone, r.type, new Date(r.at).toISOString(), r.duration, r.connected ? 'yes' : 'no', r.employee, r.line, r.status, r.hasRecording ? 'yes' : 'no'].map(csvCell).join(','));
+    const header = ['Name', 'Phone', 'Type', 'Time', 'Duration (s)', 'Connected', 'Employee', 'Line', 'Status', 'Outcome', 'Note', 'Recording'];
+    const lines = rows.map((r: ReturnType<typeof serializeCall>) => [r.name, r.phone, r.type, new Date(r.at).toISOString(), r.duration, r.connected ? 'yes' : 'no', r.employee, r.line, r.status, r.outcome, r.outcomeNote, r.hasRecording ? 'yes' : 'no'].map(csvCell).join(','));
     res.type('text/csv').attachment('call-logs.csv').send([header.join(','), ...lines].join('\n'));
     return;
   }
@@ -619,7 +630,7 @@ const leadListSchema = z.object({
 
 async function leadFilter(req: Request, q: z.infer<typeof leadListSchema>): Promise<Record<string, unknown>> {
   const workspaceId = req.workspace!._id;
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const filter: Record<string, unknown> = { workspaceId, rm: { $ne: null } };
   const and: Record<string, unknown>[] = [];
   if (mine) filter['rm.assignedTo.id'] = { $in: mine };
@@ -667,6 +678,11 @@ function serializeLead(c: ContactDoc | (Record<string, unknown> & { _id: unknown
     products: rm?.products ?? [],
     origin: rm?.origin ?? null,
     leadScore: leadScore(x),
+    dnd: rm?.dnd ?? false,
+    callConsent: rm?.callConsent ?? 'unknown',
+    recordingConsent: rm?.recordingConsent ?? 'unknown',
+    lastOutcome: rm?.lastOutcome ?? null,
+    inAudience: !x.callingOnly,
     createdAt: x.createdAt,
   };
 }
@@ -731,17 +747,37 @@ const newLeadSchema = z.object({
   source: z.string().trim().max(60).default('Zeta Connect'),
   status: z.string().trim().max(60).default('New'),
   note: z.string().trim().max(2000).optional(),
+  assignedTo: z.string().max(60).optional(),
 });
+
+/** The caller a lead goes to, or null to unassign. */
+async function assignee(workspaceId: Types.ObjectId, id: string | null | undefined): Promise<{ id: string; name: string } | null> {
+  if (!id) return null;
+  const e = await RmEmployee.findOne({ workspaceId, rmUserId: id }).lean();
+  if (!e) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { assignedTo: ['Choose a caller from the list.'] });
+  return { id: e.rmUserId, name: e.name };
+}
+
+async function assignLead(workspaceId: Types.ObjectId, contact: ContactDoc, to: { id: string; name: string } | null): Promise<void> {
+  if ((contact.rm?.assignedTo?.id ?? null) === (to?.id ?? null)) return;
+  await Contact.updateOne({ _id: contact._id, workspaceId }, { $set: { 'rm.assignedTo': to } });
+  await RmTransfer.create({ workspaceId, contactId: contact._id, fromName: contact.rm?.assignedTo?.name ?? null, toName: to?.name ?? 'Nobody' });
+}
 
 rmRouter.post('/leads', requirePermission('contacts:manage'), async (req, res) => {
   const body = parse(newLeadSchema, req.body);
   const workspaceId = req.workspace!._id;
   const phone = normalizePhone(body.phone, req.workspace!.country ?? 'IN');
   if (!phone) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { phone: ['Enter a valid phone number.'] });
-  const contact = await findOrCreateContact(workspaceId, phone, 'manual');
+  // Agents only see their own leads, so one they add is theirs.
+  const mine = await callerScope(req);
+  const to = await assignee(workspaceId, body.assignedTo || mine?.[0]);
+  await ensureIntegration(req);
+  if (!(await Contact.exists({ workspaceId, phoneE164: phone }))) await assertWithinLimit(workspaceId, 'contacts', await Contact.countDocuments({ workspaceId }));
+  const contact = await findOrCreateContact(workspaceId, phone, 'calling');
   const set: Record<string, unknown> = { name: body.name };
   if (body.email) set.email = body.email.toLowerCase();
-  if (!contact.rm) set.rm = { origin: 'zeta', status: body.status, source: body.source, note: body.note ?? null, products: [], extra: {} };
+  if (!contact.rm) set.rm = { origin: 'zeta', status: body.status, source: body.source, note: body.note ?? null, assignedTo: to, products: [], extra: {} };
   await Contact.updateOne({ _id: contact._id, workspaceId }, { $set: set });
   const pushed = await queueLeadPush(workspaceId, contact._id, 'create');
   const fresh = await Contact.findOne({ _id: contact._id, workspaceId });
@@ -752,7 +788,7 @@ async function loadLead(req: Request): Promise<ContactDoc> {
   const workspaceId = req.workspace!._id;
   const contact = await Contact.findOne({ _id: objectId(req.params.contactId, 'Lead'), workspaceId });
   if (!contact) throw notFound('Lead not found.');
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   if (mine && !(contact.rm?.assignedTo?.id && mine.includes(contact.rm.assignedTo.id))) throw notFound('Lead not found.');
   return contact;
 }
@@ -776,7 +812,7 @@ rmRouter.get('/leads/:contactId', view, async (req, res) => {
   const recByCall = new Map(recordings.filter((r) => r.rmCallId).map((r) => [r.rmCallId, String(r._id)]));
   type Item = { kind: string; at: Date; title: string; detail?: string | null; meta?: Record<string, unknown> };
   const timeline: Item[] = [
-    ...calls.map((c) => ({ kind: 'call', at: c.callAt, title: `${c.callType} call${c.connected ? ` · ${Math.round(c.durationSeconds / 60)}m ${c.durationSeconds % 60}s` : ''}`, detail: [c.employee?.name, c.lineLabel].filter(Boolean).join(' · ') || null, meta: { callId: String(c._id), type: c.callType, recordingId: recByCall.get(c.rmCallId) ?? null, hasRecording: !!c.recordingUrl } })),
+    ...calls.map((c) => ({ kind: 'call', at: c.callAt, title: `${c.callType} call${c.connected ? ` · ${Math.round(c.durationSeconds / 60)}m ${c.durationSeconds % 60}s` : ''}`, detail: [c.employee?.name, c.lineLabel, c.outcome?.replace(/_/g, ' '), c.outcomeNote].filter(Boolean).join(' · ') || null, meta: { callId: String(c._id), type: c.callType, recordingId: recByCall.get(c.rmCallId) ?? null, hasRecording: !!c.recordingUrl } })),
     ...remarks.map((r) => ({ kind: 'remark', at: r.at, title: r.text, detail: [r.writtenBy?.name, r.source === 'zeta' ? 'Zeta Connect' : 'RMDialer'].filter(Boolean).join(' · ') })),
     ...statuses.map((s) => ({ kind: 'status', at: s.at, title: `${s.from ?? 'No status'} → ${s.to ?? 'No status'}`, detail: [s.by, s.source === 'rmdialer' ? 'RMDialer' : s.source === 'zeta' ? 'Zeta Connect' : s.source].filter(Boolean).join(' · ') })),
     ...followups.map((f) => ({ kind: 'followup', at: f.dueAt, title: `Follow-up${f.status === 'done' ? ' (done)' : ''}`, detail: f.note || null, meta: { followupId: String(f._id), done: f.status === 'done' } })),
@@ -800,8 +836,14 @@ rmRouter.get('/leads/:contactId', view, async (req, res) => {
 });
 
 rmRouter.patch('/leads/:contactId', requirePermission('contacts:manage'), async (req, res) => {
-  const body = parse(z.object({ status: z.string().trim().min(1).max(60).optional(), excluded: z.boolean().optional() }), req.body);
+  const body = parse(z.object({ status: z.string().trim().min(1).max(60).optional(), excluded: z.boolean().optional(), dnd: z.boolean().optional(), callConsent: z.enum(['unknown', 'granted', 'refused']).optional(), recordingConsent: z.enum(['unknown', 'granted', 'refused']).optional(), assignedTo: z.string().max(60).nullable().optional() }), req.body);
   const contact = await loadLead(req);
+  const flags = Object.fromEntries((['dnd', 'callConsent', 'recordingConsent'] as const).filter((k) => body[k] !== undefined).map((k) => [`rm.${k}`, body[k]]));
+  if (contact.rm && Object.keys(flags).length) await Contact.updateOne({ _id: contact._id, workspaceId: req.workspace!._id }, { $set: flags });
+  if (body.assignedTo !== undefined) {
+    if (!can(req.membership!.role as Role, 'conversations:assign')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot assign leads.');
+    await assignLead(req.workspace!._id, contact, await assignee(req.workspace!._id, body.assignedTo));
+  }
   if (body.status) await setLeadStatus(req.workspace!._id, contact, body.status, 'zeta', req.user!.name);
   if (body.excluded !== undefined) await Contact.updateOne({ _id: contact._id, workspaceId: req.workspace!._id }, { $set: { 'rm.excluded': body.excluded } });
   const fresh = await Contact.findOne({ _id: contact._id, workspaceId: req.workspace!._id });
@@ -835,13 +877,21 @@ rmRouter.post('/leads/:contactId/push', requirePermission('contacts:manage'), as
 });
 
 rmRouter.post('/leads/bulk', requirePermission('contacts:manage'), async (req, res) => {
-  const body = parse(z.object({ ids: z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(500), action: z.enum(['status', 'push', 'exclude']), status: z.string().trim().max(60).optional() }), req.body);
+  const body = parse(z.object({ ids: z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(500), action: z.enum(['status', 'push', 'exclude', 'assign', 'audience', 'dnd']), status: z.string().trim().max(60).optional(), assignedTo: z.string().max(60).nullable().optional() }), req.body);
   const workspaceId = req.workspace!._id;
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const contacts = await Contact.find({ workspaceId, _id: { $in: body.ids.map((i) => new Types.ObjectId(i)) }, ...(mine ? { 'rm.assignedTo.id': { $in: mine } } : {}) });
+  if (body.action === 'audience') {
+    res.json({ updated: await moveToAudience(workspaceId, contacts.map((c) => c._id)) });
+    return;
+  }
+  if (body.action === 'assign' && !can(req.membership!.role as Role, 'conversations:assign')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot assign leads.');
+  const to = body.action === 'assign' ? await assignee(workspaceId, body.assignedTo) : null;
   let n = 0;
   for (const c of contacts) {
-    if (body.action === 'status' && body.status) await setLeadStatus(workspaceId, c, body.status, 'zeta', req.user!.name);
+    if (body.action === 'assign') await assignLead(workspaceId, c, to);
+    else if (body.action === 'dnd') await Contact.updateOne({ _id: c._id, workspaceId }, { $set: { 'rm.dnd': true } });
+    else if (body.action === 'status' && body.status) await setLeadStatus(workspaceId, c, body.status, 'zeta', req.user!.name);
     else if (body.action === 'push') await queueLeadPush(workspaceId, c._id, c.rm?.leadId ? 'update' : 'create', { status: c.rm?.status ?? null });
     else if (body.action === 'exclude') await Contact.updateOne({ _id: c._id, workspaceId }, { $set: { 'rm.excluded': true } });
     n++;
@@ -851,13 +901,27 @@ rmRouter.post('/leads/bulk', requirePermission('contacts:manage'), async (req, r
 
 rmRouter.post('/call', send, async (req, res) => {
   const body = parse(z.object({ contactId: z.string().regex(/^[a-f0-9]{24}$/).optional(), number: z.string().trim().min(5).max(30).optional() }), req.body);
+  const workspaceId = req.workspace!._id;
   let number = body.number ?? null;
+  let contact: ContactDoc | null = null;
   if (body.contactId) {
-    const c = await Contact.findOne({ _id: new Types.ObjectId(body.contactId), workspaceId: req.workspace!._id }).select('phoneE164').lean();
-    if (!c) throw notFound('Lead not found.');
-    number = c.phoneE164;
+    contact = await Contact.findOne({ _id: new Types.ObjectId(body.contactId), workspaceId });
+    if (!contact) throw notFound('Lead not found.');
+    number = contact.phoneE164;
   }
   if (!number) throw badRequest('VALIDATION_ERROR', 'Choose a number to call.');
+  // RMDialer rings the phone only while the chosen calling company has no keys here.
+  const viaRm = !(await activeAccount(workspaceId)) && !!(await RmIntegration.exists({ workspaceId, clickToCallKeyEnc: { $ne: null } }));
+  if (!viaRm) {
+    const phone = normalizePhone(number, req.workspace!.country ?? 'IN');
+    if (!phone) throw badRequest('VALIDATION_ERROR', 'Enter a valid phone number.');
+    contact ??= await Contact.findOne({ workspaceId, phoneE164: phone });
+    const call = await startCall(req.workspace!, req.user!, contact, phone);
+    res.status(201).json({ callId: String(call._id), message: 'Ringing your phone. Pick up and we connect the customer.' });
+    return;
+  }
+  if (contact?.rm?.dnd) throw conflict('CALL_DND', 'This person is marked "Do not call".');
+  if (contact?.rm?.callConsent === 'refused') throw conflict('CALL_NO_CONSENT', 'This person said no to calls.');
   const r = await ringStaffPhone(req.workspace!._id, number);
   res.json(r);
 });
@@ -876,7 +940,7 @@ rmRouter.get('/followups', view, async (req, res) => {
     upcoming: { status: 'open', dueAt: { $gte: tomorrow } },
     done: { status: 'done' },
   };
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const base: Record<string, unknown> = { workspaceId };
   if (mine) base.$or = [{ assigneeId: req.user!._id }, { contactId: { $in: await Contact.distinct('_id', { workspaceId, 'rm.assignedTo.id': { $in: mine } }) } }];
   if (q.employee) base.assigneeId = new Types.ObjectId(q.employee);
@@ -921,7 +985,7 @@ rmRouter.patch('/followups/:id', requirePermission('contacts:manage'), async (re
 rmRouter.get('/recordings', view, async (req, res) => {
   const q = parse(rangeSchema.extend({ employee: z.string().optional(), minDuration: z.coerce.number().int().min(0).optional(), q: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).default(1) }), { range: '30d', ...req.query });
   const workspaceId = req.workspace!._id;
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const filter: Record<string, unknown> = { workspaceId, ...between('recordedAt', resolveRange(q)) };
   if (mine) filter['recordedBy.id'] = { $in: mine };
   if (q.employee) filter['recordedBy.id'] = q.employee;
@@ -945,13 +1009,15 @@ rmRouter.get('/recordings/:id/url', view, async (req, res) => {
   const id = objectId(req.params.id, 'Recording');
   let url: string | null = null;
   const rec = await RmRecording.findOne({ _id: id, workspaceId }).lean();
-  if (rec) url = rec.recordingUrl ?? null;
-  else {
-    const call = await RmCall.findOne({ _id: id, workspaceId }).select('recordingUrl').lean();
-    url = call?.recordingUrl ?? null;
-  }
+  const mine = await callerScope(req);
+  if (rec && mine && !mine.includes(rec.recordedBy?.id ?? '')) throw notFound('Recording not found.');
+  const call = await RmCall.findOne({ workspaceId, ...(rec ? { rmCallId: rec.rmCallId } : { _id: id }) }).select('recordingUrl voice employee').lean();
+  if (!rec && mine && !mine.includes(call?.employee?.id ?? '')) throw notFound('Recording not found.');
+  url = rec?.recordingUrl ?? call?.recordingUrl ?? null;
   if (!url) throw notFound('Recording not found.');
   if (!/^https?:\/\//.test(url)) throw notFound('Recording link is not usable.');
+  // Exotel and Twilio files need the account's keys, so they are played through our server.
+  if (call?.voice) url = recordingLink(String(call._id));
   await audit(req, { workspaceId, action: 'rmdialer.recording_played', targetType: 'recording', targetId: String(id) });
   res.json({ url });
 });
@@ -962,7 +1028,7 @@ rmRouter.get('/reports', view, async (req, res) => {
   const q = parse(rangeSchema, { range: '30d', ...req.query });
   const r = resolveRange(q);
   const workspaceId = req.workspace!._id;
-  const mine = await scope(req);
+  const mine = await callerScope(req);
   const callMatch: Record<string, unknown> = { workspaceId, ...between('callAt', r), ...(mine ? { 'employee.id': { $in: mine } } : {}) };
   const leadMatch: Record<string, unknown> = { workspaceId, rm: { $ne: null }, ...between('createdAt', r), ...(mine ? { 'rm.assignedTo.id': { $in: mine } } : {}) };
   const now = new Date();
@@ -1012,6 +1078,7 @@ rmRouter.get('/reports', view, async (req, res) => {
       { $group: { _id: null, avg: { $avg: '$mins' }, n: { $sum: 1 } } },
     ]),
   ]);
+  const outcomes = await RmCall.aggregate<{ _id: string; n: number }>([{ $match: { ...callMatch, outcome: { $ne: null } } }, { $group: { _id: '$outcome', n: { $sum: 1 } } }, { $sort: { n: -1 } }]);
   const remarkCounts = await RmRemark.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId, ...between('at', r) } }, { $group: { _id: '$writtenBy.id', n: { $sum: 1 } } }]);
   const apptByUser = await Appointment.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { workspaceId, ...between('createdAt', r), createdBy: { $ne: null } } }, { $group: { _id: '$createdBy', n: { $sum: 1 } } }]);
   const emps = await RmEmployee.find({ workspaceId }).lean();
@@ -1055,6 +1122,7 @@ rmRouter.get('/reports', view, async (req, res) => {
     ],
     byStatus: byStatus.map((s) => ({ status: s._id ?? 'No status', count: s.n })),
     bySource: bySource.map((s) => ({ source: s._id ?? 'Unknown', count: s.n, won: s.won })),
+    byOutcome: outcomes.map((o) => ({ outcome: o._id, count: o.n })),
     byLine: byLine.map((l) => ({ line: l._id ?? 'Unknown', calls: l.n, connected: l.connected, missed: l.missed })),
     byBranch: byBranch.map((b) => ({ branch: branches.find((x) => x.rmBranchId === b._id)?.name ?? (b._id ? `Branch ${b._id}` : 'No branch'), count: b.n })),
     aging: ['24h', '1-7d', 'older', 'never'].map((k) => ({ bucket: k, count: aging.find((a) => a._id === k)?.n ?? 0 })),

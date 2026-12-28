@@ -355,3 +355,49 @@
   --background-color-slate-900: #404040;
   --background-color-slate-950: #0a0a0a;
 }
+
+/*
+ * Personal choices (Settings > Appearance, lib/theme.ts). !important: Admin > Branding sets --brand
+ * on the element itself. Every accent carries white text at 4.5:1 or better.
+ */
+:root[data-accent='blue'] {
+  --brand: #1d4ed8 !important;
+  --brand-accent: #3b82f6 !important;
+}
+:root[data-accent='violet'] {
+  --brand: #6d28d9 !important;
+  --brand-accent: #8b5cf6 !important;
+}
+:root[data-accent='rose'] {
+  --brand: #be123c !important;
+  --brand-accent: #f43f5e !important;
+}
+:root[data-accent='orange'] {
+  --brand: #c2410c !important;
+  --brand-accent: #f97316 !important;
+}
+:root[data-accent='teal'] {
+  --brand: #0f766e !important;
+  --brand-accent: #14b8a6 !important;
+}
+:root[data-font='system'] {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+:root[data-font='classic'] {
+  --font-sans: Arial, 'Helvetica Neue', Helvetica, 'Liberation Sans', sans-serif;
+}
+:root[data-font='readable'] {
+  --font-sans: Verdana, 'DejaVu Sans', Tahoma, sans-serif;
+}
+:root[data-font='serif'] {
+  --font-sans: Georgia, 'Noto Serif', 'DejaVu Serif', serif;
+}
+:root[data-size='small'] {
+  font-size: 93.75%;
+}
+:root[data-size='large'] {
+  font-size: 112.5%;
+}
+:root[data-compact] {
+  --spacing: 0.215rem;
+}

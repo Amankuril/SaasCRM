@@ -26,7 +26,7 @@ const words = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ').toLowe
 
 const TIER_LABEL: Record<string, string> = { TIER_50: '50', TIER_250: '250', TIER_1K: '1K', TIER_10K: '10K', TIER_100K: '100K', TIER_UNLIMITED: 'Unlimited' };
 const QUALITY: Record<string, { label: string; dot: string; text: string; badge: string; help: string }> = {
-  GREEN: { label: 'High', dot: 'bg-brand-500', text: 'text-brand-700', badge: 'border-emerald-200 bg-brand-50 text-brand-700', help: 'Customers are responding well to your messages.' },
+  GREEN: { label: 'High', dot: 'bg-emerald-500', text: 'text-emerald-700', badge: 'border-emerald-200 bg-emerald-50 text-emerald-700', help: 'Customers are responding well to your messages.' },
   YELLOW: { label: 'Medium', dot: 'bg-amber-500', text: 'text-amber-700', badge: 'border-amber-200 bg-amber-50 text-amber-700', help: 'Some customers are blocking or reporting messages. Review recent broadcasts.' },
   RED: { label: 'Low', dot: 'bg-red-500', text: 'text-red-700', badge: 'border-red-200 bg-red-50 text-red-700', help: 'Many customers are blocking or reporting messages. Your limit may be reduced.' },
 };

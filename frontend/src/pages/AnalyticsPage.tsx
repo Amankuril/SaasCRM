@@ -271,8 +271,8 @@ function Report({ data: a, details: d, range }: { data: Analytics; details: Anal
           <ChartCard title="Appointments per day" unit="Number of appointments, without cancelled ones" range={range} className="lg:col-span-2" empty={d.appointments.daily.every((x) => x.count === 0) && 'No appointments in this period.'}>
             <TrendChart title="Appointments per day" days={d.appointments.daily.map((x) => x.day)} series={[{ key: 'count', label: 'Appointments', color: 'var(--chart-2)', values: d.appointments.daily.map((x) => x.count) }]} />
           </ChartCard>
-          <ChartCard title="Orders" unit="Number of orders" range={range} empty="Orders are not recorded here yet.">
-            {null}
+          <ChartCard title="Orders" unit={`Number of orders, without cancelled ones${d.orders.sales.length ? ` · Sales ${d.orders.sales.join(' + ')}` : ''}`} range={range} empty={!d.orders.total && 'No orders in this period.'}>
+            <TrendChart title="Orders per day" days={d.orders.daily.map((x) => x.day)} series={[{ key: 'count', label: 'Orders', color: 'var(--chart-1)', values: d.orders.daily.map((x) => x.count) }]} />
           </ChartCard>
         </div>
       </Section>

@@ -4,6 +4,7 @@ import { conflict, notFound } from '../../lib/errors.js';
 import { uploadFileName } from '../../lib/fileName.js';
 import { objectId } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
+import { Product } from '../commerce/commerce.model.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { StoredFile, type StoredFileDoc } from './file.model.js';
 import { FILE_TYPES, fileBucket, publicFileUrl, storeFile } from './file.service.js';
@@ -32,6 +33,8 @@ fileRouter.delete('/:fileId', requirePermission('flows:manage'), async (req, res
   // Templates send this file with every message: removing it would break them.
   const usedBy = await MessageTemplate.findOne({ workspaceId: file.workspaceId, $or: [{ 'savedMedia.header.fileId': file._id }, { 'savedMedia.cards.fileId': file._id }] }).select('name');
   if (usedBy) throw conflict('FILE_IN_USE', `The template "${usedBy.name}" sends this file. Change the template's media first.`);
+  if (await Product.exists({ workspaceId: file.workspaceId, deletedAt: null, images: new RegExp(`^/api/files/${file.id}/`) })) throw conflict('FILE_IN_USE', 'A product in your catalog uses this photo. Change the product first.');
+  if (req.workspace!.logoUrl?.startsWith(`/api/files/${file.id}/`)) throw conflict('FILE_IN_USE', 'This is your business logo. Change it in Settings first.');
   await fileBucket().delete(file.gridId).catch(() => undefined);
   await StoredFile.deleteOne({ _id: file._id, workspaceId: file.workspaceId });
   res.status(204).end();

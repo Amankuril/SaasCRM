@@ -6,7 +6,8 @@ import { Alert, Badge, Button, Card, EmptyState, Input, LoadError, PageHeader, S
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { formatPhone } from '../../lib/phone';
-import { LeadDrawer, useClickToCall } from './LeadDrawer';
+import { useClickToCall } from './CallPanel';
+import { LeadDrawer } from './LeadDrawer';
 import { StatusPill, rmBase, useRmSettings, when } from './shared';
 
 type Bucket = 'overdue' | 'today' | 'upcoming' | 'done';
@@ -26,7 +27,7 @@ export function CallingFollowUpsPage() {
   const c = list.data?.counts;
   return (
     <>
-      <PageHeader title="Follow-ups" description="Call-backs scheduled in RMDialer and in Zeta Connect, in one list." />
+      <PageHeader title="Follow-ups" description="Everyone you promised to call back. You get a reminder in the bell when one is due." />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <Tabs
           label="Follow-up buckets"

@@ -52,7 +52,7 @@ export async function refreshPages(workspaceId: Types.ObjectId) {
   return FbPage.find({ workspaceId, missing: false }).sort({ name: 1 }).lean();
 }
 
-async function pageContext(workspaceId: Types.ObjectId, pageId: string): Promise<CallContext> {
+export async function pageContext(workspaceId: Types.ObjectId, pageId: string): Promise<CallContext> {
   const page = await FbPage.findOne({ workspaceId, pageId }).select('+pageTokenEnc');
   if (!page) throw notFound('Page not found. Refresh the page list.');
   if (!page.pageTokenEnc) throw conflict('FB_PAGE_TOKEN', 'Facebook did not give access to this Page. Reconnect Facebook and allow the Page.');
@@ -329,7 +329,7 @@ async function analyse(workspace: WorkspaceDoc, fields: LeadField[], meta: { for
   }
 }
 
-async function tagId(workspaceId: Types.ObjectId, name: string): Promise<Types.ObjectId> {
+export async function tagId(workspaceId: Types.ObjectId, name: string): Promise<Types.ObjectId> {
   const clean = name.replace(/\s+/g, ' ').trim().slice(0, 40) || LEAD_TAG;
   const found = await Tag.findOne({ workspaceId, name: clean }).collation({ locale: 'en', strength: 2 });
   if (found) return found._id;
@@ -349,6 +349,7 @@ async function upsertLeadContact(workspace: WorkspaceDoc, lead: FbLeadDoc, form:
   if (!contact) {
     contact = new Contact({ workspaceId, phoneE164: lead.normalizedPhone, source: 'fb_lead' });
   }
+  contact.callingOnly = false;
   if (!contact.name && lead.name) contact.name = lead.name;
   if (!contact.email && lead.email) contact.email = lead.email;
   const have = new Set(contact.tags.map(String));

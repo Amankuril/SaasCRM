@@ -79,7 +79,7 @@ export function AdsListPage() {
 
 const BackLink = () => (
   <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-    <ArrowLeft className="size-4" /> Back to Facebook Ads
+    <ArrowLeft className="size-4" /> Back to overview
   </Link>
 );
 
@@ -152,7 +152,7 @@ function EntityList({ kind, title, singular, icon: Icon }: { kind: FbKind; title
           )
         }
       />
-      {blocked && <div className="mb-4"><Alert>The Facebook connection needs attention. Reconnect it on the Facebook Ads page to make changes.</Alert></div>}
+      {blocked && <div className="mb-4"><Alert>The Facebook connection needs attention. Reconnect it in the overview to make changes.</Alert></div>}
 
       <div className="mb-3 flex flex-wrap gap-2">
         <div className="relative">

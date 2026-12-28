@@ -6,8 +6,9 @@ import { Alert, Badge, Button, Card, EmptyState, LoadError, PageHeader, Spinner,
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { formatPhone } from '../../lib/phone';
-import { LeadDrawer, useClickToCall } from './LeadDrawer';
-import { Bars, CALL_TYPE_LABEL, CALL_TYPE_TONE, Kpi, duration, rmBase, when, type CallRow, type Health } from './shared';
+import { useClickToCall } from './CallPanel';
+import { LeadDrawer } from './LeadDrawer';
+import { Bars, CALL_TYPE_LABEL, CALL_TYPE_TONE, Kpi, duration, rmBase, useCallingSettings, when, type CallRow, type Health } from './shared';
 
 interface Dashboard {
   health: Health;
@@ -20,6 +21,7 @@ interface Dashboard {
 
 export function CallingDashboardPage() {
   const { workspace, can } = useWorkspace();
+  const provider = useCallingSettings();
   const q = useQuery({ queryKey: ['rm-dash', workspace.id], queryFn: () => api.get<Dashboard>(`${rmBase(workspace.id)}/dashboard`), refetchInterval: 30_000 });
   const call = useClickToCall();
   const [open, setOpen] = useState<string | null>(null);
@@ -27,13 +29,13 @@ export function CallingDashboardPage() {
   if (q.isLoading) return <Spinner />;
   if (q.error) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data!;
-  if (d.health.state === 'setup') {
+  if (d.health.state === 'setup' && !d.latest.length && provider.data && !provider.data.provider.connected) {
     return (
       <>
-        <PageHeader title="Calling" description="Calls, leads and follow-ups from RMDialer, together with WhatsApp." />
+        <PageHeader title="Calling" description="Call your leads from here, with a log, recordings and follow-ups." />
         <Card>
-          <EmptyState icon={<PhoneCall className="size-5" />} title="Connect RMDialer to start">
-            <p>Paste your RMDialer API token and the webhook links once. Calls, leads and recordings then show up here on their own.</p>
+          <EmptyState icon={<PhoneCall className="size-5" />} title="Set up calling">
+            <p>Add the keys of your {provider.data.provider.label} account, then import or add the people you want to call.</p>
             {can('calling:manage') ? (
               <Link to={`${base}/settings`}>
                 <Button>Open settings</Button>
@@ -50,7 +52,7 @@ export function CallingDashboardPage() {
   const peak = Math.max(1, ...d.byHour.map((h) => h.calls));
   return (
     <>
-      <PageHeader title="Calling today" description="Updates live from RMDialer." />
+      <PageHeader title="Calling today" description="Updates as calls happen." />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
         <Kpi label="Contacts" value={k.contacts.value} prev={k.contacts.prev} />
         <Kpi label="Calls" value={k.calls.value} prev={k.calls.prev} />

@@ -21,7 +21,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { HelpPage } from './pages/HelpPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
 import { SignupPage } from './pages/SignupPage';
 import { ContactProfilePage } from './pages/ContactProfilePage';
 import { ContactsPage } from './pages/ContactsPage';
@@ -38,6 +38,12 @@ import { AdsHomePage } from './pages/facebook/AdsHomePage';
 import { AdsListPage } from './pages/facebook/AdsListPage';
 import { NewAdSetPage, NewCampaignPage, NewCreativePage } from './pages/facebook/AdsCreatePages';
 import { InsightsPage } from './pages/facebook/InsightsPage';
+import { SetupPage } from './pages/facebook/SetupPage';
+import { QuickAdPage } from './pages/facebook/QuickAdPage';
+import { GoogleCampaignsPage } from './pages/googleads/GoogleCampaignsPage';
+import { GoogleLeadsPage } from './pages/googleads/GoogleLeadsPage';
+import { GoogleSetupPage } from './pages/googleads/GoogleSetupPage';
+import { NewGoogleAdPage } from './pages/googleads/NewGoogleAdPage';
 import { LeadFormsPage } from './pages/facebook/LeadFormsPage';
 import { LeadsPage } from './pages/facebook/LeadsPage';
 import { SequenceContactsPage } from './pages/sequences/SequenceContactsPage';
@@ -56,6 +62,8 @@ import { PipelinePage } from './pages/audience/PipelinePage';
 import { TaskBoardPage } from './pages/audience/TaskBoardPage';
 import { SegmentsPage } from './pages/audience/SegmentsPage';
 import { BroadcastLayout } from './pages/broadcast/BroadcastLayout';
+import { CatalogPage } from './pages/catalog/CatalogPage';
+import { OrdersPage } from './pages/catalog/OrdersPage';
 import { CallingLayout } from './pages/calling/CallingLayout';
 import { CallingDashboardPage } from './pages/calling/CallingDashboardPage';
 import { LeadsPage as CallingLeadsPage } from './pages/calling/LeadsPage';
@@ -159,6 +167,8 @@ export function App() {
             }
           />
         </Route>
+        <Route path="catalog" element={<CatalogPage />} />
+        <Route path="orders" element={<OrdersPage />} />
         <Route path="calling" element={<CallingLayout />}>
           <Route index element={<CallingDashboardPage />} />
           <Route path="leads" element={<CallingLeadsPage />} />
@@ -187,16 +197,23 @@ export function App() {
         <Route path="auto-replies/new" element={<AutoReplyEditorPage />} />
         <Route path="auto-replies/:autoReplyId" element={<AutoReplyEditorPage />} />
         <Route path="flows" element={<FlowsPage />} />
-        <Route path="facebook" element={<FacebookLayout />}>
-          <Route index element={<Navigate to="ads" replace />} />
-          <Route path="ads" element={<AdsHomePage />} />
-          <Route path="ads/campaigns/new" element={<NewCampaignPage />} />
-          <Route path="ads/adsets/new" element={<NewAdSetPage />} />
-          <Route path="ads/creatives/new" element={<NewCreativePage />} />
-          <Route path="ads/leads" element={<LeadsPage />} />
-          <Route path="ads/insights" element={<InsightsPage />} />
-          <Route path="ads/:section" element={<AdsListPage />} />
+        <Route path="facebook/*" element={<LegacyAdsRedirect />} />
+        <Route path="ads-manager" element={<FacebookLayout />}>
+          <Route index element={<Navigate to="meta" replace />} />
+          <Route path="setup" element={<SetupPage />} />
           <Route path="lead-forms" element={<LeadFormsPage />} />
+          <Route path="meta" element={<AdsHomePage />} />
+          <Route path="meta/create" element={<QuickAdPage />} />
+          <Route path="meta/campaigns/new" element={<NewCampaignPage />} />
+          <Route path="meta/adsets/new" element={<NewAdSetPage />} />
+          <Route path="meta/creatives/new" element={<NewCreativePage />} />
+          <Route path="meta/leads" element={<LeadsPage />} />
+          <Route path="meta/insights" element={<InsightsPage />} />
+          <Route path="meta/:section" element={<AdsListPage />} />
+          <Route path="google" element={<GoogleCampaignsPage />} />
+          <Route path="google/new" element={<NewGoogleAdPage />} />
+          <Route path="google/leads" element={<GoogleLeadsPage />} />
+          <Route path="google/setup" element={<GoogleSetupPage />} />
         </Route>
         <Route path="sequences" element={<SequencesLayout />}>
           <Route index element={<SequencesListPage />} />
@@ -241,6 +258,13 @@ export function App() {
     </Routes>
     </>
   );
+}
+
+/** Old Facebook Ads addresses. */
+function LegacyAdsRedirect() {
+  const { workspaceId, '*': rest = '' } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/w/${workspaceId}/ads-manager/${rest.replace(/^ads(?=\/|$)/, 'meta')}${search}`} replace />;
 }
 
 function LegacyCampaignRedirect() {

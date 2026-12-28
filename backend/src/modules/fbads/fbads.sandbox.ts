@@ -26,6 +26,7 @@ export function resetAdsSandbox(): void {
   byId.clear();
   leads.clear();
   subscribed.clear();
+  for (const list of Object.values(FORMS)) list.splice(0, list.length, ...list.filter((f) => f.id.startsWith('300')));
 }
 
 // ---- Lead Ads: Pages, their Instant Forms and leads ----
@@ -208,8 +209,14 @@ export const sandboxTransport: Transport = async (token, req: GraphRequest) => {
       if (req.method === 'DELETE') subscribed.delete(page.id);
       return ok(req.method === 'GET' ? { data: subscribed.has(page.id) ? [{ id: 'sandbox-app', subscribed_fields: ['leadgen'] }] : [] } : { success: true });
     }
+    if (parts[1] === 'leadgen_forms' && req.method === 'POST') {
+      if (!p.name || !(p.privacy_policy as { url?: string })?.url) return fail('A form needs a name and a privacy policy.');
+      const made = { id: newId(), name: String(p.name), status: 'ACTIVE' };
+      (FORMS[page.id] ??= []).push(made);
+      return ok({ id: made.id });
+    }
     if (parts[1] === 'leadgen_forms') return ok({ data: FORMS[page.id] ?? [], paging: { cursors: { after: '' } } });
-    if (parts.length === 1) return ok(page);
+    if (parts.length === 1) return ok({ ...page, leadgen_tos_accepted: true, has_whatsapp_business_number: page.id === '2001', has_whatsapp_number: page.id === '2001' });
   }
   const form = Object.values(FORMS).flat().find((f) => f.id === parts[0]);
   if (form) {

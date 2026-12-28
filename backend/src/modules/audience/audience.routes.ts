@@ -11,7 +11,7 @@ import { audit } from '../audit/audit.service.js';
 import { User } from '../auth/user.model.js';
 import { audienceFilterInput } from '../campaigns/campaign.routes.js';
 import { targetingQuery, type AudienceFilter } from '../campaigns/campaign.service.js';
-import { CONSENT_STATUSES, Contact, toPublicContact } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, CONSENT_STATUSES, Contact, toPublicContact } from '../contacts/contact.model.js';
 import { ContactList } from '../contacts/contactList.model.js';
 import { Tag } from '../contacts/tag.model.js';
 import { onTagsAdded } from '../flows/triggers.js';
@@ -252,7 +252,7 @@ const stageInput = z.object({ name: z.string().trim().min(1, 'Name the stage.').
 
 stageRouter.get('/', requirePermission('workspace:read'), async (req, res) => {
   const stages = await listStages(req.workspace!._id);
-  const counts = await Contact.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId: req.workspace!._id } }, { $group: { _id: '$lifecycleStage', n: { $sum: 1 } } }]);
+  const counts = await Contact.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId: req.workspace!._id, ...IN_AUDIENCE } }, { $group: { _id: '$lifecycleStage', n: { $sum: 1 } } }]);
   res.json({ stages: stages.map((s) => ({ ...toPublicStage(s), count: counts.find((c) => c._id === s.key)?.n ?? 0 })) });
 });
 

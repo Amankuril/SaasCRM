@@ -156,6 +156,10 @@ function messageContent(m: MetaMessage): InboundMessageEvent['content'] {
     case 'location':
       Object.assign(content, { latitude: part.latitude, longitude: part.longitude, name: part.name, address: part.address });
       break;
+    // A cart sent from the catalog.
+    case 'order':
+      Object.assign(content, { catalogId: part.catalog_id, text: part.text, items: part.product_items });
+      break;
     case 'reaction':
       Object.assign(content, { emoji: part.emoji, messageId: part.message_id });
       break;

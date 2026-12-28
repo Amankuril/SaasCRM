@@ -3,6 +3,7 @@ import {
   ProviderError,
   type BusinessProfile,
   type BusinessProfileUpdate,
+  type CatalogRequest,
   type OutboundMessage,
   type PricingPoint,
   type ProviderCredentials,
@@ -48,6 +49,22 @@ export class FakeProvider implements WhatsAppProvider {
   }
 
   async subscribeApp() {}
+
+  catalogs: { id: string; name: string }[] = [{ id: '111222333444', name: 'Shop' }];
+  catalogRequests: CatalogRequest[][] = [];
+  catalogRejected: { id: string; message: string }[] = [];
+  batchErrors: { id: string; message: string }[] = [];
+  async listCatalogs() {
+    return this.catalogs;
+  }
+  async connectCatalog() {}
+  async syncProducts(_creds: ProviderCredentials, _catalogId: string, requests: CatalogRequest[]) {
+    this.catalogRequests.push(requests);
+    return { handles: ['batch-1'], rejected: this.catalogRejected };
+  }
+  async checkProductBatch() {
+    return { finished: true, errors: this.batchErrors };
+  }
 
   /** Queue the outcome of upcoming sends; default is success. */
   nextSend(...behaviours: SendBehaviour[]) {

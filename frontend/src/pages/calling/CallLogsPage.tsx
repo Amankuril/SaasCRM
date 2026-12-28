@@ -2,13 +2,15 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Headphones, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { Modal } from '../../components/crm';
 import { Alert, Button, Card, EmptyState, Input, LoadError, PageHeader, Select, Spinner, Toggle, errorMessage } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { formatPhone } from '../../lib/phone';
 import { LeadDrawer } from './LeadDrawer';
 import { RecordingPlayer } from './RecordingPlayer';
-import { CALL_TYPE_LABEL, CALL_TYPE_TONE, RANGES, StatusPill, duration, rmBase, useRmSettings, when, type CallRow } from './shared';
+import { CALL_STATE, OutcomeForm } from './CallPanel';
+import { CALL_TYPE_LABEL, CALL_TYPE_TONE, RANGES, StatusPill, duration, rmBase, useRmSettings, when, type CallRow, useCallingSettings } from './shared';
 
 export function CallLogsPage() {
   const { workspace, can } = useWorkspace();
@@ -30,12 +32,14 @@ export function CallLogsPage() {
   const exportCsv = useMutation({ mutationFn: () => api.download(`${rmBase(workspace.id)}/calls?${query}&format=csv`, 'call-logs.csv') });
   const lines = [s?.integration.lineLabels.sim0, s?.integration.lineLabels.sim1].filter(Boolean) as string[];
   const page = Number(params.get('page') ?? 1);
+  const outcomes = useCallingSettings().data?.outcomes ?? [];
+  const [noting, setNoting] = useState<CallRow | null>(null);
   const d = list.data;
   return (
     <>
       <PageHeader
         title="Call logs"
-        description="Every call from the staff phones running RMDialer."
+        description="Every call made from here or from a connected calling app, with its outcome."
         actions={
           can('contacts:export') && (
             <Button variant="secondary" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
@@ -77,6 +81,11 @@ export function CallLogsPage() {
           <option value="yes">With recording</option>
           <option value="no">No recording</option>
         </Select>
+        <Select className="w-44" aria-label="Outcome" value={params.get('outcome') ?? ''} onChange={(e) => set('outcome', e.target.value)}>
+          <option value="">Any outcome</option>
+          {outcomes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          <option value="none">No outcome yet</option>
+        </Select>
         <label className="flex items-center gap-2 text-sm text-slate-600">
           <Toggle checked={params.get('unique') === 'true'} onChange={(v) => set('unique', v ? 'true' : '')} label="One row per number" /> One row per number
         </label>
@@ -100,6 +109,7 @@ export function CallLogsPage() {
                 <th className="px-3 py-2 font-medium">Employee</th>
                 <th className="px-3 py-2 font-medium">Line</th>
                 <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">Outcome</th>
                 <th className="px-3 py-2 font-medium"><span className="sr-only">Recording</span></th>
               </tr>
             </thead>
@@ -119,6 +129,13 @@ export function CallLogsPage() {
                   <td className="px-3 py-2 text-slate-600">{c.employee ?? '—'}</td>
                   <td className="px-3 py-2 text-slate-600">{c.line ?? '—'}</td>
                   <td className="px-3 py-2">{c.status ? <StatusPill status={c.status} statuses={s?.integration.statuses} /> : '—'}</td>
+                  <td className="max-w-52 px-3 py-2">
+                    <button className="block max-w-full truncate text-left text-brand-700 hover:underline" title={c.outcomeNote ?? undefined} onClick={() => setNoting(c)}>
+                      {c.outcome ? (outcomes.find((o) => o.key === c.outcome)?.label ?? c.outcome) : 'Add outcome'}
+                    </button>
+                    {c.outcomeNote && <span className="block truncate text-xs text-slate-500">{c.outcomeNote}</span>}
+                    {c.state && c.state !== 'completed' && <span className="block text-xs text-slate-500">{CALL_STATE[c.state] ?? c.state}</span>}
+                  </td>
                   <td className="px-3 py-2">
                     {c.hasRecording && (
                       <button className="rounded p-1 text-brand-700 hover:bg-slate-100" onClick={() => setPlaying(playing === c.id ? null : c.id)} aria-label="Play recording">
@@ -140,6 +157,11 @@ export function CallLogsPage() {
             </div>
           )}
         </Card>
+      )}
+      {noting && (
+        <Modal title={`Outcome: ${noting.name}`} onClose={() => setNoting(null)}>
+          <OutcomeForm call={noting} onDone={() => setNoting(null)} />
+        </Modal>
       )}
       {open && <LeadDrawer id={open} onClose={() => setOpen(null)} />}
     </>

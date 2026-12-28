@@ -21,7 +21,7 @@ async function connected(pick = 'act_1001') {
   const ws = await createWorkspace(owner);
   const base = `/api/workspaces/${ws.id}/facebook-ads`;
   const cb = await api().get(`/api/facebook-ads/oauth/callback?code=abc&state=${encodeURIComponent(signState(ws.id, owner.id))}`).expect(302);
-  expect(cb.headers.location).toContain(`/w/${ws.id}/facebook/ads?fb=choose`);
+  expect(cb.headers.location).toContain(`/w/${ws.id}/ads-manager/setup?fb=choose`);
   if (pick) await api().post(`${base}/account`).set(auth(owner)).send({ adAccountId: pick }).expect(200);
   return { owner, ws, base };
 }
@@ -84,6 +84,8 @@ describe('Facebook Ads', () => {
       .send({ campaignId: campaign, name: 'Indore', locations: [{ type: 'city', key: '1035921', name: 'Indore' }], optimizationGoal: 'CONVERSATIONS' })
       .expect(400);
     expect(noBudget.body.error.details.budget).toBeDefined();
+    // A chat ad set belongs to a Page.
+    await api().put(`${base}/page`).set(auth(owner)).send({ pageId: '2001' }).expect(200);
     const adset = (
       await api()
         .post(`${base}/adsets`)

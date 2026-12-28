@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, Field, Input, LoadError, PageHeader, Select, Spinner, Tabs, Toggle, errorMessage, fieldError } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
+import { ProviderSettings } from './ProviderSettings';
 import { STATUS_COLORS, StatusPill, rmBase, useRmSettings, when, type IntegrationView, type SettingsPayload } from './shared';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -36,7 +37,21 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
+/** Two ways to call: from here through Exotel or Twilio, or with the RMDialer app on staff phones. */
 export function CallingSettingsPage() {
+  const [tab, setTab] = useState<'calls' | 'rmdialer'>('calls');
+  return (
+    <>
+      <PageHeader title="Calling settings" description="Where calls go through, and the rules they follow." />
+      <div className="mb-6">
+        <Tabs label="Calling settings" value={tab} onChange={setTab} tabs={[{ value: 'calls', label: 'Calls from here' }, { value: 'rmdialer', label: 'RMDialer app' }]} />
+      </div>
+      {tab === 'calls' ? <ProviderSettings /> : <RmdialerSettings />}
+    </>
+  );
+}
+
+function RmdialerSettings() {
   const { workspace } = useWorkspace();
   const settings = useRmSettings();
   if (settings.isLoading) return <Spinner />;
@@ -87,7 +102,7 @@ function SettingsForm({ data }: { data: SettingsPayload }) {
 
   return (
     <>
-      <PageHeader title="RMDialer settings" description="Connect once. Calls, leads, follow-ups and recordings then flow in on their own." actions={<Badge tone={tone}>{label}</Badge>} />
+      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-500"><Badge tone={tone}>{label}</Badge> Optional. Calls, leads, follow-ups and recordings from the RMDialer app flow in on their own.</p>
       <div className="space-y-6">
         <Section title="1. Keys from RMDialer" description="Only the workspace owner or an admin sees this page. Keys are stored encrypted and never shown again.">
           <div className="grid gap-4 lg:grid-cols-3">

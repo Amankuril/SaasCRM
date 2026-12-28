@@ -227,7 +227,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
 
         <Timeline id={id} contactName={name} />
         {writable ? (
-          <Composer id={id} windowOpen={!!windowLeft} contactName={name} aiMode={conv.aiMode} onOpenActions={() => setPalette(true)} />
+          <Composer id={id} windowOpen={!!windowLeft} contactName={name} phone={conv.contact?.phone ?? ""} aiMode={conv.aiMode} onOpenActions={() => setPalette(true)} />
         ) : (
           <div className="m-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
             <Lock className="size-4" />

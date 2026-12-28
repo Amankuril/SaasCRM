@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileText, Loader2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api, type SavedMedia, type SendRequirements, type StoredFile, type TemplateExtras, type TemplateMediaInput } from '../lib/api';
+import { useProducts } from '../pages/catalog/shared';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { Field, Input, cn, errorMessage, fieldError } from './ui';
 
@@ -406,8 +407,9 @@ export function TemplateExtrasFields({
 
       {req.products && (
         <div className="space-y-2">
-          <Field label="Featured product SKU" htmlFor="x-thumb" hint="The catalog retailer id shown as the thumbnail." error={fieldError(error, 'products')}>
-            <Input id="x-thumb" disabled={disabled} value={value.products?.thumbnail ?? ''} onChange={(e) => set({ products: { items: value.products?.items ?? [], thumbnail: e.target.value.trim() } })} />
+          <SkuList />
+          <Field label="Featured product SKU" htmlFor="x-thumb" hint="Start typing to pick from your catalog. Its photo is shown on the message." error={fieldError(error, 'products')}>
+            <Input id="x-thumb" list="x-skus" disabled={disabled} value={value.products?.thumbnail ?? ''} onChange={(e) => set({ products: { items: value.products?.items ?? [], thumbnail: e.target.value.trim() } })} />
           </Field>
           {req.products === 'MPM' && (
             <Field label="Products to show" htmlFor="x-items" hint="Retailer ids separated by commas (up to 30).">
@@ -475,4 +477,10 @@ export function TemplateExtrasFields({
       )}
     </div>
   );
+}
+
+/** Suggestions for the SKU box, from the Catalog page. */
+function SkuList() {
+  const products = useProducts('limit=200').data?.products ?? [];
+  return <datalist id="x-skus">{products.map((p) => <option key={p.id} value={p.sku}>{p.name}</option>)}</datalist>;
 }

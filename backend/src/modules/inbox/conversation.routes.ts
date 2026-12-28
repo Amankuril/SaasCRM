@@ -186,8 +186,9 @@ conversationRouter.post('/', requirePermission('contacts:manage'), requirePermis
   if (!contact) {
     await assertWithinLimit(workspaceId, 'contacts', await Contact.countDocuments({ workspaceId }));
     contact = await Contact.create({ workspaceId, phoneE164, name: input.name || null, source: 'manual' });
-  } else if (input.name && !contact.name) {
-    contact.name = input.name;
+  } else if ((input.name && !contact.name) || contact.callingOnly) {
+    if (input.name && !contact.name) contact.name = input.name;
+    contact.callingOnly = false;
     await contact.save();
   }
 
@@ -341,7 +342,8 @@ conversationRouter.get('/:conversationId/timeline', async (req, res) => {
       createdAt: m.createdAt,
       direction: m.direction,
       type: m.type,
-      content: m.content,
+      // An empty content is not stored; the chat expects an object.
+      content: m.content ?? {},
       status: m.status,
       error: m.error,
       sentBy: m.sentBy ? (nameOf.get(m.sentBy.toString()) ?? null) : m.aiGenerated ? 'AI' : m.flowExecutionId ? 'Bot' : m.campaignId ? 'Broadcast' : null,

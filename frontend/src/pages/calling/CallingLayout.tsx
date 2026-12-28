@@ -4,9 +4,10 @@ import { SectionNav } from '../../components/SectionNav';
 import { Alert } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Link } from 'react-router';
+import { CallPanelProvider } from './CallPanel';
 import { useRmSettings } from './shared';
 
-/** Calling area: RMDialer calls and leads, follow-ups, clinic front desk. */
+/** Calling area: calls and leads, follow-ups, clinic front desk. */
 export function CallingLayout() {
   const { workspace, can } = useWorkspace();
   const base = `/w/${workspace.id}/calling`;
@@ -44,7 +45,7 @@ export function CallingLayout() {
               </Alert>
             </div>
           )}
-          <Outlet />
+          <CallPanelProvider><Outlet /></CallPanelProvider>
         </div>
       </div>
     </div>

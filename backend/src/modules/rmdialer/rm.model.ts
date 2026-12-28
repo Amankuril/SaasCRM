@@ -97,6 +97,23 @@ const integrationSchema = new Schema(
       default: () => ({}),
     },
     healthAlertAt: { type: Date, default: null },
+    // Rules for calls placed through Exotel or Twilio.
+    voice: {
+      type: new Schema(
+        {
+          record: { type: Boolean, default: false },
+          // Who confirmed that customers are told about recording, and when.
+          recordingConfirmedBy: { type: String, default: null },
+          recordingConfirmedAt: { type: Date, default: null },
+          announcementText: { type: String, default: 'This call may be recorded for quality and training.' },
+          announcementAudioUrl: { type: String, default: '' },
+          requireConsent: { type: Boolean, default: false },
+          hours: { type: new Schema({ enabled: { type: Boolean, default: true }, start: { type: String, default: '09:00' }, end: { type: String, default: '21:00' } }, { _id: false }), default: () => ({}) },
+        },
+        { _id: false },
+      ),
+      default: () => ({}),
+    },
     connectedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true },
@@ -167,6 +184,30 @@ const callSchema = new Schema(
     syncedAt: { type: Date, default: null },
     // Automations already run for this call (so a re-sent call never triggers twice).
     automatedAt: { type: Date, default: null },
+    // What the caller noted after the call.
+    outcome: { type: String, default: null },
+    outcomeNote: { type: String, default: null },
+    outcomeAt: { type: Date, default: null },
+    outcomeBy: { type: String, default: null },
+    // Calls placed from here through Exotel or Twilio (null for calls synced from RMDialer).
+    voice: {
+      type: new Schema(
+        {
+          provider: { type: String, required: true },
+          providerCallId: { type: String, default: null },
+          state: { type: String, default: 'ringing' },
+          // In every callback link of this call, so nobody else can report on it.
+          token: { type: String, required: true },
+          agentPhone: { type: String, required: true },
+          callerId: { type: String, default: '' },
+          record: { type: Boolean, default: false },
+          announcementText: { type: String, default: null },
+          error: { type: String, default: null },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     raw: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true },
@@ -177,6 +218,7 @@ callSchema.index({ workspaceId: 1, callAt: -1 });
 callSchema.index({ workspaceId: 1, contactId: 1, callAt: -1 });
 callSchema.index({ workspaceId: 1, 'employee.id': 1, callAt: -1 });
 callSchema.index({ workspaceId: 1, phoneE164: 1, callAt: -1 });
+callSchema.index({ 'voice.state': 1, callAt: 1 }, { sparse: true });
 export type RmCallDoc = HydratedDocument<InferSchemaType<typeof callSchema>>;
 export const RmCall = model('RmCall', callSchema);
 

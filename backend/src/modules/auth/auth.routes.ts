@@ -35,6 +35,7 @@ import {
 import { LoginChallenge, PasswordReset, SignupChallenge, type LoginChallengeDoc, type SignupChallengeDoc } from './loginChallenge.model.js';
 import { Session } from './session.model.js';
 import { startGoogleLogin } from './googleLogin.js';
+import { accountRouter } from './account.routes.js';
 import { googleOAuthConfigured } from '../integrations/googleSheets.js';
 import { User, toPublicUser, type UserDoc } from './user.model.js';
 
@@ -442,6 +443,8 @@ authRouter.post('/logout', async (req, res) => {
 authRouter.get('/me', requireAuth, async (req, res) => {
   res.json({ user: toPublicUser(req.user!), workspaces: await listUserWorkspaces(req.user!._id) });
 });
+
+authRouter.use('/me', accountRouter);
 
 function sendTokens(res: Response, tokens: IssuedTokens, user: ReturnType<typeof toPublicUser>) {
   if (tokens.refreshToken) res.cookie(REFRESH_COOKIE, tokens.refreshToken, refreshCookieOptions);

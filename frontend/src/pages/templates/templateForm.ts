@@ -186,12 +186,12 @@ export function fixedCategory(type: TemplateType): Category | null {
 
 export const emptyCard = (): CardDraft => ({ format: 'IMAGE', handle: '', body: '', examples: [], buttons: [{ type: 'QUICK_REPLY', text: '' }] });
 
-export function emptyForm(type: TemplateType): TemplateForm {
+export function emptyForm(type: TemplateType, language = 'en_US'): TemplateForm {
   const category = fixedCategory(type) ?? 'MARKETING';
   return {
     type,
     name: '',
-    language: 'en_US',
+    language,
     category,
     headerFormat: type === 'MULTI_PRODUCT' ? 'TEXT' : 'NONE',
     headerText: '',

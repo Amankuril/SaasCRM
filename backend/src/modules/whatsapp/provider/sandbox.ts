@@ -323,6 +323,20 @@ export class SandboxProvider implements WhatsAppProvider {
     return [];
   }
 
+  async listCatalogs() {
+    return [{ id: '100200300400500', name: 'Sandbox catalog' }];
+  }
+
+  async connectCatalog(): Promise<void> {}
+
+  async syncProducts() {
+    return { handles: [`sandbox-${randomBytes(4).toString('hex')}`], rejected: [] };
+  }
+
+  async checkProductBatch() {
+    return { finished: true, errors: [] };
+  }
+
   async registerPhone(): Promise<void> {}
 
   async markRead(): Promise<void> {}

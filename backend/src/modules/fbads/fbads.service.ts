@@ -5,11 +5,11 @@ import { enqueue } from '../../jobs/queue.js';
 import { decryptSecret, encryptSecret } from '../../lib/crypto.js';
 import { AppError, badRequest, conflict } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
-import { Contact } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact } from '../contacts/contact.model.js';
 import { FbError, graph, graphAll, type CallContext } from './fbads.graph.js';
 import { FbConnection, FbEntity, type FbConnectionDoc, type FbKind } from './fbads.model.js';
 
-export const SCOPES = ['ads_management', 'ads_read', 'business_management', 'leads_retrieval', 'pages_show_list', 'pages_read_engagement', 'pages_manage_metadata'];
+export const SCOPES = ['ads_management', 'ads_read', 'business_management', 'leads_retrieval', 'pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads'];
 const AUTO_SYNC_MS = 6 * 3_600_000;
 
 // ---- OAuth state (signed, no storage) ----
@@ -333,7 +333,7 @@ export function hashContact(phoneE164: string, email: string | null): [string, s
 
 /** Custom audience from Zeta contacts (optionally a tag or list); only hashes leave Zeta Connect. */
 export async function createCustomAudience(workspaceId: Types.ObjectId, input: { name: string; tagId?: string | null; listId?: string | null }): Promise<{ id: string; uploaded: number }> {
-  const filter: Record<string, unknown> = { workspaceId, 'consent.status': { $ne: 'opted_out' } };
+  const filter: Record<string, unknown> = { workspaceId, ...IN_AUDIENCE, 'consent.status': { $ne: 'opted_out' } };
   if (input.tagId) filter.tags = new Types.ObjectId(input.tagId);
   if (input.listId) filter.lists = new Types.ObjectId(input.listId);
   const contacts = await Contact.find(filter).select('phoneE164 email').limit(500_000).lean();

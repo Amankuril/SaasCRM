@@ -118,6 +118,8 @@ export type OutboundMessage =
   | { type: 'contacts'; to: string; contacts: { name: string; phone: string; organization?: string }[] }
   // Opens the catalogue connected to the WhatsApp Business account.
   | { type: 'catalog'; to: string; body: string; footer?: string; thumbnailProductId?: string }
+  // One product from a catalogue, with its photo and price.
+  | { type: 'product'; to: string; body?: string; footer?: string; catalogId: string; productId: string }
   // Several products from a catalogue in one message (multi-product message).
   | { type: 'products'; to: string; header: string; body: string; footer?: string; catalogId: string; sections: { title: string; productIds: string[] }[] };
 
@@ -231,6 +233,23 @@ export interface PricingPoint {
   cost: number | null;
 }
 
+/** A product as Meta's catalog wants it. */
+export interface CatalogItem {
+  id: string;
+  title: string;
+  description: string;
+  availability: 'in stock' | 'out of stock';
+  condition: 'new';
+  /** "499.00 INR" */
+  price: string;
+  salePrice: string;
+  link: string;
+  images: string[];
+  brand: string;
+  category: string;
+}
+export type CatalogRequest = { method: 'UPDATE'; item: CatalogItem } | { method: 'DELETE'; id: string };
+
 export interface WhatsAppProvider {
   readonly name: string;
   getPhoneNumber(creds: ProviderCredentials): Promise<PhoneNumberInfo>;
@@ -276,6 +295,13 @@ export interface WhatsAppProvider {
   getPricingAnalytics(creds: ProviderCredentials, range: { start: Date; end: Date }): Promise<PricingPoint[]>;
   /** The currency Meta bills the business account in; null when it does not say. */
   getAccountCurrency(creds: ProviderCredentials): Promise<string | null>;
+  /** Meta Commerce catalogs connected to the WhatsApp Business account. */
+  listCatalogs(creds: ProviderCredentials): Promise<{ id: string; name: string }[]>;
+  /** Connects a catalog to the account and shows it, with the cart, on the number. */
+  connectCatalog(creds: ProviderCredentials, catalogId: string): Promise<void>;
+  /** Adds, updates and deletes products. Meta checks them afterwards: see `checkProductBatch`. */
+  syncProducts(creds: ProviderCredentials, catalogId: string, requests: CatalogRequest[]): Promise<{ handles: string[]; rejected: { id: string; message: string }[] }>;
+  checkProductBatch(creds: ProviderCredentials, catalogId: string, handle: string): Promise<{ finished: boolean; errors: { id: string; message: string }[] }>;
   /** Registers the number for Cloud API messaging and sets its two-step verification PIN. */
   registerPhone(creds: ProviderCredentials, pin: string): Promise<void>;
   /** Sends a read receipt (blue ticks) for an inbound message. */

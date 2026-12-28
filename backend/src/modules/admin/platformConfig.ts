@@ -15,8 +15,8 @@ import { resetMailTransport } from '../../lib/mailer.js';
  * stay in .env and are shown read-only.
  */
 
-export type ConfigGroup = 'urls' | 'meta' | 'razorpay' | 'email' | 'ai' | 'google';
-type Kind = 'text' | 'url' | 'number' | 'boolean' | 'list';
+export type ConfigGroup = 'urls' | 'meta' | 'razorpay' | 'email' | 'ai' | 'google' | 'calling';
+type Kind = 'text' | 'url' | 'number' | 'boolean' | 'list' | 'select';
 
 interface FieldDef {
   key: keyof Env;
@@ -26,6 +26,7 @@ interface FieldDef {
   secret?: boolean;
   hint?: string;
   placeholder?: string;
+  options?: { value: string; label: string }[];
 }
 
 export const CONFIG_FIELDS: FieldDef[] = [
@@ -55,8 +56,11 @@ export const CONFIG_FIELDS: FieldDef[] = [
 
   { key: 'ANTHROPIC_API_KEY', group: 'ai', label: 'Anthropic API key', kind: 'text', secret: true, hint: 'Platform key for the AI agent. A business can still add its own key in AI settings.' },
 
+  { key: 'CALLING_PROVIDER', group: 'calling', label: 'Calls go through', kind: 'select', options: [{ value: 'exotel', label: 'Exotel' }, { value: 'twilio', label: 'Twilio' }], hint: 'For every business. Each one enters its own keys in Calling → Settings; keys of the other company stay saved.' },
+
   { key: 'GOOGLE_CLIENT_ID', group: 'google', label: 'OAuth client ID', kind: 'text', hint: 'Optional. Without it only "Anyone with the link" sheets can be connected.' },
   { key: 'GOOGLE_CLIENT_SECRET', group: 'google', label: 'OAuth client secret', kind: 'text', secret: true },
+  { key: 'GOOGLE_ADS_DEVELOPER_TOKEN', group: 'google', label: 'Google Ads developer token', kind: 'text', secret: true, hint: 'Google Ads manager account → Admin → API Center. Without it Google Ads cannot be connected.' },
 ];
 
 const FIELD = new Map(CONFIG_FIELDS.map((f) => [f.key, f]));
@@ -88,6 +92,7 @@ const asText = (key: ManagedKey, v: unknown): string => {
 /** Validates a raw string with the same rules as the .env variable. */
 function parseValue(key: ManagedKey, raw: string): unknown {
   const field = FIELD.get(key)!;
+  if (field.options && !field.options.some((o) => o.value === raw.trim())) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [key]: ['Choose one of the options.'] });
   const shape = envSchema.shape[key];
   const result = shape.safeParse(field.kind === 'boolean' ? (raw === 'true' ? 'true' : 'false') : raw.trim());
   if (!result.success) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [key]: [result.error.issues[0]?.message ?? 'Invalid value.'] });
@@ -170,6 +175,7 @@ export interface ConfigFieldView {
   secret: boolean;
   hint: string | null;
   placeholder: string | null;
+  options: { value: string; label: string }[] | null;
   // admin: saved in this panel. env: from .env. unset: neither.
   source: 'admin' | 'env' | 'unset';
   // Non-secret fields only.
@@ -193,6 +199,7 @@ export function platformConfigView(): ConfigFieldView[] {
       secret: !!f.secret,
       hint: f.hint ?? null,
       placeholder: f.placeholder ?? null,
+      options: f.options ?? null,
       source,
       value: f.secret ? null : text,
       last4: f.secret && text ? text.slice(-4) : null,
@@ -208,6 +215,7 @@ export function callbackUrls() {
     leadgenWebhook: `${base}/api/webhooks/meta/leadgen`,
     adsOAuthRedirect: `${base}/api/facebook-ads/oauth/callback`,
     razorpayWebhook: `${base}/api/webhooks/razorpay`,
+    googleAdsRedirect: `${base}/api/google-ads/oauth/callback`,
     googleOAuthRedirect: `${base}/api/integrations/google/callback`,
   };
 }

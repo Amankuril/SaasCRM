@@ -39,6 +39,8 @@ const conversationSchema = new Schema(
     lastMessagePreview: { type: String, default: null },
     lastMessageDirection: { type: String, enum: ['inbound', 'outbound', null], default: null },
     lastInboundAt: { type: Date, default: null },
+    // The last "we are closed" reply (Settings > Business hours).
+    awaySentAt: { type: Date, default: null },
     openedAt: { type: Date, default: () => new Date() },
     resolvedAt: { type: Date, default: null },
     // First teammate reply since the conversation (re)opened: drives first-response-time reports.

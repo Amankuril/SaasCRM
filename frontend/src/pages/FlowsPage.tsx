@@ -11,7 +11,7 @@ import { FlowRunsTab } from './flows/FlowRunsTab';
 
 export { FLOW_STATUS } from './flows/shared';
 
-// Tab names say they are about flows, so they don't read as copies of the main menu's Dashboard, Inbox or Facebook Ads.
+// Tab names say they are about flows, so they don't read as copies of the main menu's Dashboard, Inbox or Ads Manager.
 const TABS: { key: string; label: string; icon: LucideIcon }[] = [
   { key: 'builder', label: 'Flows', icon: Workflow },
   { key: 'dashboard', label: 'Flow stats', icon: BarChart3 },

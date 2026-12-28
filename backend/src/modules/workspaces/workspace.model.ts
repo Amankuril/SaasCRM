@@ -11,6 +11,11 @@ const workspaceSchema = new Schema(
     country: { type: String, required: true, uppercase: true, minlength: 2, maxlength: 2, default: 'IN' },
     industry: { type: String, trim: true, maxlength: 60, default: null },
     currency: { type: String, required: true, uppercase: true, minlength: 3, maxlength: 3, default: 'INR' },
+    logoUrl: { type: String, default: null },
+    // Language new message templates start with.
+    language: { type: String, default: 'en_US', maxlength: 10 },
+    // Business hours, away message and opt-out words (messagingRules.ts); null = the defaults.
+    messaging: { type: Schema.Types.Mixed, default: null },
     // `setup` until WhatsApp is connected and required settings are complete.
     status: { type: String, enum: WORKSPACE_STATUSES, default: 'setup', index: true },
     suspendedReason: { type: String, default: null },
@@ -34,6 +39,8 @@ export function toPublicWorkspace(ws: WorkspaceDoc) {
     industry: ws.industry,
     currency: ws.currency,
     status: ws.status,
+    logoUrl: ws.logoUrl ?? null,
+    language: ws.language ?? 'en_US',
     createdAt: ws.createdAt,
   };
 }

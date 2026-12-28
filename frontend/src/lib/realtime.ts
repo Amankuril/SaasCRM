@@ -10,7 +10,8 @@ type RealtimeEvent =
   | { type: 'tasks.changed' }
   | { type: 'appointments.changed' }
   | { type: 'templates.changed' }
-  | { type: 'reminders.changed' };
+  | { type: 'reminders.changed' }
+  | { type: 'orders.changed' };
 
 /**
  * Live updates for the current workspace. The server only sends "something
@@ -83,6 +84,10 @@ export function useRealtime(workspaceId: string) {
       if (event.type === 'templates.changed') {
         void queryClient.invalidateQueries({ queryKey: ['templates', workspaceId] });
         void queryClient.invalidateQueries({ queryKey: ['template-sync', workspaceId] });
+        return;
+      }
+      if (event.type === 'orders.changed') {
+        for (const key of ['orders', 'order', 'products', 'notifications']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
         return;
       }
       if (event.type === 'reminders.changed') {

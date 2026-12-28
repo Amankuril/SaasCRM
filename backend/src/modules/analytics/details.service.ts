@@ -1,5 +1,7 @@
 import type { Types } from 'mongoose';
 import { Appointment } from '../appointments/appointment.model.js';
+import { Order } from '../commerce/commerce.model.js';
+import { formatMoney } from '../commerce/money.js';
 import { Message } from '../messages/message.model.js';
 import { buildMetaCostReport } from '../reports/metaCosts.service.js';
 import { RmCall, RmIntegration } from '../rmdialer/rm.model.js';
@@ -53,7 +55,7 @@ export async function callReport(workspaceId: Types.ObjectId, timezone: string, 
 export async function buildAnalyticsDetails(ws: WorkspaceLike, p: Period) {
   const workspaceId = ws._id;
   const createdAt = { $gte: p.since, $lt: p.until };
-  const [failures, reply, templateRows, leads, calls, hasCalling, appointments, costs] = await Promise.all([
+  const [failures, reply, templateRows, leads, calls, hasCalling, appointments, costs, orders] = await Promise.all([
     Message.aggregate<{ _id: { code: string | null; title: string | null }; n: number }>([
       { $match: { workspaceId, direction: 'outbound', status: 'failed', createdAt } },
       { $group: { _id: { code: '$error.code', title: '$error.title' }, n: { $sum: 1 } } },
@@ -89,6 +91,10 @@ export async function buildAnalyticsDetails(ws: WorkspaceLike, p: Period) {
       { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$startAt', timezone: ws.timezone } }, status: '$status' }, n: { $sum: 1 } } },
     ]),
     buildMetaCostReport(ws, { from: p.from, to: p.to, group: 'daily' }),
+    Order.aggregate<{ _id: { day: string; currency: string }; n: number; total: number }>([
+      { $match: { workspaceId, createdAt, status: { $ne: 'cancelled' } } },
+      { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: ws.timezone } }, currency: '$currency' }, n: { $sum: 1 }, total: { $sum: '$total' } } },
+    ]),
   ]);
 
   const templates = await MessageTemplate.find({ workspaceId, _id: { $in: templateRows.map((t) => t._id) } }).select('name language category').lean();
@@ -117,6 +123,12 @@ export async function buildAnalyticsDetails(ws: WorkspaceLike, p: Period) {
     campaignCosts: Object.fromEntries(priced && costs.connected ? costs.byCampaign.filter((c) => c.key !== 'none').map((c) => [c.key, c.cost]) : []) as Record<string, number>,
     leads,
     calls: hasCalling || callTotals.total ? { ...callTotals, daily: days.map((day) => ({ day, connected: byDay.get(day)?.connected ?? 0, missed: byDay.get(day)?.missed ?? 0 })) } : null,
+    orders: {
+      total: orders.reduce((n, o) => n + o.n, 0),
+      // One line per currency: amounts in different currencies are never added up.
+      sales: [...new Set(orders.map((o) => o._id.currency))].map((c) => formatMoney(orders.filter((o) => o._id.currency === c).reduce((n, o) => n + o.total, 0), c)),
+      daily: days.map((day) => ({ day, count: orders.filter((o) => o._id.day === day).reduce((n, o) => n + o.n, 0) })),
+    },
     appointments: {
       total: appointments.reduce((n, a) => n + a.n, 0),
       completed: appt('completed'),

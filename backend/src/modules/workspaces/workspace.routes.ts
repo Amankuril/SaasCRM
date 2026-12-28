@@ -40,8 +40,12 @@ import { rescheduleWorkspace } from '../reminders/reminder.service.js';
 import { helpRouter } from '../help/help.routes.js';
 import { assistantRouter } from '../help/assistant.routes.js';
 import { whatsappOverviewRouter } from '../whatsapp/overview.routes.js';
+import { googleAdsRouter } from '../googleads/googleads.routes.js';
+import { settingsRouter } from './settings.routes.js';
 import { dashboardRouter } from './dashboard.routes.js';
 import { rmRouter } from '../rmdialer/rm.routes.js';
+import { catalogRouter, orderRouter } from '../commerce/commerce.routes.js';
+import { callingRouter } from '../calling/calling.routes.js';
 import { clinicRouter } from '../appointments/clinic.routes.js';
 import { cannedReplyRouter } from '../inbox/cannedReply.routes.js';
 
@@ -55,7 +59,7 @@ const workspaceFields = {
 
 const createSchema = z.object(workspaceFields);
 const updateSchema = z
-  .object(workspaceFields)
+  .object({ ...workspaceFields, language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'Choose a language.') })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update.');
 
@@ -107,6 +111,7 @@ scoped.patch('/', requirePermission('workspace:update'), async (req, res) => {
   res.json(workspaceContext(workspace, req.membership!));
 });
 
+scoped.use('/settings', settingsRouter);
 scoped.use('/members', memberRouter);
 scoped.use('/invitations', invitationRouter);
 scoped.use('/audit-logs', auditRouter);
@@ -125,6 +130,9 @@ scoped.use('/tasks', taskRouter);
 scoped.use('/task-columns', taskColumnRouter);
 scoped.use('/appointments', appointmentRouter);
 scoped.use('/rmdialer', rmRouter);
+scoped.use('/calling', callingRouter);
+scoped.use('/catalog', catalogRouter);
+scoped.use('/orders', orderRouter);
 scoped.use('/clinic', clinicRouter);
 scoped.use('/tags', tagRouter);
 scoped.use('/conversations', conversationRouter);
@@ -133,6 +141,7 @@ scoped.use('/campaigns', campaignRouter);
 scoped.use('/segments', segmentRouter);
 scoped.use('/flows', flowRouter);
 scoped.use('/sequences', sequenceRouter);
+scoped.use('/google-campaigns', googleAdsRouter);
 scoped.use('/facebook-ads', fbAdsRouter);
 scoped.use('/facebook-ads', fbLeadsRouter);
 scoped.use('/auto-replies', autoReplyRouter);

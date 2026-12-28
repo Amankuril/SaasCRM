@@ -615,7 +615,7 @@ function ProfileCard({ editable }: { editable: boolean }) {
 function TemplatesCard({ overview: o, error }: { overview: WhatsAppOverview | null | undefined; error: unknown }) {
   const { workspace } = useWorkspace();
   const t = o?.templates;
-  const rows = t ? [['Approved', t.approved, 'bg-brand-500'], ['In review', t.pending, 'bg-amber-500'], ['Rejected', t.rejected, 'bg-red-500'], ...(t.other ? [['Paused or draft', t.other, 'bg-slate-400']] : [])] as [string, number, string][] : [];
+  const rows = t ? [['Approved', t.approved, 'bg-emerald-500'], ['In review', t.pending, 'bg-amber-500'], ['Rejected', t.rejected, 'bg-red-500'], ...(t.other ? [['Paused or draft', t.other, 'bg-slate-400']] : [])] as [string, number, string][] : [];
   return (
     <Card className="p-5">
       <div className="flex items-center justify-between gap-2">

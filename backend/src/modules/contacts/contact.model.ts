@@ -40,6 +40,12 @@ const rmLeadSchema = new Schema(
     pushedStatus: { type: String, default: null },
     pushedAt: { type: Date, default: null },
     excluded: { type: Boolean, default: false },
+    // Do not call: blocks click-to-call (asked by the customer, or on the DND registry).
+    dnd: { type: Boolean, default: false },
+    // Consent to be called and to have calls recorded, as the business noted it.
+    callConsent: { type: String, enum: ['unknown', 'granted', 'refused'], default: 'unknown' },
+    recordingConsent: { type: String, enum: ['unknown', 'granted', 'refused'], default: 'unknown' },
+    lastOutcome: { type: String, default: null },
   },
   { _id: false },
 );
@@ -79,6 +85,9 @@ const contactSchema = new Schema(
       adTitle: { type: String, default: null },
       at: { type: Date, default: null },
     },
+    // Lives only in Calling: hidden from Audience, lists, campaigns and contact counts until
+    // someone moves it over, or the person writes on WhatsApp.
+    callingOnly: { type: Boolean, default: false },
     // The matching RMDialer lead (calling app), when the workspace uses the RMDialer module.
     rm: { type: rmLeadSchema, default: null },
   },
@@ -140,6 +149,7 @@ contactSchema.index({ workspaceId: 1, tags: 1 });
 contactSchema.index({ workspaceId: 1, lists: 1 });
 contactSchema.index({ workspaceId: 1, lifecycleStage: 1 });
 contactSchema.index({ workspaceId: 1, createdAt: -1 });
+contactSchema.index({ workspaceId: 1, callingOnly: 1 });
 contactSchema.index({ workspaceId: 1, 'attribution.source': 1 });
 contactSchema.index({ workspaceId: 1, 'rm.leadId': 1 }, { sparse: true });
 contactSchema.index({ workspaceId: 1, 'rm.status': 1 });
@@ -147,6 +157,9 @@ contactSchema.index({ workspaceId: 1, 'rm.nextFollowupAt': 1 });
 
 export type ContactDoc = HydratedDocument<InferSchemaType<typeof contactSchema>>;
 export const Contact = model('Contact', contactSchema);
+
+/** Add to every WhatsApp-side query (Audience, campaigns, reports): leaves out calling-only numbers. */
+export const IN_AUDIENCE = { callingOnly: { $ne: true } } as const;
 
 export function toPublicContact(c: ContactDoc | (InferSchemaType<typeof contactSchema> & { _id: unknown })) {
   return {
@@ -164,6 +177,7 @@ export function toPublicContact(c: ContactDoc | (InferSchemaType<typeof contactS
     consent: { status: c.consent?.status ?? 'unknown', source: c.consent?.source ?? null, updatedAt: c.consent?.updatedAt ?? null },
     externalId: c.externalId ?? null,
     blocked: !!c.blocked,
+    callingOnly: !!c.callingOnly,
     source: c.source ?? null,
     attribution: c.attribution?.source
       ? {

@@ -46,6 +46,8 @@ export interface SettingsPayload {
   templates: { id: string; name: string; language: string }[];
 }
 
+export type Consent = 'unknown' | 'granted' | 'refused';
+
 export interface Lead {
   id: string;
   name: string;
@@ -66,6 +68,12 @@ export interface Lead {
   products: string[];
   origin: string | null;
   leadScore: number;
+  dnd: boolean;
+  callConsent: Consent;
+  recordingConsent: Consent;
+  lastOutcome: string | null;
+  /** Also a WhatsApp contact; false means it lives only in Calling. */
+  inAudience: boolean;
   createdAt: string;
 }
 
@@ -83,9 +91,31 @@ export interface CallRow {
   employee: string | null;
   hasRecording: boolean;
   status: string | null;
+  state: string | null;
+  outcome: string | null;
+  outcomeNote: string | null;
 }
 
 export const rmBase = (workspaceId: string) => `/workspaces/${workspaceId}/rmdialer`;
+
+export const callingBase = (workspaceId: string) => `/workspaces/${workspaceId}/calling`;
+
+export interface CallingSettings {
+  provider: { key: string; label: string; connected: boolean; testedAt: string | null; lastError: string | null; fields: { key: string; label: string; hint: string; secret: boolean; required: boolean; options?: { value: string; label: string }[]; saved: boolean; value: string | null }[] };
+  /** RMDialer rings the phones because the calling company has no keys here. */
+  rmdialerCalls: boolean;
+  voice: { record: boolean; announcementText: string; announcementAudioUrl: string; requireConsent: boolean; hours: { enabled: boolean; start: string; end: string } };
+  myPhone: string | null;
+  outcomes: { key: string; label: string }[];
+  inAudience: number;
+  publicUrlReady: boolean;
+}
+
+/** The calling company, rules and outcomes. */
+export function useCallingSettings() {
+  const { workspace } = useWorkspace();
+  return useQuery({ queryKey: ['calling-settings', workspace.id], queryFn: () => api.get<CallingSettings>(`${callingBase(workspace.id)}/settings`), staleTime: 30_000 });
+}
 
 /** Settings (statuses, employees, templates, health) used across the section. */
 export function useRmSettings() {

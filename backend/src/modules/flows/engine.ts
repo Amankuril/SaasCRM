@@ -685,7 +685,10 @@ async function executeNode(rawNode: GraphNode, ctx: RunContext): Promise<StepRes
         ctx.workspace,
         contact,
         exec,
-        { type: 'products', header: render(cfg.header, ctx), text: render(cfg.text, ctx), footer: cfg.footer || undefined, catalogId: cfg.catalogId, sections: cfg.sections },
+        // One product looks better as its own card, and WhatsApp allows no header there.
+        cfg.sections.length === 1 && cfg.sections[0]!.productIds.length === 1
+          ? { type: 'product', text: render(cfg.text, ctx), footer: cfg.footer || undefined, catalogId: cfg.catalogId, productId: cfg.sections[0]!.productIds[0]! }
+          : { type: 'products', header: render(cfg.header, ctx), text: render(cfg.text, ctx), footer: cfg.footer || undefined, catalogId: cfg.catalogId, sections: cfg.sections },
         node.id,
       );
       return { kind: 'next', handle: 'next', detail: `${cfg.sections.reduce((n, sec) => n + sec.productIds.length, 0)} product(s)` };

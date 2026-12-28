@@ -12,6 +12,7 @@ import {
   type User,
   type WorkspaceSummary,
 } from '../lib/api';
+import { connectAppearance, disconnectAppearance } from '../lib/theme';
 
 interface AuthContextValue {
   status: 'loading' | 'authenticated' | 'anonymous';
@@ -95,6 +96,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [status]);
+
+  // Appearance follows the person: what the account has wins over this browser.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId || !user) return;
+    connectAppearance(user.appearance, (appearance) => void api.patch('/auth/me/preferences', { appearance }).catch(() => undefined));
+    return disconnectAppearance;
+    // Only when somebody signs in, not each time their details are read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

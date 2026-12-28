@@ -26,7 +26,7 @@ const QUALITY_FILTERS = [
   { value: 'spam', label: 'Spam' },
 ];
 
-/** Facebook Ads > Leads: every Instant Form lead with its AI score and WhatsApp follow-up. */
+/** Ads Manager > Meta Ads > Leads: every Instant Form lead with its AI score and WhatsApp follow-up. */
 export function LeadsPage() {
   const { workspace } = useWorkspace();
   const [search, setSearch] = useSearchParams();
@@ -55,7 +55,7 @@ export function LeadsPage() {
   return (
     <>
       <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-        <ArrowLeft className="size-4" /> Back to Facebook Ads
+        <ArrowLeft className="size-4" /> Back to overview
       </Link>
       <PageHeader
         title="Leads"

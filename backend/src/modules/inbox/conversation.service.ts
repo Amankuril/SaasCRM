@@ -12,6 +12,8 @@ export function messagePreview(type: string, content: Record<string, unknown>): 
   if (type === 'interactive' && content.interactiveType === 'nfm_reply') return '📝 Form submitted';
   if (type === 'flow') return `📝 Form: ${String(content.formName ?? '')}`;
   if (type === 'media' && !c.caption) return `📎 ${String(content.mediaType ?? 'file')}`;
+  if (type === 'order') return `🛒 Order: ${(Array.isArray(content.items) ? content.items : []).length} product(s)`;
+  if (type === 'product') return `🛍️ ${String(c.text || content.productName || 'Product')}`.slice(0, 160);
   if (type === 'products') return `🛍️ ${String(c.text ?? 'Products')}`.slice(0, 160);
   if (type === 'catalog') return `🛍️ ${String(c.text ?? 'Catalogue')}`.slice(0, 160);
   if (type === 'address_request') return `🏠 ${String(c.text ?? 'Address request')}`.slice(0, 160);

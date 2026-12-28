@@ -100,7 +100,8 @@ export function Card({ className, children }: { className?: string; children: Re
 type BadgeTone = 'gray' | 'green' | 'amber' | 'red' | 'blue';
 const badgeTones: Record<BadgeTone, string> = {
   gray: 'bg-slate-100 text-slate-700',
-  green: 'bg-brand-50 text-brand-700 ring-brand-600/20',
+  // Good news stays green, whatever accent colour the user chose.
+  green: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   amber: 'bg-amber-50 text-amber-800 ring-amber-600/20',
   red: 'bg-red-50 text-red-700 ring-red-600/20',
   blue: 'bg-blue-50 text-blue-700 ring-blue-600/20',
@@ -126,7 +127,7 @@ export function Spinner({ label = 'Loading…' }: { label?: string }) {
 export function Alert({ tone = 'error', children }: { tone?: 'error' | 'success' | 'info'; children: ReactNode }) {
   const styles = {
     error: 'border-red-200 bg-red-50 text-red-700',
-    success: 'border-emerald-200 bg-brand-50 text-emerald-800',
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
     info: 'border-sky-200 bg-sky-50 text-sky-800',
   }[tone];
   return (

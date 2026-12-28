@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { Contact } from './contact.model.js';
 import { stageResolver } from '../audience/stage.service.js';
-import { normalizePhone } from './contact.service.js';
+import { moveToAudience, normalizePhone } from './contact.service.js';
 import { Tag } from './tag.model.js';
 
 export const MAX_IMPORT_ROWS = 5_000;
@@ -90,10 +90,12 @@ export async function importContacts(workspaceId: Types.ObjectId, country: strin
   if (newCount) await assertWithinLimit(workspaceId, 'contacts', await Contact.countDocuments({ workspaceId }), newCount);
 
   const inserts: Record<string, unknown>[] = [];
+  const joining: Types.ObjectId[] = [];
   const updates: { filter: Record<string, unknown>; update: Record<string, unknown> }[] = [];
 
   for (const p of parsed) {
     const current = byPhone.get(p.phone);
+    if (current?.callingOnly) joining.push(current._id);
     if (!current) {
       inserts.push({
         workspaceId,
@@ -128,6 +130,9 @@ export async function importContacts(workspaceId: Types.ObjectId, country: strin
       update: { ...(Object.keys(set).length ? { $set: set } : {}), ...(p.tags.length ? { $addToSet: { tags: { $each: p.tags } } } : {}) },
     });
   }
+
+  // Numbers Calling already knew join Audience, whatever is chosen for duplicates.
+  if (joining.length) await moveToAudience(workspaceId, joining);
 
   const events: DomainEvent[] = [];
   if (inserts.length) {

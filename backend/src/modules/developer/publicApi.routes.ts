@@ -11,7 +11,7 @@ import { publish } from '../../realtime/bus.js';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { Campaign } from '../campaigns/campaign.model.js';
 import { campaignStats } from '../campaigns/campaign.service.js';
-import { Contact, type ContactDoc } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { assertStage, stageKeySchema } from '../audience/stage.service.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
 import { Tag } from '../contacts/tag.model.js';
@@ -164,7 +164,7 @@ function applyContactFields(contact: ContactDoc, input: Partial<z.infer<z.ZodObj
 publicApiRouter.get('/contacts', requireScope('contacts:read'), async (req, res) => {
   const { phone, tag, stage, ...page } = parse(contactListSchema, req.query);
   const workspaceId = req.workspace!._id;
-  const filter: Record<string, unknown> = { workspaceId };
+  const filter: Record<string, unknown> = { workspaceId, ...IN_AUDIENCE };
   if (phone) {
     const e164 = normalizePhone(phone, req.workspace!.country);
     if (!e164) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { phone: ['Enter a valid phone number.'] });
@@ -191,6 +191,7 @@ publicApiRouter.post('/contacts', requireScope('contacts:write'), idempotent, as
   const created = !contact;
   if (created) await assertWithinLimit(workspaceId, 'contacts', await Contact.countDocuments({ workspaceId }));
   contact ??= new Contact({ workspaceId, phoneE164, source: 'api' });
+  contact.callingOnly = false;
   if (input.lifecycle_stage) await assertStage(req.workspace!._id, input.lifecycle_stage, 'lifecycle_stage');
   applyContactFields(contact, input);
   let added: Types.ObjectId[] = [];

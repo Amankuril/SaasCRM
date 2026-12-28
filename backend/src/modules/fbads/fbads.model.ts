@@ -16,6 +16,8 @@ const connectionSchema = new Schema(
     fbUserName: { type: String, default: null },
     adAccountId: { type: String, default: null }, // "act_123"
     adAccountName: { type: String, default: null },
+    // The Page ads run for (chosen in Setup).
+    pageId: { type: String, default: null },
     currency: { type: String, default: null },
     timezone: { type: String, default: null },
     // Meta's account_status: 1 active, 2 disabled, 3 unsettled, 7 pending review, 9 in grace period, 101 closed…

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ChevronDown, CornerDownLeft, FileText, LayoutTemplate, Loader2, MessageCircle, Paperclip, Smile, Sparkles, StickyNote, Type, X, Zap } from 'lucide-react';
+import { ArrowUp, ChevronDown, CornerDownLeft, FileText, LayoutTemplate, Loader2, MessageCircle, Paperclip, ShoppingBag, Smile, Sparkles, StickyNote, Type, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { ButtonValueInputs, TemplateExtrasFields, emptyExtras, extrasPreview } from '../../components/TemplateSendFields';
@@ -7,6 +7,7 @@ import { Alert, Button, Input, Select, cn, errorMessage } from '../../components
 import { api, type AgentDecision, type MessageTemplate, type TemplateExtras } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover } from '../audience/shared';
+import { SendProducts } from '../catalog/SendProducts';
 import { CannedRepliesDialog } from './ChatTools';
 import { fillCanned, useCannedReplies, useTeam } from './shared';
 
@@ -25,7 +26,7 @@ const MEDIA_ACCEPT = 'image/jpeg,image/png,video/mp4,application/pdf,audio/mpeg,
 
 const mediaTypeOf = (mime: string): Attachment['mediaType'] => (mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document');
 
-export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }: { id: string; windowOpen: boolean; contactName?: string | null; aiMode: 'auto' | 'copilot' | 'off'; onOpenActions: () => void }) {
+export function Composer({ id, windowOpen, contactName, phone, aiMode, onOpenActions }: { id: string; phone: string; windowOpen: boolean; contactName?: string | null; aiMode: 'auto' | 'copilot' | 'off'; onOpenActions: () => void }) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<'reply' | 'note'>('reply');
@@ -35,6 +36,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
   const [picker, setPicker] = useState<Picker | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [managing, setManaging] = useState(false);
+  const [products, setProducts] = useState(false);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [anchor, setAnchor] = useState<{ el: HTMLElement; kind: 'mode' | 'emoji' | 'format' } | null>(null);
   const [enterToSend, setEnterToSend] = useState(() => {
@@ -373,6 +375,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
             <div className="flex items-center gap-0.5 px-2.5 pb-2.5">
               {!note &&
                 tool(upload.isPending ? 'Uploading…' : 'Attach a file', upload.isPending ? <Loader2 className="size-[18px] animate-spin" /> : <Paperclip className="size-[18px]" />, () => fileInput.current?.click(), { disabled: upload.isPending })}
+              {!note && tool('Send products', <ShoppingBag className="size-[18px]" />, () => setProducts(true))}
               {tool('Emoji', <Smile className="size-[18px]" />, (el) => setAnchor({ el, kind: 'emoji' }))}
               {!note && tool('Canned replies (/)', <Zap className="size-[18px]" />, openCanned)}
               {tool('Formatting', <Type className="size-[18px]" />, (el) => setAnchor({ el, kind: 'format' }))}
@@ -453,6 +456,7 @@ export function Composer({ id, windowOpen, contactName, aiMode, onOpenActions }:
           ))}
         </div>
       </Popover>
+      {products && <SendProducts to={phone} onClose={() => setProducts(false)} onSent={() => void queryClient.invalidateQueries({ queryKey: ['timeline', workspace.id, id] })} />}
       {managing && <CannedRepliesDialog onClose={() => setManaging(false)} />}
     </div>
   );

@@ -52,6 +52,10 @@ let hooks: IngestHooks = {};
 export function setIngestHooks(h: IngestHooks): void {
   hooks = h;
 }
+/** A call placed from Zeta Connect finished: runs the same rules as one from RMDialer. */
+export async function callFinished(contact: ContactDoc | null, call: InstanceType<typeof RmCall>): Promise<void> {
+  await hooks.onNewCall?.(contact, call);
+}
 
 async function upsertEmployee(workspaceId: WsId, p: { id: string; name: string } | null): Promise<void> {
   if (!p?.id || p.id.startsWith('name:')) return;

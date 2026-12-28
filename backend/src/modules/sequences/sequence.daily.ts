@@ -1,5 +1,5 @@
 import { logger } from '../../lib/logger.js';
-import { Contact } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact } from '../contacts/contact.model.js';
 import { addDays, localDate } from '../reminders/schedule.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import { enroll } from './sequence.engine.js';
@@ -47,7 +47,7 @@ async function runOne(seq: SequenceDoc, now: Date): Promise<number> {
     const offset = t.direction === 'before' ? t.offsetDays : t.direction === 'after' ? -t.offsetDays : 0;
     const target = addDays(today, offset); // the field date that triggers today
     const path = `customFields.${t.fieldKey}`;
-    const cursor = Contact.find({ workspaceId: seq.workspaceId, [path]: { $nin: [null, ''] } }).cursor();
+    const cursor = Contact.find({ workspaceId: seq.workspaceId, ...IN_AUDIENCE, [path]: { $nin: [null, ''] } }).cursor();
     for await (const contact of cursor) {
       const raw = ((contact.customFields ?? {}) as Record<string, unknown>)[t.fieldKey];
       const day = dayOf(raw, tz);
@@ -64,7 +64,7 @@ async function runOne(seq: SequenceDoc, now: Date): Promise<number> {
     // Last message from them N days ago (2-day window in case a day was missed).
     const to = new Date(now.getTime() - t.days * 86_400_000);
     const from = new Date(to.getTime() - 2 * 86_400_000);
-    const cursor = Contact.find({ workspaceId: seq.workspaceId, lastInboundAt: { $gte: from, $lt: to } }).cursor();
+    const cursor = Contact.find({ workspaceId: seq.workspaceId, ...IN_AUDIENCE, lastInboundAt: { $gte: from, $lt: to } }).cursor();
     for await (const contact of cursor) {
       const { result } = await enroll(seq, contact, { via: 'trigger:inactive', occurrence: `quiet:${contact.lastInboundAt!.toISOString()}` });
       if (result === 'enrolled') joined++;

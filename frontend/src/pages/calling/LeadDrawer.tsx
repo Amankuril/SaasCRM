@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Headphones, MessageSquare, Phone, PhoneCall, Send, StickyNote, Workflow } from 'lucide-react';
+import { CalendarPlus, Headphones, MessageSquare, Phone, PhoneCall, Send, StickyNote, UserPlus, Workflow } from 'lucide-react';
 import { useState } from 'react';
-import { Alert, Button, Input, Select, Spinner, errorMessage } from '../../components/ui';
+import { useToast } from '../../components/feedback';
+import { Alert, Button, Field, Input, Select, Spinner, errorMessage } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { formatPhone } from '../../lib/phone';
-import { Drawer, StatusPill, duration, rmBase, useRmSettings, when, type Lead } from './shared';
+import { Drawer, StatusPill, duration, rmBase, useRmSettings, when, type Consent, type Lead } from './shared';
+import { useClickToCall } from './CallPanel';
 import { RecordingPlayer } from './RecordingPlayer';
 
 interface Detail {
@@ -19,12 +21,6 @@ interface Detail {
 
 const ICON: Record<string, typeof Phone> = { call: Phone, remark: StickyNote, status: Workflow, followup: CalendarPlus, whatsapp: MessageSquare, appointment: CalendarPlus, transfer: Send, automation: Workflow };
 
-/** Click to call: RMDialer rings the staff phone; nothing to dial by hand. */
-export function useClickToCall() {
-  const { workspace } = useWorkspace();
-  return useMutation({ mutationFn: (p: { contactId?: string; number?: string }) => api.post<{ message?: string; devices?: number }>(`${rmBase(workspace.id)}/call`, p) });
-}
-
 export function LeadDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { workspace, can } = useWorkspace();
   const qc = useQueryClient();
@@ -36,6 +32,9 @@ export function LeadDrawer({ id, onClose }: { id: string; onClose: () => void })
     void qc.invalidateQueries({ queryKey: ['rm-leads', workspace.id] });
   };
   const call = useClickToCall();
+  const patch = useMutation({ mutationFn: (b: { dnd?: boolean; callConsent?: Consent; recordingConsent?: Consent; assignedTo?: string | null }) => api.patch(`${rmBase(workspace.id)}/leads/${id}`, b), onSuccess: refresh });
+  const toAudience = useMutation({ mutationFn: () => api.post(`${rmBase(workspace.id)}/leads/bulk`, { ids: [id], action: 'audience' }), onSuccess: () => (refresh(), toast.success('Added to Audience.')) });
+  const toast = useToast();
   const setStatus = useMutation({ mutationFn: (status: string) => api.patch(`${rmBase(workspace.id)}/leads/${id}`, { status }), onSuccess: refresh });
   const [remark, setRemark] = useState('');
   const addRemark = useMutation({ mutationFn: () => api.post(`${rmBase(workspace.id)}/leads/${id}/remarks`, { text: remark }), onSuccess: () => (setRemark(''), refresh()) });
@@ -51,7 +50,7 @@ export function LeadDrawer({ id, onClose }: { id: string; onClose: () => void })
       onClose={onClose}
       actions={
         d && can('messages:send') ? (
-          <Button variant="secondary" loading={call.isPending} onClick={() => call.mutate({ contactId: id })}>
+          <Button variant="secondary" loading={call.isPending} disabled={d.lead.dnd || d.lead.callConsent === 'refused'} onClick={() => call.mutate({ contactId: id })}>
             <PhoneCall className="size-4" /> Call
           </Button>
         ) : null
@@ -61,12 +60,10 @@ export function LeadDrawer({ id, onClose }: { id: string; onClose: () => void })
       {detail.error && <div className="p-5"><Alert>{errorMessage(detail.error)}</Alert></div>}
       {d && (
         <div className="space-y-5 p-5">
-          {call.isSuccess && <Alert tone="success">{call.data?.message ?? 'Ringing your phone in RMDialer.'}</Alert>}
-          {call.error && <Alert>{errorMessage(call.error)}</Alert>}
+          {(d.lead.dnd || d.lead.callConsent === 'refused') && <Alert>{d.lead.dnd ? 'Do not call: this person must not be called.' : 'This person said no to calls.'}</Alert>}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="text-slate-700 tabular-nums">{formatPhone(d.lead.phone)}</span>
             {d.lead.source && <span className="text-slate-500">{[d.lead.source, d.lead.subSource].filter(Boolean).join(' · ')}</span>}
-            {d.lead.assignedTo && <span className="text-slate-500">Assigned to {d.lead.assignedTo}</span>}
             <span className="text-slate-500">Score {d.lead.leadScore}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -82,7 +79,39 @@ export function LeadDrawer({ id, onClose }: { id: string; onClose: () => void })
               <StatusPill status={d.lead.status} statuses={statuses} />
             )}
           </div>
-          {setStatus.error && <Alert>{errorMessage(setStatus.error)}</Alert>}
+          {(setStatus.error ?? patch.error ?? toAudience.error) && <Alert>{errorMessage(setStatus.error ?? patch.error ?? toAudience.error)}</Alert>}
+          {edit && (
+            <div className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
+              <Field label="Caller" htmlFor="ld-assign">
+                <Select id="ld-assign" value={d.lead.assignedToId ?? ''} disabled={!can('conversations:assign') || patch.isPending} onChange={(e) => patch.mutate({ assignedTo: e.target.value || null })}>
+                  <option value="">Nobody</option>
+                  {settings.data?.employees.map((e) => <option key={e.rmUserId} value={e.rmUserId}>{e.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Calls" htmlFor="ld-consent">
+                <Select id="ld-consent" value={d.lead.dnd ? 'dnd' : d.lead.callConsent} disabled={patch.isPending} onChange={(e) => patch.mutate(e.target.value === 'dnd' ? { dnd: true } : { dnd: false, callConsent: e.target.value as Consent })}>
+                  <option value="unknown">Not asked</option>
+                  <option value="granted">Agreed to calls</option>
+                  <option value="refused">Said no to calls</option>
+                  <option value="dnd">Do not call (DND)</option>
+                </Select>
+              </Field>
+              <Field label="Recording" htmlFor="ld-rec">
+                <Select id="ld-rec" value={d.lead.recordingConsent} disabled={patch.isPending} onChange={(e) => patch.mutate({ recordingConsent: e.target.value as Consent })}>
+                  <option value="unknown">Not asked</option>
+                  <option value="granted">Agreed to recording</option>
+                  <option value="refused">Do not record</option>
+                </Select>
+              </Field>
+              <div className="flex flex-col justify-end">
+                {d.lead.inAudience ? (
+                  <p className="pb-2 text-sm text-slate-500">Also in Audience</p>
+                ) : (
+                  <Button variant="secondary" loading={toAudience.isPending} onClick={() => toAudience.mutate()}><UserPlus className="size-4" /> Add to Audience</Button>
+                )}
+              </div>
+            </div>
+          )}
 
           <dl className="grid grid-cols-3 gap-3 text-sm">
             <div className="rounded-lg bg-slate-50 p-3"><dt className="text-xs text-slate-500">Calls</dt><dd className="font-medium tabular-nums">{d.stats.calls}</dd></div>
@@ -107,10 +136,10 @@ export function LeadDrawer({ id, onClose }: { id: string; onClose: () => void })
 
           {edit && (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-              <textarea className="block w-full rounded-lg border border-slate-300 p-2 text-sm" rows={2} placeholder="Write a remark (also sent to RMDialer)" value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={2000} />
+              <textarea className="block w-full rounded-lg border border-slate-300 p-2 text-sm" rows={2} placeholder="Write a note" value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={2000} />
               <div className="flex flex-wrap items-center gap-2">
                 <Button disabled={!remark.trim()} loading={addRemark.isPending} onClick={() => addRemark.mutate()}>
-                  Add remark
+                  Add note
                 </Button>
                 <Input type="datetime-local" className="w-56" aria-label="Follow-up time" value={due} onChange={(e) => setDue(e.target.value)} />
                 <Button variant="secondary" disabled={!due} loading={addFollowup.isPending} onClick={() => addFollowup.mutate()}>

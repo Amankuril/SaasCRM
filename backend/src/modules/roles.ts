@@ -33,6 +33,9 @@ const PERMISSIONS = {
   // Calling (RMDialer): agents see their own leads and calls; managers see all; settings for owner/admin.
   'calling:view': ['owner', 'admin', 'manager', 'agent', 'analyst'],
   'calling:manage': ['owner', 'admin'],
+  // Catalog and WhatsApp orders.
+  'catalog:manage': ['owner', 'admin', 'manager'],
+  'orders:manage': ['owner', 'admin', 'manager', 'agent'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -37,6 +37,10 @@ export interface JobPayloads {
   'rm.sync': { workspaceId: string; mode: 'full' | 'delta' };
   'rm.push': { workspaceId: string; pushId: string };
   'rm.tick': Record<string, never>;
+  'catalog.sync': { workspaceId: string };
+  'notices.email': Record<string, never>;
+  'googleads.leads': Record<string, never>;
+  'catalog.tick': Record<string, never>;
 }
 export type JobName = keyof JobPayloads;
 
@@ -74,6 +78,10 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'rm.sync': 'rm-sync',
   'rm.push': 'rm-push',
   'rm.tick': 'rm-tick',
+  'catalog.sync': 'catalog-sync',
+  'notices.email': 'notices-email',
+  'googleads.leads': 'googleads-leads',
+  'catalog.tick': 'catalog-tick',
 };
 
 const CONCURRENCY: Record<JobName, number> = {
@@ -103,6 +111,10 @@ const CONCURRENCY: Record<JobName, number> = {
   'rm.sync': 2,
   'rm.push': 5,
   'rm.tick': 1,
+  'catalog.sync': 3,
+  'notices.email': 1,
+  'googleads.leads': 1,
+  'catalog.tick': 1,
 };
 
 const DEFAULT_JOB_OPTIONS: JobsOptions = {

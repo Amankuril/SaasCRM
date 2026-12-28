@@ -16,9 +16,9 @@ import { canViewAll, visibilityFilter } from '../inbox/conversation.service.js';
 import { RmCall, RmEmployee } from '../rmdialer/rm.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { importContacts, importSchema } from './contact.import.js';
-import { CONSENT_STATUSES, Contact, toPublicContact } from './contact.model.js';
+import { IN_AUDIENCE, CONSENT_STATUSES, Contact, toPublicContact } from './contact.model.js';
 import { assertStage, stageKeySchema } from '../audience/stage.service.js';
-import { normalizePhone } from './contact.service.js';
+import { moveToAudience, normalizePhone } from './contact.service.js';
 import { ContactList } from './contactList.model.js';
 import { Tag } from './tag.model.js';
 import { csvCell } from '../../lib/csv.js';
@@ -26,6 +26,8 @@ import { deleteContactsData } from '../audience/audience.service.js';
 import { ContactEvent } from './contactEvent.model.js';
 import { ConversationCycle } from '../analytics/analytics.model.js';
 import { Appointment } from '../appointments/appointment.model.js';
+import { Order } from '../commerce/commerce.model.js';
+import { formatMoney } from '../commerce/money.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { listStages } from '../audience/stage.service.js';
 import { User } from '../auth/user.model.js';
@@ -75,7 +77,7 @@ export const contactRouter = Router({ mergeParams: true });
 contactRouter.get('/', requirePermission('workspace:read'), async (req, res) => {
   const { q, tag, stage, list, consent, page, limit } = parse(listSchema, req.query);
   const workspaceId = req.workspace!._id;
-  const filter: Record<string, unknown> = { workspaceId };
+  const filter: Record<string, unknown> = { workspaceId, ...IN_AUDIENCE };
   if (stage) filter.lifecycleStage = stage;
   if (list) filter.lists = objectId(list, 'List');
   if (consent) filter['consent.status'] = consent;
@@ -100,7 +102,7 @@ contactRouter.get('/export', requirePermission('contacts:export'), async (req, r
   const list = listId ? await ContactList.findOne({ _id: listId, workspaceId }).lean() : null;
   if (listId && !list) throw notFound('List not found.');
   const [contacts, tags] = await Promise.all([
-    Contact.find({ workspaceId, ...(listId ? { lists: listId } : {}) }).sort({ createdAt: 1 }).lean(),
+    Contact.find({ workspaceId, ...IN_AUDIENCE, ...(listId ? { lists: listId } : {}) }).sort({ createdAt: 1 }).lean(),
     Tag.find({ workspaceId }).lean(),
   ]);
   const tagName = new Map(tags.map((t) => [t._id.toString(), t.name]));
@@ -152,22 +154,30 @@ contactRouter.post('/', requirePermission('contacts:manage'), async (req, res) =
   const workspaceId = req.workspace!._id;
   const phoneE164 = normalizePhone(input.phone, req.workspace!.country);
   if (!phoneE164) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { phone: ['Enter a valid phone number.'] });
-  if (await Contact.exists({ workspaceId, phoneE164 })) throw conflict('CONTACT_EXISTS', 'A contact with this phone number already exists.');
-  await assertWithinLimit(workspaceId, 'contacts', await Contact.countDocuments({ workspaceId }));
+  // Known only to Calling: adding it here moves that same person into Audience.
+  const callingLead = await Contact.findOne({ workspaceId, phoneE164, callingOnly: true });
+  if (!callingLead && (await Contact.exists({ workspaceId, phoneE164 }))) throw conflict('CONTACT_EXISTS', 'A contact with this phone number already exists.');
+  if (!callingLead) await assertWithinLimit(workspaceId, 'contacts', await Contact.countDocuments({ workspaceId }));
   if (input.lifecycleStage) await assertStage(workspaceId, input.lifecycleStage);
 
-  const contact = await Contact.create({
+  const values = {
     workspaceId,
     phoneE164,
-    name: input.name ?? null,
-    email: input.email ?? null,
+    name: input.name ?? callingLead?.name ?? null,
+    email: input.email ?? callingLead?.email ?? null,
     lifecycleStage: input.lifecycleStage ?? 'new',
     tags: await validTags(workspaceId, input.tags ?? []),
     ownerId: await validOwner(workspaceId, input.ownerId ?? null),
     customFields: input.customFields ?? {},
     ...(input.consentStatus ? { consent: { status: input.consentStatus, source: 'manual', updatedAt: new Date() } } : {}),
     source: 'manual',
-  });
+  };
+  const contact = callingLead ?? new Contact(values);
+  if (callingLead) {
+    callingLead.set({ ...values, callingOnly: false });
+    await moveToAudience(workspaceId, [callingLead._id]);
+  }
+  await contact.save();
   await onTagsAdded(workspaceId, contact._id, contact.tags);
   await emitEvent(workspaceId, 'contact.created', async () => ({ contact: await contactPayload(workspaceId, contact._id) }));
   publish(req.workspace!.id as string, { type: 'contacts.changed' });
@@ -249,13 +259,14 @@ contactRouter.get('/:contactId/profile', requirePermission('workspace:read'), as
   const hidden = !conv && !!(await Conversation.exists({ workspaceId, contactId }));
   const employees = viewAll ? null : (await RmEmployee.find({ workspaceId, userId: req.user!._id }).select('rmUserId').lean()).map((e) => e.rmUserId);
   const callFilter = { workspaceId, $or: [{ contactId }, { phoneE164: contact.phoneE164 }], ...(employees ? { 'employee.id': { $in: employees } } : {}) };
-  const [messages, calls, callCount, appointments, followUps, notes] = await Promise.all([
+  const [messages, calls, callCount, appointments, followUps, notes, orders] = await Promise.all([
     conv ? Message.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId, contactId } }, { $group: { _id: '$direction', n: { $sum: 1 } } }]) : [],
     RmCall.find(callFilter).sort({ callAt: -1 }).limit(50).select('callType callAt durationSeconds connected employee').lean(),
     RmCall.countDocuments(callFilter),
     Appointment.find({ workspaceId, contactId }).sort({ startAt: -1 }).limit(50).select('service startAt status').lean(),
     FollowUp.find({ workspaceId, contactId }).sort({ status: -1, dueAt: 1 }).limit(50).select('dueAt note status').lean(),
     conv ? ConversationNote.find({ workspaceId, conversationId: conv._id }).sort({ createdAt: -1 }).limit(50).lean() : [],
+    Order.find({ workspaceId, contactId }).sort({ createdAt: -1 }).limit(50).select('number items total currency status createdAt').lean(),
   ]);
   const authors = new Map((await User.find({ _id: { $in: notes.map((n) => n.authorId).filter(Boolean) } }).select('name').lean()).map((u) => [String(u._id), u.name]));
   const count = (d: string) => messages.find((m) => m._id === d)?.n ?? 0;
@@ -265,6 +276,7 @@ contactRouter.get('/:contactId/profile', requirePermission('workspace:read'), as
     callCount,
     calls: calls.map((c) => ({ id: String(c._id), type: c.callType, at: c.callAt, seconds: c.durationSeconds, connected: c.connected, by: c.employee?.name ?? null })),
     appointments: appointments.map((a) => ({ id: String(a._id), service: a.service, startAt: a.startAt, status: a.status })),
+    orders: orders.map((o) => ({ id: String(o._id), number: `#${o.number}`, items: o.items.reduce((n, i) => n + i.quantity, 0), total: formatMoney(o.total, o.currency), status: o.status, at: o.createdAt })),
     followUps: followUps.map((f) => ({ id: String(f._id), dueAt: f.dueAt, note: f.note, status: f.status })),
     notes: notes.map((n) => ({ id: String(n._id), body: n.body, by: n.authorId ? (authors.get(String(n.authorId)) ?? 'A teammate') : (n.authorLabel ?? 'Automation'), at: n.createdAt })),
   });

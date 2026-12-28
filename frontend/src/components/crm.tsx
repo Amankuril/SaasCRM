@@ -7,7 +7,7 @@ import { cn } from './ui';
 
 /** Dot, text and soft background classes per stage colour. */
 export const STAGE_TONE: Record<StageColor, { dot: string; text: string; soft: string }> = {
-  green: { dot: 'bg-brand-500', text: 'text-brand-600', soft: 'bg-brand-50 text-brand-700' },
+  green: { dot: 'bg-emerald-500', text: 'text-emerald-600', soft: 'bg-emerald-50 text-emerald-700' },
   orange: { dot: 'bg-orange-500', text: 'text-orange-600', soft: 'bg-orange-50 text-orange-700' },
   amber: { dot: 'bg-amber-500', text: 'text-amber-600', soft: 'bg-amber-50 text-amber-800' },
   yellow: { dot: 'bg-yellow-500', text: 'text-yellow-600', soft: 'bg-yellow-50 text-yellow-800' },

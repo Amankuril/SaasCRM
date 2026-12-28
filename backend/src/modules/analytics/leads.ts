@@ -1,12 +1,12 @@
 import type { Types } from 'mongoose';
 import { Appointment } from '../appointments/appointment.model.js';
-import { Contact } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact } from '../contacts/contact.model.js';
 
 /** Stages and RMDialer statuses that mean the lead became a paying customer. */
 const WON_STAGES = ['payment_made', 'converted'];
 const WON_RM = ['Won', 'Clinic'];
 
-const SOURCE_LABEL: Record<string, string> = { ad: 'Facebook or Instagram ad', broadcast: 'Broadcast reply', direct: 'Direct message', whatsapp: 'WhatsApp message', manual: 'Added by hand', import: 'File import', api: 'API', booking_page: 'Booking page', rmdialer: 'Calling app' };
+const SOURCE_LABEL: Record<string, string> = { ad: 'Facebook or Instagram ad', broadcast: 'Broadcast reply', direct: 'Direct message', whatsapp: 'WhatsApp message', manual: 'Added by hand', import: 'File import', api: 'API', booking_page: 'Booking page', rmdialer: 'Calling app', calling: 'Calling' };
 const label = (key: string) => SOURCE_LABEL[key] ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /**
@@ -14,7 +14,7 @@ const label = (key: string) => SOURCE_LABEL[key] ?? key.replace(/_/g, ' ').repla
  * reached it or a later one, so the funnel never grows on the way down.
  */
 export async function leadReport(workspaceId: Types.ObjectId, since: Date, until: Date) {
-  const inRange = { workspaceId, createdAt: { $gte: since, $lt: until } };
+  const inRange = { workspaceId, ...IN_AUDIENCE, createdAt: { $gte: since, $lt: until } };
   // Joined in the database, so a large import never loads into memory.
   const rows = await Contact.aggregate<{ _id: { source: string; step: number }; n: number }>([
     { $match: inRange },

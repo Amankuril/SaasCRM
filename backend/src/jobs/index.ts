@@ -20,6 +20,11 @@ import { pullAllCalendars } from '../modules/integrations/calendarPull.service.j
 import { processRmEvent } from '../modules/rmdialer/rm.ingest.js';
 import { processRmSync, scheduleSyncs } from '../modules/rmdialer/rm.sync.js';
 import { processRmPush } from '../modules/rmdialer/rm.push.js';
+import { pullAllLeads } from '../modules/googleads/googleads.service.js';
+import { sendNoticeEmails } from '../modules/workspaces/noticeEmails.js';
+import { commerceTick } from '../modules/commerce/commerce.tick.js';
+import { processCatalogSync } from '../modules/commerce/catalog.service.js';
+import { reconcileCalls } from '../modules/calling/call.service.js';
 import { rmAutomationTick } from '../modules/rmdialer/rm.automation.js';
 import '../modules/rmdialer/rm.listeners.js';
 import { sendClinicReminders } from '../modules/appointments/clinic.service.js';
@@ -105,6 +110,21 @@ registerProcessor('rm.push', processRmPush);
 registerProcessor('rm.tick', async () => {
   await scheduleSyncs();
   await rmAutomationTick();
+  await reconcileCalls();
   await sendClinicReminders();
 });
 registerRepeating('rm.tick', 60_000);
+// Google Ads lead forms become contacts.
+registerProcessor('googleads.leads', async () => {
+  await pullAllLeads();
+});
+registerRepeating('googleads.leads', 10 * 60_000);
+// Emails about chats, orders and leads, for people who switched them on.
+registerProcessor('notices.email', async () => {
+  await sendNoticeEmails();
+});
+registerRepeating('notices.email', 5 * 60_000);
+// Catalog: send changed products to Meta, then read its verdict; and unpaid payment links.
+registerProcessor('catalog.sync', processCatalogSync);
+registerProcessor('catalog.tick', commerceTick);
+registerRepeating('catalog.tick', 5 * 60_000);

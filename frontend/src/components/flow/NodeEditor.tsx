@@ -9,6 +9,7 @@ import { TemplateExtrasFields, emptyExtras, extrasPreview } from '../TemplateSen
 import { Button, Field, Input, Select, errorMessage } from '../ui';
 import { VariableRow } from '../VariableRow';
 import { NODE_META, WEEKDAYS, formatBytes } from './meta';
+import { ProductPicker, useCatalogSettings } from '../../pages/catalog/shared';
 
 type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -183,7 +184,7 @@ export function NodeEditor({
             <Field label="Thumbnail product ID (optional)" htmlFor="cat-p" hint="The product's retailer ID. Empty uses the first catalogue item.">
               <Input id="cat-p" maxLength={100} value={d.thumbnailProductId ?? ''} onChange={(e) => set({ thumbnailProductId: e.target.value })} />
             </Field>
-            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Needs a catalogue connected to your WhatsApp number in Meta Commerce Manager.</p>
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Needs a catalog connected in Catalog → Settings.</p>
           </>
         )}
         {node.type === 'rating' && (
@@ -590,6 +591,12 @@ function ProductsForm({ d, set }: { d: Data; set: (p: Data) => void }) {
   const sections: { title: string; productIds: string[] }[] = d.sections ?? [{ title: 'Products', productIds: [] }];
   const update = (i: number, patch: Partial<(typeof sections)[number]>) => set({ sections: sections.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const total = sections.reduce((n, sec) => n + sec.productIds.length, 0);
+  const connected = useCatalogSettings().data?.catalog?.id;
+  useEffect(() => {
+    if (connected && !d.catalogId) set({ catalogId: connected });
+    // Only when the step has no catalog yet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected]);
   return (
     <>
       <Field label="Header" htmlFor="mp-h">
@@ -599,17 +606,18 @@ function ProductsForm({ d, set }: { d: Data; set: (p: Data) => void }) {
       <Field label="Footer (optional)" htmlFor="mp-f">
         <Input id="mp-f" maxLength={60} value={d.footer ?? ''} onChange={(e) => set({ footer: e.target.value })} />
       </Field>
-      <Field label="Catalogue ID" htmlFor="mp-c" hint="Meta Commerce Manager → your catalogue → Settings. Numbers only.">
+      <Field label="Catalogue ID" htmlFor="mp-c" hint="Filled in from your connected catalog. Numbers only.">
         <Input id="mp-c" inputMode="numeric" value={d.catalogId ?? ''} onChange={(e) => set({ catalogId: e.target.value.replace(/\D/g, '') })} />
       </Field>
       {sections.map((sec, i) => (
         <RuleBox key={i} onRemove={sections.length > 1 ? () => set({ sections: sections.filter((_, j) => j !== i) }) : undefined}>
           <Input aria-label="Section title" placeholder="Section title, e.g. Best sellers" maxLength={24} value={sec.title} onChange={(e) => update(i, { title: e.target.value })} />
+          <ProductPicker value={sec.productIds} max={Math.max(sec.productIds.length, 30 - total + sec.productIds.length)} onChange={(productIds) => update(i, { productIds })} />
           <textarea
             aria-label="Product SKUs"
-            rows={3}
+            rows={2}
             className={textarea}
-            placeholder={'Product retailer IDs (SKUs), one per line or comma-separated\nSKU-101\nSKU-102'}
+            placeholder="SKUs, one per line"
             value={sec.productIds.join('\n')}
             onChange={(e) => update(i, { productIds: e.target.value.split(/[\n,]/).map((x) => x.trim()).filter((x, k, all) => x !== '' || k === all.length - 1) })}
             onBlur={(e) => update(i, { productIds: [...new Set(e.target.value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean))] })}
@@ -622,7 +630,7 @@ function ProductsForm({ d, set }: { d: Data; set: (p: Data) => void }) {
         </button>
       )}
       <p className={total > 30 ? 'text-xs text-red-600' : 'text-xs text-slate-500'}>{total} of max 30 products. Customers can browse them and add to cart inside WhatsApp.</p>
-      <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Needs a catalogue connected to your WhatsApp number in Meta Commerce Manager. Use each product's retailer ID (SKU).</p>
+      <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Needs a catalog connected in Catalog → Settings. One product is sent as a single product card, without the header.</p>
     </>
   );
 }

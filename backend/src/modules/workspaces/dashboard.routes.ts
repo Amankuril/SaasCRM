@@ -5,7 +5,7 @@ import { logger } from '../../lib/logger.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { getEntitlements } from '../billing/billing.service.js';
 import { Campaign } from '../campaigns/campaign.model.js';
-import { Contact } from '../contacts/contact.model.js';
+import { IN_AUDIENCE, Contact } from '../contacts/contact.model.js';
 import { ApiKey, WebhookEndpoint } from '../developer/developer.model.js';
 import { Flow } from '../flows/flow.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
@@ -14,15 +14,17 @@ import { Message } from '../messages/message.model.js';
 import { outboundStats } from '../messages/outboundStats.js';
 import { ReminderRecord, ReminderSend, ReminderSetup } from '../reminders/reminder.model.js';
 import { AutoReply } from '../autoreplies/autoReply.model.js';
+import { Order } from '../commerce/commerce.model.js';
 import { can, type Role } from '../roles.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { credentialsOf, getConnection, markConnectionAuthError } from '../whatsapp/connection.service.js';
 import { ProviderError, type AccountHealth } from '../whatsapp/provider/types.js';
-import { RmIntegration } from '../rmdialer/rm.model.js';
+import { RmEmployee, RmIntegration } from '../rmdialer/rm.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
 import { TIER_LIMIT } from '../whatsapp/overview.routes.js';
 import { dashboardSummary } from './dashboardSummary.js';
+import { noticesFor } from './notifications.js';
 
 const DAY = 86_400_000;
 
@@ -52,7 +54,7 @@ async function overview(workspaceId: Types.ObjectId, timeZone: string, range: Ra
   const now = Date.now();
   const { since, prevSince } = windowOf(range, timeZone);
   const [contacts, conversationsToday, conversationsWeek, out, activeFlows, campaignsRunning, openChats] = await Promise.all([
-    Contact.countDocuments({ workspaceId }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE }),
     Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: startOfToday(timeZone) } }),
     Conversation.countDocuments({ workspaceId, lastMessageAt: { $gte: since } }),
     // Same counting as Analytics: every attempt is "sent", failures included.
@@ -65,15 +67,15 @@ async function overview(workspaceId: Types.ObjectId, timeZone: string, range: Ra
   // The period before, for "vs the period before".
   const [prevOut, newContacts, prevNewContacts, activeCustomers, optedOut, activeReminders, remindersDue, received, keywordTriggers, stageRows] = await Promise.all([
     outboundStats(workspaceId, prevSince, since),
-    Contact.countDocuments({ workspaceId, createdAt: { $gte: since } }),
-    Contact.countDocuments({ workspaceId, createdAt: { $gte: prevSince, $lt: since } }),
-    Contact.countDocuments({ workspaceId, lastInboundAt: { $gte: since } }),
-    Contact.countDocuments({ workspaceId, 'consent.status': 'opted_out' }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE, createdAt: { $gte: since } }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE, createdAt: { $gte: prevSince, $lt: since } }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE, lastInboundAt: { $gte: since } }),
+    Contact.countDocuments({ workspaceId, ...IN_AUDIENCE, 'consent.status': 'opted_out' }),
     ReminderSetup.countDocuments({ workspaceId, status: 'active' }),
     ReminderRecord.countDocuments({ workspaceId, status: 'active', nextRunAt: { $gte: new Date(now), $lte: new Date(now + 7 * DAY) } }),
     Message.countDocuments({ workspaceId, direction: 'inbound', createdAt: { $gte: since } }),
     AutoReply.countDocuments({ workspaceId, active: true }),
-    Contact.aggregate<{ _id: string | null; n: number }>([{ $match: { workspaceId } }, { $group: { _id: '$lifecycleStage', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
+    Contact.aggregate<{ _id: string | null; n: number }>([{ $match: { workspaceId, ...IN_AUDIENCE } }, { $group: { _id: '$lifecycleStage', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
   ]);
   return {
     range,
@@ -236,61 +238,9 @@ dashboardRouter.get('/summary', requirePermission('workspace:read'), async (req,
   res.json(await dashboardSummary(req, RANGES[range]));
 });
 
-/** Things that need attention, for the bell in the top bar. Derived live, nothing is stored. */
+/** The bell: what needs attention, without the groups this person switched off. */
 dashboardRouter.get('/notifications', requirePermission('workspace:read'), async (req, res) => {
-  const workspace = req.workspace!;
-  const workspaceId = workspace._id;
-  const now = new Date();
-  const week = new Date(now.getTime() - 7 * DAY);
-  const [conn, e, unassigned, waiting, failedCampaigns, rejectedTemplates, failedReminders, appointments] = await Promise.all([
-    getConnection(workspaceId),
-    getEntitlements(workspaceId),
-    Conversation.countDocuments({ workspaceId, status: { $ne: 'resolved' }, assigneeId: null, unreadCount: { $gt: 0 } }),
-    Conversation.countDocuments({ workspaceId, status: { $ne: 'resolved' }, awaitingHuman: true }),
-    Campaign.find({ workspaceId, status: 'failed', updatedAt: { $gte: week } }).sort({ updatedAt: -1 }).limit(3).select('name updatedAt').lean(),
-    MessageTemplate.find({ workspaceId, status: 'REJECTED', updatedAt: { $gte: week } }).sort({ updatedAt: -1 }).limit(3).select('name updatedAt').lean(),
-    ReminderSend.countDocuments({ workspaceId, status: 'failed', updatedAt: { $gte: week } }),
-    Appointment.countDocuments({ workspaceId, status: { $in: ['scheduled', 'confirmed'] }, startAt: { $gte: now, $lte: new Date(now.getTime() + DAY) } }),
-  ]);
-
-  const items: { id: string; tone: 'red' | 'amber' | 'blue'; title: string; detail: string; path: string; at: Date | null }[] = [];
-  const s = e.subscription;
-  if (!conn) items.push({ id: 'wa-none', tone: 'amber', title: 'Connect your WhatsApp number', detail: 'Messages cannot be sent or received until a number is connected.', path: 'whatsapp', at: null });
-  else if (conn.status === 'error') items.push({ id: 'wa-error', tone: 'red', title: 'WhatsApp is disconnected', detail: conn.lastError ?? 'Reconnect the number to resume messaging.', path: 'whatsapp', at: conn.updatedAt });
-  else if (conn.qualityRating === 'RED' || conn.qualityRating === 'YELLOW') {
-    items.push({ id: `wa-quality-${conn.qualityRating}`, tone: conn.qualityRating === 'RED' ? 'red' : 'amber', title: `Quality rating is ${conn.qualityRating === 'RED' ? 'low' : 'medium'}`, detail: 'Customers are blocking or reporting your messages. Review recent broadcasts.', path: '', at: conn.lastSyncAt ?? null });
-  }
-  if (conn?.status === 'connected' && conn.templateSync?.lastError) {
-    items.push({ id: `template-sync-${conn.templateSync.lastErrorCode ?? 'error'}`, tone: 'amber', title: 'Template statuses could not be refreshed', detail: conn.templateSync.lastError, path: 'templates', at: conn.templateSync.lastAttemptAt ?? null });
-  }
-  if (failedReminders > 0) items.push({ id: `reminders-failed-${failedReminders}`, tone: 'amber', title: `${failedReminders} date reminder(s) failed this week`, detail: 'Open Date reminders to see the reason and send again.', path: 'reminders', at: null });
-  if (!e.access) items.push({ id: `plan-${s.status}`, tone: 'red', title: 'Subscription inactive', detail: 'Sending, broadcasts and automations are paused. Choose a plan to resume.', path: 'billing', at: s.endedAt ?? null });
-  else if (s.status === 'past_due') items.push({ id: 'plan-past-due', tone: 'amber', title: 'Payment failed', detail: 'Update your payment to keep the plan active.', path: 'billing', at: null });
-  else if (s.status === 'trialing' && s.trialEndsAt && s.trialEndsAt.getTime() - now.getTime() < 5 * DAY) {
-    items.push({ id: 'plan-trial', tone: 'amber', title: `Trial ends in ${Math.max(0, Math.ceil((s.trialEndsAt.getTime() - now.getTime()) / DAY))} day(s)`, detail: 'Choose a plan to keep sending.', path: 'billing', at: null });
-  }
-  if (waiting > 0) items.push({ id: `chats-waiting-${waiting}`, tone: 'red', title: `${waiting} chat(s) waiting for a human`, detail: 'A flow or the AI agent handed these over to your team.', path: 'inbox?v=waiting', at: null });
-  if (unassigned > 0) items.push({ id: `chats-unassigned-${unassigned}`, tone: 'blue', title: `${unassigned} unassigned chat(s) with new messages`, detail: 'Nobody has picked these up yet.', path: 'inbox?v=unassigned', at: null });
-  for (const c of failedCampaigns) items.push({ id: `campaign-${c._id.toString()}`, tone: 'red', title: `Broadcast failed: ${c.name}`, detail: 'Open the broadcast to see why and retry.', path: `broadcast/campaigns/${c._id.toString()}`, at: c.updatedAt });
-  for (const t of rejectedTemplates) items.push({ id: `template-${t._id.toString()}`, tone: 'amber', title: `Template rejected: ${t.name}`, detail: 'Meta did not approve this template. Edit and resubmit it.', path: 'templates', at: t.updatedAt });
-  if (appointments > 0) items.push({ id: `appointments-${appointments}`, tone: 'blue', title: `${appointments} appointment(s) in the next 24 hours`, detail: 'See who is coming in.', path: 'flows?tab=appointments', at: null });
-
-  // Calling (RMDialer): sync health, overdue follow-ups, new leads nobody called.
-  const rm = await RmIntegration.findOne({ workspaceId }).lean();
-  if (rm && rm.status !== 'setup' && rm.status !== 'paused') {
-    if (rm.status === 'error') {
-      const expired = /expired|plan/i.test(rm.lastError ?? '');
-      items.push({ id: `rm-${expired ? 'plan' : 'token'}`, tone: 'red', title: expired ? 'RMDialer plan expired' : 'RMDialer token stopped working', detail: rm.lastError ?? 'Open Calling → Settings and paste a fresh API token.', path: 'calling/settings', at: rm.lastErrorAt ?? null });
-    } else if (rm.healthAlertAt && (!rm.lastEventAt || rm.healthAlertAt > rm.lastEventAt)) {
-      items.push({ id: `rm-webhook-${rm.healthAlertAt.getTime()}`, tone: 'amber', title: 'No live call updates from RMDialer', detail: 'In RMDialer → Post Data, press Resume on any paused event. We keep catching up every night.', path: 'calling/settings', at: rm.healthAlertAt });
-    }
-    const [overdue, uncalled] = await Promise.all([
-      FollowUp.countDocuments({ workspaceId, status: 'open', dueAt: { $lt: now } }),
-      Contact.countDocuments({ workspaceId, 'rm.origin': { $ne: null }, 'rm.callCount': { $in: [0, null] }, 'rm.excluded': { $ne: true }, createdAt: { $gte: new Date(now.getTime() - DAY), $lt: new Date(now.getTime() - (rm.speedToLeadMinutes ?? 5) * 60_000) } }),
-    ]);
-    if (overdue > 0) items.push({ id: `rm-overdue-${overdue}`, tone: 'amber', title: `${overdue} follow-up(s) overdue`, detail: 'Call these leads back.', path: 'calling/followups?bucket=overdue', at: null });
-    if (uncalled > 0) items.push({ id: `rm-uncalled-${uncalled}`, tone: 'red', title: `${uncalled} new lead(s) not called yet`, detail: `Nobody called them within ${rm.speedToLeadMinutes ?? 5} minutes.`, path: 'calling/leads?called=no&range=today', at: null });
-  }
-
-  res.json({ notifications: items });
+  const muted = new Set<string>(req.user!.notify?.muted ?? []);
+  const items = await noticesFor(req.workspace!, { userId: req.user!._id, role: req.membership!.role as Role });
+  res.json({ notifications: items.filter((n) => n.group === 'account' || !muted.has(n.group)) });
 });

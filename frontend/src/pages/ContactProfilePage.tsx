@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarCheck, CalendarClock, Check, MessageSquare, PhoneCall, Plus, StickyNote } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, CalendarClock, Check, MessageSquare, PhoneCall, Plus, StickyNote, ShoppingCart } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { MetricCard, num } from '../components/charts';
@@ -127,6 +127,13 @@ export function ContactProfilePage() {
                 {p.appointments.map((a) => (
                   <Row key={a.id} title={a.service} detail={formatDate(a.startAt, true)}>
                     <StatusBadge status={a.status === 'no_show' || a.status === 'cancelled' ? 'failed' : a.status === 'completed' ? 'completed' : 'active'} label={words(a.status)} />
+                  </Row>
+                ))}
+              </Section>
+              <Section title="Orders" icon={ShoppingCart} empty="No orders.">
+                {p.orders.map((o) => (
+                  <Row key={o.id} title={`${o.number} · ${o.total}`} detail={`${o.items} item(s) · ${formatDate(o.at, true)}`}>
+                    <Link to={`/w/${workspace.id}/orders?open=${o.id}`} className="text-sm text-brand-700 hover:underline">{words(o.status)}</Link>
                   </Row>
                 ))}
               </Section>
