@@ -14,7 +14,7 @@ export type DomainEvent =
   | { type: 'lifecycle.changed'; contactId: string; from: string | null; to: string }
   | { type: 'list.member_added'; contactId: string; listIds: string[] }
   | { type: 'field.changed'; contactId: string; key: string; value: unknown }
-  | { type: 'message.inbound'; contactId: string; text: string }
+  | { type: 'message.inbound'; contactId: string; text: string; replyId?: string }
   | { type: 'contact.opted_out'; contactId: string };
 
 type Listener = (workspaceId: Types.ObjectId, events: DomainEvent[]) => Promise<void>;

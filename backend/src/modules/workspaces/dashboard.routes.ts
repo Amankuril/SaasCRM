@@ -110,27 +110,35 @@ async function trend(workspaceId: Types.ObjectId, timezone: string, days = 14) {
   });
 }
 
-type Activity = { id: string; kind: 'chat' | 'campaign' | 'template' | 'reminder'; title: string; detail: string; status: string | null; path: string; at: Date };
+type Activity = { id: string; kind: 'chat' | 'campaign' | 'template' | 'reminder' | 'appointment'; title: string; detail: string; status: string | null; path: string; at: Date };
 
 /** The latest things that happened across the workspace. */
-async function recentActivity(workspaceId: Types.ObjectId, viewAllChats: boolean): Promise<Activity[]> {
-  const [chats, campaigns, templates, reminders] = await Promise.all([
+async function recentActivity(workspaceId: Types.ObjectId, viewAllChats: boolean, withAppointments: boolean): Promise<Activity[]> {
+  const [chats, campaigns, templates, reminders, appointments] = await Promise.all([
     viewAllChats ? Conversation.find({ workspaceId, lastMessageAt: { $ne: null } }).sort({ lastMessageAt: -1 }).limit(5).lean() : [],
     Campaign.find({ workspaceId, status: { $ne: 'draft' } }).sort({ updatedAt: -1 }).limit(3).select('name status updatedAt').lean(),
     MessageTemplate.find({ workspaceId, statusUpdatedAt: { $ne: null } }).sort({ statusUpdatedAt: -1 }).limit(3).select('name status statusUpdatedAt').lean(),
     ReminderSend.find({ workspaceId, status: { $in: ['sent', 'failed'] } }).sort({ updatedAt: -1 }).limit(3).lean(),
+    withAppointments ? Appointment.find({ workspaceId }).sort({ updatedAt: -1 }).limit(4).select('contactId service status updatedAt').lean() : [],
   ]);
-  const contacts = new Map((await Contact.find({ workspaceId, _id: { $in: chats.map((c) => c.contactId) } }).select('name profileName phoneE164').lean()).map((c) => [c._id.toString(), c]));
+  // How the last message of each chat went: received, or the delivery status of ours.
+  const last = new Map(await Promise.all(chats.map(async (c) => [String(c._id), await Message.findOne({ workspaceId, contactId: c.contactId }).sort({ createdAt: -1 }).select('direction status').lean()] as const)));
+  const contacts = new Map((await Contact.find({ workspaceId, _id: { $in: [...chats, ...appointments].map((c) => c.contactId) } }).select('name profileName phoneE164').lean()).map((c) => [c._id.toString(), c]));
   const items: Activity[] = [
     ...chats.map((c): Activity => {
       const contact = contacts.get(c.contactId.toString());
-      return { id: `chat-${c._id.toString()}`, kind: 'chat', title: contact?.name ?? contact?.profileName ?? contact?.phoneE164 ?? 'Chat', detail: c.lastMessagePreview ?? '', status: null, path: `inbox?c=${c._id.toString()}`, at: c.lastMessageAt! };
+      const m = last.get(String(c._id));
+      return { id: `chat-${c._id.toString()}`, kind: 'chat', title: contact?.name ?? contact?.profileName ?? contact?.phoneE164 ?? 'Chat', detail: c.lastMessagePreview ?? '', status: m ? (m.direction === 'inbound' ? 'received' : m.status) : null, path: `inbox?c=${c._id.toString()}`, at: c.lastMessageAt! };
     }),
     ...campaigns.map((c): Activity => ({ id: `campaign-${c._id.toString()}`, kind: 'campaign', title: c.name, detail: 'Broadcast', status: c.status, path: `broadcast/campaigns/${c._id.toString()}`, at: c.updatedAt })),
     ...templates.map((t): Activity => ({ id: `template-${t._id.toString()}`, kind: 'template', title: t.name, detail: 'Template', status: t.status.toLowerCase(), path: 'templates', at: t.statusUpdatedAt! })),
     ...reminders.map((r): Activity => ({ id: `reminder-${r._id.toString()}`, kind: 'reminder', title: r.name || r.phoneE164, detail: 'Date reminder', status: r.status, path: `reminders/${r.setupId.toString()}?tab=log`, at: r.updatedAt })),
+    ...appointments.map((a): Activity => {
+      const contact = contacts.get(a.contactId.toString());
+      return { id: `appointment-${a._id.toString()}`, kind: 'appointment', title: contact?.name || contact?.profileName || contact?.phoneE164 || 'Customer', detail: `Appointment: ${a.service}`, status: a.status, path: 'audience/appointments', at: a.updatedAt };
+    }),
   ];
-  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 7);
+  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 8);
 }
 
 /** Mounted at /api/workspaces/:workspaceId/dashboard (workspace already loaded). */
@@ -161,7 +169,8 @@ dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) =
   const dayAgo = new Date(Date.now() - DAY);
   const [days, activity, stats, entitlements, usedContacts, templates, googleAccounts, sheetAutomations, webhooks, apiKeys] = await Promise.all([
     trend(workspaceId, workspace.timezone || 'UTC', Math.max(7, RANGES[range])),
-    recentActivity(workspaceId, can(req.membership!.role as Role, 'conversations:view_all')),
+    // Asked for by name: a tab opened before appointments were added here cannot draw them.
+    recentActivity(workspaceId, can(req.membership!.role as Role, 'conversations:view_all'), req.query.appointments === '1'),
     overview(workspaceId, workspace.timezone || 'UTC', range),
     getEntitlements(workspaceId),
     // Business-initiated conversations: distinct customers sent a template in the last 24 hours.

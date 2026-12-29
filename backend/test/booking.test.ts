@@ -57,7 +57,14 @@ describe('booking from WhatsApp keywords', () => {
 
     // Both customers hold the same list and tap the same time at once.
     await say('book', B);
-    await Promise.all([tap(times[0]!.id), tap(times[0]!.id, B)]);
+    await tap(times[0]!.id);
+    // A summary first; nothing is booked until the customer accepts it.
+    expect(last().type).toBe('buttons');
+    expect(last().body).toContain('Service: Haircut');
+    expect(last().buttons!.map((b) => b.title)).toEqual(['Book it', 'Other time', 'Start over']);
+    expect(await ctx.appts()).toHaveLength(0);
+    const accept = last().buttons![0]!.id;
+    await Promise.all([tap(accept), tap(accept, B)]);
     const [first, ...rest] = await ctx.appts();
     expect(rest).toHaveLength(0);
     expect(first).toMatchObject({ service: 'Haircut', source: 'whatsapp', status: 'scheduled' });
@@ -117,6 +124,7 @@ describe('booking in a flow with the booking setup', () => {
     await say('fbook');
     await tap(last().rows![0]!.id);
     await tap(last().rows![0]!.id);
+    await tap(last().buttons![0]!.id);
     expect(words()).toContain('Done Haircut');
     expect((await ctx.appts())[0]).toMatchObject({ source: 'flow', status: 'scheduled' });
     await say('fcancel');

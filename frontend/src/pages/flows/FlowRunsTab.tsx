@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Headset, MessagesSquare, Search } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { SkeletonRows, StatusBadge } from '../../components/feedback';
 import { NODE_META } from '../../components/flow/meta';
 import { Badge, Card, EmptyState, Input, Select, cn, LoadError } from '../../components/ui';
@@ -37,10 +38,10 @@ export function FlowRunsTab() {
 
   return (
     <>
-      <div className="mb-5">
-        <h1 className="text-2xl leading-8 font-medium text-ink">Conversations</h1>
-        <p className="mt-1 text-sm text-slate-500">Every conversation an automation handled: how far the customer got and where it was handed to your team.</p>
-      </div>
+      <PageHeader
+        title="Conversations"
+        description="Every conversation an automation handled: how far the customer got and where it was handed to your team."
+      />
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
           <div className="relative min-w-48 flex-1 sm:max-w-xs">

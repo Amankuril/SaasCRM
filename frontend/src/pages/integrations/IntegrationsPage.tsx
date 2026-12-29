@@ -1,6 +1,7 @@
 import { ArrowRight, Rocket, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { cn } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
@@ -41,12 +42,10 @@ export function IntegrationsPage() {
   const { workspace } = useWorkspace();
   return (
     <>
-      <div className="mb-6 flex items-start gap-3">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Integrations</h1>
-          <p className="text-sm text-slate-500">Send and collect WhatsApp data from the tools you already use</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Integrations"
+        description="Send and collect WhatsApp data from the tools you already use"
+      />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {/* Ready ones first; the rest are clearly "coming soon" with nothing to click. */}
         {[...INTEGRATIONS].sort((a, b) => Number(!!b.to) - Number(!!a.to)).map((i) => (

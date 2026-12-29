@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Code2, Copy, Download, MessageCircle, Pencil, Plus, QrCode, Search, Trash2, Users, Wrench, Zap } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { Dialog } from '../../components/Dialog';
 import { Alert, Button, Input, Select, cn, errorMessage, fieldError } from '../../components/ui';
 import { api, type CannedReply, type ConnectionPayload } from '../../lib/api';
@@ -20,14 +22,8 @@ export function ChatTools() {
   ];
   return (
     <div>
-      <div className="flex items-center gap-3 border-b border-slate-200 px-6 py-5">
-        <span className="rounded-xl bg-slate-100 p-2.5 text-slate-600">
-          <Wrench className="size-5" />
-        </span>
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Chat tools</h1>
-          <p className="text-sm text-slate-500">Manage your chat tools and integrations</p>
-        </div>
+      <div className="p-4 pb-0 sm:p-6 sm:pb-0">
+        <PageHeader title="Chat tools" description="Manage your chat tools and integrations" icon={Wrench} className="mb-0" />
       </div>
       <div className="grid gap-5 p-6 md:grid-cols-2">
         {cards.map((c) => {
@@ -69,6 +65,7 @@ export function CannedRepliesDialog({ onClose }: { onClose: () => void }) {
   const [editing, setEditing] = useState<CannedReply | 'new' | null>(null);
   const canEdit = can('messages:send') && workspace.status !== 'suspended';
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (id: string) => api.delete(`/workspaces/${workspace.id}/canned-replies/${id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['canned-replies', workspace.id] }),
   });
@@ -116,7 +113,7 @@ export function CannedRepliesDialog({ onClose }: { onClose: () => void }) {
                       <button type="button" onClick={() => setEditing(r)} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`Edit /${r.shortcut}`}>
                         <Pencil className="size-4" />
                       </button>
-                      <button type="button" onClick={() => window.confirm(`Delete /${r.shortcut}?`) && remove.mutate(r.id)} className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Delete /${r.shortcut}`}>
+                      <button type="button" onClick={() => confirmThen(`Delete /${r.shortcut}?`, () => remove.mutate(r.id))} className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Delete /${r.shortcut}`}>
                         <Trash2 className="size-4" />
                       </button>
                     </span>
@@ -137,6 +134,7 @@ function CannedForm({ reply, onDone }: { reply: CannedReply | null; onDone: () =
   const [shortcut, setShortcut] = useState(reply?.shortcut ?? '');
   const [body, setBody] = useState(reply?.body ?? '');
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => {
       const base = `/workspaces/${workspace.id}/canned-replies`;
       return reply ? api.patch(`${base}/${reply.id}`, { shortcut, body }) : api.post(base, { shortcut, body });

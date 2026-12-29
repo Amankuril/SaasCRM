@@ -2,6 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Check, ChevronDown, CircleHelp, Eye, Repeat, Search, Send, Trash2, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { Dialog } from '../../components/Dialog';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { DatePicker, TimePicker, formatDay, formatTime12, nowInZone, zoneAbbr } from '../../components/DateTimePicker';
@@ -169,20 +171,16 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-surface px-4 py-4 sm:px-6">
-        <div>
-          <h1 className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xl leading-8 font-medium text-ink">
-            {a.type === 'retarget' ? 'Retarget campaign' : 'Create campaign'}
-            <Link
-              to={`/w/${workspace.id}/broadcast/guide#create-campaign`}
-              className="inline-flex items-center gap-1.5 text-sm font-normal text-slate-500 hover:text-ink"
-            >
-              <CircleHelp className="size-3.5" /> How it works
-            </Link>
-          </h1>
-          <p className="text-sm text-slate-500">Send a template message to your selected contact lists.</p>
-        </div>
-      </div>
+      <PageHeader
+        title={a.type === 'retarget' ? 'Retarget campaign' : 'Create campaign'}
+        description="Send a template message to your selected contact lists."
+        className="mx-4 mt-3 mb-3 sm:mx-6"
+        actions={
+          <Link to={`/w/${workspace.id}/broadcast/guide#create-campaign`} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-ink">
+            <CircleHelp className="size-4" /> How it works
+          </Link>
+        }
+      />
 
       {/* The step rail sits outside the scrolling form, so it never moves. */}
       <div className="flex min-h-0 flex-1">
@@ -198,7 +196,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
                   <span
                     className={cn(
                       'relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold',
-                      done[s.id] ? 'border-brand-500 bg-brand-500 text-white' : active === s.id ? 'border-brand-600 bg-surface text-brand-700' : 'border-slate-200 bg-surface text-slate-500',
+                      done[s.id] ? 'border-emerald-600 bg-emerald-600 text-white' : active === s.id ? 'border-brand-600 bg-brand-600 text-white shadow-key' : 'border-slate-200 bg-surface text-slate-500',
                       active === s.id && 'ring-4 ring-brand-100',
                     )}
                   >
@@ -217,7 +215,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
           {STEPS.map((s, i) => (
             <li key={s.id}>
               <button type="button" onClick={() => goTo(s.id)} className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap', active === s.id ? 'bg-brand-50 text-brand-800 ring-1 ring-brand-200' : 'text-slate-500')}>
-                <span className={cn('flex size-5 items-center justify-center rounded-full text-[11px]', done[s.id] ? 'bg-brand-500 text-white' : 'bg-slate-200 text-slate-600')}>{done[s.id] ? <Check className="size-3" /> : i + 1}</span>
+                <span className={cn('flex size-5 items-center justify-center rounded-full text-[11px]', done[s.id] ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600')}>{done[s.id] ? <Check className="size-3" /> : i + 1}</span>
                 {s.label}
               </button>
             </li>
@@ -411,7 +409,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
               <ul className="space-y-2 text-sm">
                 {STEPS.slice(0, 5).map((x) => (
                   <li key={x.id} className="flex items-center gap-2">
-                    <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-full', done[x.id] ? 'bg-brand-500 text-white' : 'bg-slate-200 text-slate-500')}>{done[x.id] ? <Check className="size-3" /> : <span className="size-1.5 rounded-full bg-slate-400" />}</span>
+                    <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-full', done[x.id] ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-500')}>{done[x.id] ? <Check className="size-3" /> : <span className="size-1.5 rounded-full bg-slate-400" />}</span>
                     <button type="button" onClick={() => goTo(x.id)} className={cn('hover:underline', done[x.id] ? 'text-slate-700' : 'font-medium text-amber-700')}>
                       {x.label}
                       {!done[x.id] && ' — needs attention'}
@@ -444,7 +442,7 @@ export function CampaignBuilder({ campaign }: { campaign: Campaign }) {
 
       {editable && (
         <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-slate-100/90 px-6 py-3 backdrop-blur">
-          <Button variant="ghost" className="mr-auto" onClick={() => window.confirm('Delete this draft?') && remove.mutate()} aria-label="Delete draft" title="Delete draft">
+          <Button variant="ghost" className="mr-auto" onClick={() => confirmThen('Delete this draft?', () => remove.mutate())} aria-label="Delete draft" title="Delete draft">
             <Trash2 className="size-4" />
           </Button>
           <Button variant="secondary" loading={save.isPending && !reviewing} onClick={() => save.mutate()}>

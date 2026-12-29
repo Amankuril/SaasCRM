@@ -1,7 +1,7 @@
 import { BarChart3, Crosshair, FileText, LayoutGrid, ListChecks, Megaphone, Radio, UserRoundSearch } from 'lucide-react';
 import { NavLink, Outlet, useMatch } from 'react-router';
 import { SectionNav, type SectionItem } from '../../components/SectionNav';
-import { cn } from '../../components/ui';
+import { cn, segment } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
 /** Ads Manager: Meta Ads (Facebook and Instagram) and Google Ads, each with its own sub-menu. */
@@ -28,19 +28,19 @@ export function FacebookLayout() {
       ];
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 gap-1 bg-surface px-4 pt-3 sm:px-6 lg:px-8" role="group" aria-label="Ad platform">
+      <div className="mx-4 mt-1 mb-2 flex w-fit shrink-0 rounded-xl bg-slate-200/60 p-1 sm:mx-6" role="group" aria-label="Ad platform">
         {[
           { to: `${base}/meta`, label: 'Meta Ads', on: !google },
           { to: `${base}/google`, label: 'Google Ads', on: google },
         ].map((p) => (
-          <NavLink key={p.to} to={p.to} aria-current={p.on ? 'true' : undefined} className={cn('inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-medium', p.on ? 'bg-brand-50 text-brand-800' : 'text-slate-500 hover:text-ink')}>
+          <NavLink key={p.to} to={p.to} aria-current={p.on ? 'true' : undefined} className={cn('inline-flex min-h-8 items-center px-4 text-sm font-medium', segment(p.on))}>
             {p.label}
           </NavLink>
         ))}
       </div>
       <SectionNav label="Ads Manager" items={items} />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
+        <div className="w-full px-4 py-3 sm:px-6">
           <Outlet />
         </div>
       </div>

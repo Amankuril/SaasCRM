@@ -24,7 +24,9 @@ const adminActionSchema = new Schema(
 export const AdminAction = model('AdminAction', adminActionSchema);
 
 export const DEFAULT_APP_NAME = 'Connect CRM';
-export const DEFAULT_BRAND_COLOR = '#0a7d55';
+export const DEFAULT_BRAND_COLOR = '#080808';
+/** The default until Dec 2026. Saved settings still hold it, and it means "not customised". */
+export const OLD_DEFAULT_BRAND_COLOR = '#0a7d55';
 
 /** Platform-wide switches. A single document (`key: 'platform'`). */
 const platformSettingsSchema = new Schema(

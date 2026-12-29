@@ -43,7 +43,7 @@ async function applyToAppointment(ws: WorkspaceDoc, a: AppointmentDoc, e: Calend
     }
     const moved = start.getTime() !== a.startAt.getTime();
     a.set({ googleStartAt: start, googleEndAt: end, durationMinutes: Math.min(24 * 60, Math.max(5, Math.round((end.getTime() - start.getTime()) / 60_000))) });
-    if (moved) a.set({ rescheduledFrom: a.startAt, startAt: start, reminder24At: null, reminder2At: null, whatsappReminderAt: null, reply: null });
+    if (moved) a.set({ rescheduledFrom: a.startAt, startAt: start, reminder24At: null, reminder2At: null, remindedAt: null, whatsappReminderAt: null, reply: null });
     await a.save();
     if (moved) await notifyCustomer(ws, a, 'rescheduled');
   }

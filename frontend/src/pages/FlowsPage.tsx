@@ -31,7 +31,7 @@ export function FlowsPage() {
     <>
       <SectionNav
         label="Flow builder"
-        className="-mx-4 -mt-6 mb-6 sm:-mx-6 lg:-mx-8 lg:px-8"
+        className="-mx-4 -mt-4 mb-2 sm:-mx-6"
         items={TABS.map((t) => ({ label: t.label, icon: t.icon, active: tab === t.key, onSelect: () => setParams(t.key === 'builder' ? {} : { tab: t.key }) }))}
       />
       {tab === 'dashboard' && <FlowDashboardTab />}

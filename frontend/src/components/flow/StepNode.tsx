@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { createContext, memo, useContext } from 'react';
 import type { FlowGraphNode } from '../../lib/api';
 import { cn } from '../ui';
-import { NODE_META, nodeOutputs, nodeSummary } from './meta';
+import { NODE_META, NODE_TONE, nodeOutputs, nodeSummary } from './meta';
 
 export interface BuilderContextValue {
   issues: Map<string, string[]>;
@@ -30,22 +30,24 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
   const outputs = nodeOutputs(node);
   const issues = ctx.issues.get(id);
   const Icon = meta.icon;
+  const tone = NODE_TONE[meta.tone];
 
   return (
     <div
       className={cn(
-        'w-60 rounded-xl border bg-surface text-left shadow-sm transition-shadow',
-        selected ? 'border-brand-500 ring-2 ring-brand-500/30' : 'border-slate-200',
-        issues && 'border-red-400 ring-2 ring-red-300/50',
+        'group/step w-64 rounded-2xl border bg-surface text-left shadow-card transition-[box-shadow,border-color] hover:shadow-card-lift',
+        selected ? 'border-brand-600 ring-2 ring-brand-600' : 'border-slate-200',
+        issues && 'border-red-500 ring-2 ring-red-500/60',
       )}
     >
-      {node.type !== 'trigger' && <Handle type="target" position={Position.Top} className="!size-3 !border-2 !border-surface !bg-slate-400" />}
-      <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
-        <span className={cn('flex size-6 items-center justify-center rounded-md ring-1', meta.accent)}>
-          <Icon className="size-3.5" />
+      <span className={cn('absolute inset-x-5 top-0 h-1 rounded-b-full', tone.bar)} aria-hidden />
+      {node.type !== 'trigger' && <Handle type="target" position={Position.Top} className="!size-3.5 !border-2 !border-surface !bg-slate-500" />}
+      <div className="flex items-center gap-2 border-b border-slate-100 px-3 pt-3 pb-2">
+        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full shadow-key', tone.solid)}>
+          <Icon className="size-4" strokeWidth={1.75} />
         </span>
-        <span className="text-xs font-semibold text-slate-800">{meta.label}</span>
-        {ctx.activeNodes.has(id) && <span className="ml-auto size-2 animate-pulse rounded-full bg-brand-500" title="Contacts are here right now" />}
+        <span className="min-w-0 truncate text-sm font-semibold text-ink">{meta.label}</span>
+        {ctx.activeNodes.has(id) && <span className="ml-auto size-2 animate-pulse rounded-full bg-emerald-500" title="Contacts are here right now" />}
         {issues && <AlertTriangle className="ml-auto size-3.5 text-red-500" />}
       </div>
       {node.type === 'send_image' && typeof node.data.link === 'string' && node.data.link.startsWith('http') && (
@@ -62,7 +64,7 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
           {outputs.map((o) => (
             <div key={o.id} className="relative px-3 py-1 text-right">
               <span className="block truncate text-[11px] font-medium text-slate-500">{o.label}</span>
-              <Handle type="source" id={o.id} position={Position.Right} className={cn('!size-3 !border-2 !border-surface', o.id === 'no_reply' ? '!bg-slate-400' : '!bg-brand-600')} />
+              <Handle type="source" id={o.id} position={Position.Right} className={cn('!size-3.5 !border-2 !border-surface transition-transform hover:!scale-125', o.id === 'no_reply' ? '!bg-slate-400' : '!bg-emerald-600')} />
             </div>
           ))}
         </div>
@@ -75,7 +77,7 @@ export const StepNode = memo(function StepNode({ id, type, data, selected }: Nod
                 type="source"
                 id={o.id}
                 position={Position.Bottom}
-                className={cn('!size-3 !border-2 !border-surface', o.id === 'no_reply' || o.id === 'false' || o.id === 'failed' ? '!bg-slate-400' : '!bg-brand-600')}
+                className={cn('!size-3.5 !border-2 !border-surface transition-transform hover:!scale-125', o.id === 'no_reply' || o.id === 'false' || o.id === 'failed' ? '!bg-slate-400' : '!bg-emerald-600')}
               />
             </div>
           ))}

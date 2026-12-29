@@ -1,14 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { SkeletonRows, StatusBadge } from '../../components/feedback';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Button, Card, Field, Input, LoadError, errorMessage } from '../../components/ui';
 import { api, type ReminderSetup } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { sampleText, useReminders } from './RemindersPage';
-import { CategoryIcon, RECURRENCE_LABEL, dateTime, ruleText } from './shared';
+import { RECURRENCE_LABEL, dateTime, ruleText } from './shared';
 import { UnlockPanel } from './UnlockPanel';
 
 /** One event type: what it stores, its timing, and the reminders already set up with it. */
@@ -39,16 +40,7 @@ export function ReminderTypePage() {
 
   return (
     <>
-      <Link to={base} className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink">
-        <ArrowLeft className="size-4" strokeWidth={1.5} /> Date reminders
-      </Link>
-      <div className="mb-6 flex items-center gap-4">
-        <CategoryIcon category={c.key} className="size-11" />
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">{custom ? 'Your own event type' : c.name}</h1>
-          <p className="text-sm text-slate-500">{c.description}</p>
-        </div>
-      </div>
+      <PageHeader title={custom ? 'Your own event type' : c.name} description={c.description} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">

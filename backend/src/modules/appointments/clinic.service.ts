@@ -6,13 +6,10 @@ import { isInServiceWindow } from '../contacts/contact.service.js';
 import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
-import { MessageTemplate } from '../templates/template.model.js';
-import { sendRequirements } from '../templates/templateSend.js';
-import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import { appointmentEvent, bookingLink, setLeadStatus } from '../rmdialer/rm.automation.js';
 import { Appointment, type AppointmentDoc } from './appointment.model.js';
-import { BookingSettings, Doctor } from './clinic.model.js';
+import { Doctor } from './clinic.model.js';
 import { bookingSettings } from './slots.js';
 
 const MIN = 60_000;
@@ -53,58 +50,30 @@ export async function onAppointmentChanged(workspaceId: Types.ObjectId, appt: Ap
   }
 }
 
-/** 24-hour and 2-hour WhatsApp reminders (approved templates, Confirm / Reschedule / Cancel buttons). */
-export async function sendClinicReminders(now = new Date()): Promise<number> {
-  const all = await BookingSettings.find({ $or: [{ 'reminder24h.enabled': true }, { 'reminder2h.enabled': true }] }).setOptions({ skipTenantScope: true });
-  let sent = 0;
-  for (const s of all) {
-    const workspace = await Workspace.findById(s.workspaceId);
-    if (!workspace) continue;
-    const kinds = [
-      { key: 'reminder24At' as const, cfg: s.reminder24h, from: 20 * 60, to: 24 * 60 },
-      { key: 'reminder2At' as const, cfg: s.reminder2h, from: 30, to: 120 },
-    ];
-    for (const k of kinds) {
-      if (!k.cfg?.enabled || !k.cfg.templateId) continue;
-      const template = await MessageTemplate.findOne({ _id: k.cfg.templateId, workspaceId: s.workspaceId, status: 'APPROVED' });
-      if (!template) continue;
-      const due = await Appointment.find({ workspaceId: s.workspaceId, status: { $in: ['scheduled', 'confirmed'] }, [k.key]: null, startAt: { $gt: new Date(now.getTime() + k.from * MIN), $lte: new Date(now.getTime() + k.to * MIN) } }).limit(200);
-      for (const a of due) {
-        const claimed = await Appointment.updateOne({ _id: a._id, workspaceId: s.workspaceId, [k.key]: null }, { $set: { [k.key]: now } });
-        if (!claimed.modifiedCount) continue;
-        const contact = await Contact.findOne({ _id: a.contactId, workspaceId: s.workspaceId });
-        if (!contact || contact.blocked || contact.consent?.status === 'opted_out') continue;
-        const doctor = a.doctorId ? await Doctor.findOne({ _id: a.doctorId, workspaceId: s.workspaceId }).select('name').lean() : null;
-        const when = whenLabel(a.startAt, workspace.timezone);
-        // {{1}} name, {{2}} service, {{3}} date & time, {{4}} doctor, {{5}} clinic, {{6}} address.
-        const values = [contact.name || contact.profileName || 'there', a.service, when, doctor?.name ?? workspace.name, workspace.name, s.address || bookingLink(s.workspaceId)];
-        const need = sendRequirements(template.components as TemplateComponent[]);
-        try {
-          await queueOutboundMessage(workspace, null, { to: contact.phoneE164, type: 'template', templateId: template.id as string, bodyParams: Array.from({ length: need.body }, (_, i) => values[i] ?? ''), headerParams: need.header ? [workspace.name] : undefined }, `clinic-${k.key}-${a.id}`, { source: 'chatbot' });
-          sent++;
-        } catch (err) {
-          logger.warn({ err, appointmentId: a.id }, 'Clinic reminder failed');
-        }
-      }
-    }
-  }
-  return sent;
-}
+export { sendClinicReminders } from './reminderFlow.service.js';
 
+const REMINDED = [{ reminder24At: { $ne: null } }, { reminder2At: { $ne: null } }, { remindedAt: { $ne: null } }, { whatsappReminderAt: { $ne: null } }];
 const CONFIRM = /^\s*(confirm|confirmed|yes|haan|ha|ok|okay|done|👍)\b/i;
 const CANCEL = /^\s*(cancel|cancelled|no|nahi)\b/i;
 const RESCHEDULE = /^\s*(reschedule|change|another time|change time)\b/i;
 
 /** A patient answers a reminder with a button (or by typing confirm / cancel / reschedule). */
-export async function handleReminderReply(workspaceId: Types.ObjectId, contactId: Types.ObjectId, text: string, now = new Date()): Promise<string | null> {
-  const kind = CONFIRM.test(text) ? 'confirmed' : CANCEL.test(text) ? 'cancelled' : RESCHEDULE.test(text) ? 'reschedule' : null;
+export async function handleReminderReply(workspaceId: Types.ObjectId, contactId: Types.ObjectId, text: string, now = new Date(), replyId = ''): Promise<string | null> {
+  // A button of our own message names the appointment; a template button or typed word means the next one.
+  const [, tapped, tappedId] = /^rem:(confirm|reschedule|cancel):([a-f0-9]{24})$/.exec(replyId) ?? [];
+  const kind = tapped ? ({ confirm: 'confirmed', reschedule: 'reschedule', cancel: 'cancelled' } as const)[tapped as 'confirm'] : CONFIRM.test(text) ? 'confirmed' : CANCEL.test(text) ? 'cancelled' : RESCHEDULE.test(text) ? 'reschedule' : null;
   if (!kind) return null;
   const appt = await Appointment.findOne({
     workspaceId,
     contactId,
     status: { $in: ['scheduled', 'confirmed'] },
-    startAt: { $gt: now, $lt: new Date(now.getTime() + 3 * 24 * 60 * MIN) },
-    $or: [{ reminder24At: { $ne: null } }, { reminder2At: { $ne: null } }, { whatsappReminderAt: { $ne: null } }],
+    ...(tappedId
+      ? { _id: tappedId, startAt: { $gt: now } }
+      : {
+          startAt: { $gt: now },
+          // Asked lately, or the visit is near: otherwise a "yes" is about something else.
+          $and: [{ $or: REMINDED }, { $or: [{ startAt: { $lt: new Date(now.getTime() + 3 * 24 * 60 * MIN) } }, { remindedAt: { $gt: new Date(now.getTime() - 2 * 24 * 60 * MIN) } }] }],
+        }),
   }).sort({ startAt: 1 });
   if (!appt) return null;
   const workspace = await Workspace.findById(workspaceId);
@@ -146,8 +115,8 @@ onDomainEvents(
       if (e.type !== 'message.inbound' || !e.text) continue;
       // A keyword trigger for appointments answers this word itself.
       if (await AutoReply.exists({ workspaceId, active: true, 'action.type': 'appointment', keywords: e.text.trim().toLowerCase() })) continue;
-      await handleReminderReply(workspaceId, new Types.ObjectId(e.contactId), e.text);
+      await handleReminderReply(workspaceId, new Types.ObjectId(e.contactId), e.text, new Date(), e.replyId);
     }
   },
-  async (workspaceId) => !!(await Appointment.exists({ workspaceId, startAt: { $gt: new Date() }, $or: [{ reminder24At: { $ne: null } }, { reminder2At: { $ne: null } }, { whatsappReminderAt: { $ne: null } }] })),
+  async (workspaceId) => !!(await Appointment.exists({ workspaceId, startAt: { $gt: new Date() }, $or: REMINDED })),
 );

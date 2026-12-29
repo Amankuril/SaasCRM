@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { CircleHelp, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { Alert, Button, EmptyState, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
 import { api, type Campaign, type RetargetOutcome } from '../../lib/api';
 import { formatInZone } from '../../lib/options';
@@ -39,20 +40,15 @@ export function RetargetPage() {
 
   return (
     <>
-      <div className="mb-6 flex items-start gap-3">
-        <div>
-          <h1 className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xl leading-8 font-medium text-ink">
-            Retarget campaign
-            <Link
-              to={`/w/${workspace.id}/broadcast/guide#retarget`}
-              className="inline-flex items-center gap-1.5 text-sm font-normal text-slate-500 hover:text-ink"
-            >
-              <CircleHelp className="size-3.5" /> How it works
-            </Link>
-          </h1>
-          <p className="text-sm text-slate-500">Follow up with people based on what happened to an earlier campaign.</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Retarget campaign"
+        description="Follow up with people based on what happened to an earlier campaign."
+        actions={
+          <Link to={`/w/${workspace.id}/broadcast/guide#retarget`} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-ink">
+            <CircleHelp className="size-4" /> How it works
+          </Link>
+        }
+      />
 
       {list.isPending ? (
         <Spinner />

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, BookOpen, FlaskConical, Globe, MessageSquareText, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, cn, errorMessage, fieldError, LoadError } from '../components/ui';
+import { confirmThen } from '../components/confirm';
+import { Toggle, Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, cn, segment, errorMessage, fieldError, LoadError } from '../components/ui';
 import { ApiError, api, type AgentDecision, type AiSettings, type KnowledgeSource } from '../lib/api';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
@@ -57,7 +58,7 @@ export function AiAgentPage() {
         </div>
       )}
 
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex gap-1.5 pb-1">
         {(
           [
             ['settings', 'Settings', Bot],
@@ -68,7 +69,8 @@ export function AiAgentPage() {
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={cn('-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium', tab === id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700')}
+            aria-pressed={tab === id}
+            className={cn('inline-flex min-h-9 shrink-0 items-center gap-1.5 px-3.5 text-sm font-medium', segment(tab === id))}
           >
             <Icon className="size-4" /> {label}
           </button>
@@ -104,6 +106,7 @@ function SettingsTab({ settings, provider }: { settings: AiSettings; provider: s
   const set = (patch: Partial<AiSettings>) => setForm((f) => ({ ...f, ...patch }));
 
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (extra: { apiKey?: string | null } = {}) =>
       api.put<{ settings: AiSettings }>(`/workspaces/${workspace.id}/ai/settings`, {
         enabled: form.enabled,
@@ -141,8 +144,8 @@ function SettingsTab({ settings, provider }: { settings: AiSettings; provider: s
         {saved && <Alert tone="success">AI settings saved.</Alert>}
 
         <Card className="space-y-4 p-5">
-          <Toggle label="Turn on the AI agent" description="Lets flows and the inbox use AI answers." checked={form.enabled} onChange={(enabled) => set({ enabled })} />
-          <Toggle
+          <SwitchRow label="Turn on the AI agent" description="Lets flows and the inbox use AI answers." checked={form.enabled} onChange={(enabled) => set({ enabled })} />
+          <SwitchRow
             label="Auto-reply to customers"
             description="Answers messages that no flow handles. Off = AI only suggests replies in the inbox and runs inside flows."
             checked={form.autoReply}
@@ -261,7 +264,7 @@ function KnowledgeTab() {
       refresh();
     },
   });
-  const remove = useMutation({ mutationFn: (id: string) => api.delete(`/workspaces/${workspace.id}/ai/knowledge/${id}`), onSuccess: refresh });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (id: string) => api.delete(`/workspaces/${workspace.id}/ai/knowledge/${id}`), onSuccess: refresh });
   const reload = useMutation({ mutationFn: (id: string) => api.post(`/workspaces/${workspace.id}/ai/knowledge/${id}/refresh`), onSuccess: refresh });
   const err = add.error;
 
@@ -270,7 +273,7 @@ function KnowledgeTab() {
       {editable && (
         <Card className="space-y-4 p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold text-ink">Add knowledge</h2>
-          <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
+          <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm">
             {(
               [
                 ['faq', 'Q & A'],
@@ -278,7 +281,7 @@ function KnowledgeTab() {
                 ['url', 'Web page'],
               ] as const
             ).map(([k, l]) => (
-              <button key={k} type="button" onClick={() => setKind(k)} className={cn('flex-1 rounded-md px-2 py-1.5 font-medium', kind === k ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+              <button key={k} type="button" onClick={() => setKind(k)} className={cn('flex-1 rounded-md px-2 py-1.5 font-medium', kind === k ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
                 {l}
               </button>
             ))}
@@ -343,7 +346,7 @@ function KnowledgeTab() {
                         <RefreshCw className="size-4" />
                       </button>
                     )}
-                    <button onClick={() => window.confirm(`Delete "${s.title}"?`) && remove.mutate(s.id)} className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Delete">
+                    <button onClick={() => confirmThen(`Delete "${s.title}"?`, () => remove.mutate(s.id))} className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Delete">
                       <Trash2 className="size-4" />
                     </button>
                   </div>
@@ -410,15 +413,15 @@ function TestTab() {
   );
 }
 
-function Toggle({ label, description, checked, disabled, onChange }: { label: string; description: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+function SwitchRow({ label, description, checked, disabled, onChange }: { label: string; description: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className={cn('flex items-start gap-3', disabled && 'opacity-50')}>
-      <input type="checkbox" className="mt-1 size-4 accent-brand-600" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <div className={cn('flex items-start gap-3', disabled && 'opacity-50')}>
+      <Toggle checked={checked} disabled={disabled} label={label} onChange={onChange} />
       <span>
         <span className="block text-sm font-medium text-slate-800">{label}</span>
         <span className="block text-xs text-slate-500">{description}</span>
       </span>
-    </label>
+    </div>
   );
 }
 

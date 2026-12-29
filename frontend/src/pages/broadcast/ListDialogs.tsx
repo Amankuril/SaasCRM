@@ -106,7 +106,7 @@ export function AddContactDialog({ list, onClose }: { list: ContactList; onClose
             key={t.key}
             type="button"
             onClick={() => setMode(t.key)}
-            className={cn('inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium', mode === t.key ? 'bg-slate-100 text-ink ring-1 ring-slate-200' : 'text-slate-600 hover:bg-slate-50')}
+            className={cn('inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium', mode === t.key ? 'bg-brand-600 text-white shadow-key' : 'text-slate-600 hover:bg-slate-50')}
           >
             <t.icon className="size-4" /> {t.label}
           </button>

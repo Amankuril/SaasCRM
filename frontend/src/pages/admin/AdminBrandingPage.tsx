@@ -6,7 +6,7 @@ import { Alert, Field, Input, cn, errorMessage, fieldError } from '../../compone
 import { api } from '../../lib/api';
 import { SURFACES, applyBranding, contrastWithWhite, useBranding, type Branding, type Surface } from '../../lib/branding';
 
-const PRESETS = ['#0a7d55', '#0f766e', '#1d4ed8', '#4338ca', '#7c3aed', '#be185d', '#c2410c', '#b45309', '#334155'];
+const PRESETS = ['#080808', '#0b7a53', '#0f766e', '#1d4ed8', '#4338ca', '#7c3aed', '#be185d', '#c2410c', '#b45309', '#334155'];
 const MAX_LOGO = 300 * 1024;
 
 interface Draft {
@@ -43,6 +43,7 @@ export function AdminBrandingPage() {
     setDraft({ appName: b.branding.appName, brandColor: b.branding.brandColor, surface: b.branding.surface });
   };
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => api.patch<{ branding: Branding }>('/admin/branding', { appName: draft.appName, brandColor: draft.brandColor, surface: draft.surface, ...(draft.logo !== undefined ? { logo: draft.logo } : {}) }),
     onSuccess: onSaved,
   });
@@ -137,7 +138,7 @@ export function AdminBrandingPage() {
                   <input type="color" aria-label="Custom colour" value={validColor ? draft.brandColor : '#000000'} onChange={(e) => setDraft({ ...draft, brandColor: e.target.value })} className="h-9 w-12 cursor-pointer rounded-md border border-slate-300 bg-surface p-1" />
                   <Input aria-label="Hex colour" className="w-32 font-mono" value={draft.brandColor} onChange={(e) => setDraft({ ...draft, brandColor: e.target.value.trim() })} invalid={!validColor} />
                 </div>
-                {!validColor && <p className="text-xs text-red-600">Use a colour like #0a7d55.</p>}
+                {!validColor && <p className="text-xs text-red-600">Use a colour like #1d4ed8.</p>}
                 {validColor && contrast < 4.5 && <p className="text-xs text-amber-700">This colour is light: white button text on it is hard to read (contrast {contrast.toFixed(1)}:1, aim for 4.5). Pick a darker shade.</p>}
               </div>
             </Panel>

@@ -25,6 +25,7 @@ export function useContactPatch(contactId: string) {
   const { workspace } = useWorkspace();
   const invalidate = useInvalidateAudience();
   return useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (body: Record<string, unknown>) => api.patch(`/workspaces/${workspace.id}/contacts/${contactId}`, body),
     onSuccess: invalidate,
   });
@@ -186,8 +187,8 @@ export function FollowUpDialog({ contactId, contactName, onClose }: { contactId:
       refresh();
     },
   });
-  const toggle = useMutation({ mutationFn: (f: FollowUp) => api.patch(`/workspaces/${workspace.id}/follow-ups/${f.id}`, { done: f.status === 'open' }), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (f: FollowUp) => api.delete(`/workspaces/${workspace.id}/follow-ups/${f.id}`), onSuccess: refresh });
+  const toggle = useMutation({ meta: { done: 'Saved' }, mutationFn: (f: FollowUp) => api.patch(`/workspaces/${workspace.id}/follow-ups/${f.id}`, { done: f.status === 'open' }), onSuccess: refresh });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (f: FollowUp) => api.delete(`/workspaces/${workspace.id}/follow-ups/${f.id}`), onSuccess: refresh });
   const error = create.error ?? toggle.error ?? remove.error;
   const quick = (hours: number) => setDue(toLocalInput(new Date(Date.now() + hours * 3600_000)));
 

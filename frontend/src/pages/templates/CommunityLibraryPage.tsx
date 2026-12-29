@@ -38,6 +38,7 @@ export function CommunityLibraryPage() {
     },
   });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (t: CommunityTemplate) => api.delete(`/workspaces/${workspace.id}/templates/community/${t.id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['community-templates', workspace.id] }),
   });
@@ -46,7 +47,7 @@ export function CommunityLibraryPage() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <TemplatesHeader title="Community library" description="Approved templates shared by other businesses. Use one as a starting point — it is submitted under your own account." />
-      <div className="space-y-4 px-4 py-4 sm:px-6 lg:px-8">
+      <div className="space-y-4 px-4 py-4 sm:px-6">
         {actionError != null && <Alert>{errorMessage(actionError)}</Alert>}
         <div className="flex flex-wrap gap-2">
           <div className="relative w-full sm:w-72">

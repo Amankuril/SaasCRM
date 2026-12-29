@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Megaphone, Pencil, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { TagChip, relativeTime } from '../../components/crm';
 import { Dialog } from '../../components/Dialog';
 import { ConfirmDialog, SkeletonRows, useToast } from '../../components/feedback';
@@ -75,17 +76,19 @@ export function GroupsPanel() {
   const rows = groups.data?.lists ?? [];
   return (
     <div className="p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-lg font-semibold text-ink">Groups</h1>
-          <p className="text-sm text-slate-500">Group contacts to find them fast and broadcast to everyone in one go.</p>
-        </div>
-        {canManage && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> New group
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Groups"
+        description="Group contacts to find them fast and broadcast to everyone in one go."
+        actions={
+          <>
+            {canManage && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="size-4" /> New group
+              </Button>
+            )}
+          </>
+        }
+      />
       <div className="relative mb-4 sm:max-w-xs">
         <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
         <Input aria-label="Search groups" placeholder="Search groups" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />

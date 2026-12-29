@@ -62,10 +62,10 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   // Never taller than the screen: the header (title + close) stays put and the body scrolls.
   // Below `sm` it opens as a sheet: wide dialogs fill the screen, small ones rise from the bottom.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={onClose}>
       <div
         className={cn(
-          'flex w-full flex-col overflow-hidden bg-surface shadow-xl sm:max-h-[90vh] sm:rounded-2xl',
+          'sheet-in flex w-full flex-col overflow-hidden bg-surface shadow-xl sm:max-h-[90vh] sm:rounded-2xl',
           wide ? 'h-[100dvh] max-w-3xl sm:h-auto' : 'max-h-[92dvh] max-w-md rounded-t-2xl',
         )}
         onClick={(e) => e.stopPropagation()}

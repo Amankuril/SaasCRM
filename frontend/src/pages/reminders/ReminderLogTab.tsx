@@ -61,10 +61,10 @@ export function ReminderLogTab({ url, timezone, canManage, live }: { url: string
             type="button"
             aria-pressed={filter === f.value}
             onClick={() => setFilter(f.value)}
-            className={cn('flex h-8 items-center gap-2 rounded-lg px-3 text-sm transition-colors', filter === f.value ? 'bg-surface font-medium text-ink ring-1 ring-slate-300' : 'text-slate-600 hover:bg-slate-200/50')}
+            className={cn('flex h-8 items-center gap-2 rounded-full px-3 text-sm transition-colors', filter === f.value ? 'bg-brand-600 font-medium text-white shadow-key' : 'text-slate-600 hover:bg-surface')}
           >
             {f.label}
-            {f.count !== undefined && <span className="text-xs text-slate-400 tabular-nums">{f.count}</span>}
+            {f.count !== undefined && <span className="text-xs tabular-nums opacity-70">{f.count}</span>}
           </button>
         ))}
       </div>

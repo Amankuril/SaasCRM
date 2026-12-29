@@ -38,7 +38,7 @@ export function CountUp({ value, format = num }: { value: number; format?: (n: n
 
 export type MetricTone = 'green' | 'sky' | 'indigo' | 'violet' | 'amber' | 'pink' | 'red';
 const METRIC_TONE: Record<MetricTone, string> = {
-  green: 'bg-brand-50 text-brand-600',
+  green: 'bg-emerald-50 text-emerald-700',
   sky: 'bg-sky-50 text-sky-600',
   indigo: 'bg-indigo-50 text-indigo-600',
   violet: 'bg-violet-50 text-violet-600',
@@ -48,12 +48,15 @@ const METRIC_TONE: Record<MetricTone, string> = {
 };
 
 /** One number with its own icon and colour. With `to` it opens the page behind the number. */
-export function MetricCard({ icon: Icon, tone, label, value, format, hint, to, loading }: { icon: LucideIcon; tone: MetricTone; label: string; value: number | null; format?: (n: number) => string; hint?: ReactNode; to?: string; loading?: boolean }) {
+export function MetricCard({ icon: Icon, tone, label, value, format, hint, to, loading, dot }: { icon: LucideIcon; tone: MetricTone; label: string; value: number | null; format?: (n: number) => string; hint?: ReactNode; to?: string; loading?: boolean; /** Coloured dot in front of the label (the four main cards). */ dot?: string }) {
   const body = (
-    <Card className={cn('h-full p-4 sm:p-5', to && 'transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift')}>
+    <Card className={cn('h-full p-3.5 sm:p-5', to && 'transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-card-lift')}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm text-slate-500">{label}</p>
-        <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl', METRIC_TONE[tone])}>
+        <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-slate-600 sm:gap-2 sm:text-sm">
+          {dot && <span className={cn('size-2.5 shrink-0 rounded-full', dot)} aria-hidden />}
+          <span className="truncate">{label}</span>
+        </p>
+        <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full sm:size-9', METRIC_TONE[tone])}>
           <Icon className="size-[18px]" strokeWidth={1.75} />
         </span>
       </div>

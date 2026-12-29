@@ -40,7 +40,7 @@ export function UnlockPanel({ access }: { access: ReminderAccess }) {
         name: brandName(),
         description: `Date reminders, ${offer.title.toLowerCase()}`,
         prefill: { email: user?.email, name: user?.name },
-        theme: { color: '#0a7d55' },
+        theme: { color: '#080808' },
         handler: (r) => confirm.mutate(r),
       });
       rzp.on('payment.failed', (r) => toast.error(r.error?.description ?? 'The payment did not go through.'));

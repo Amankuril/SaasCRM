@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Code2, Copy, Eye, FileJson, GripVertical, Info, PanelTop, Plus, Save, Send, Trash2, Upload, X } from 'lucide-react';
+import { ClipboardList, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Code2, Copy, Eye, FileJson, GripVertical, Info, PanelTop, Plus, Save, Send, Trash2, Upload, X } from 'lucide-react';
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { confirmThen } from '../../components/confirm';
 import { Alert, Badge, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
 import { ApiError, FORM_CATEGORIES, api, type FormCategory, type FormComponent, type FormComponentType, type FormScreen, type WaForm } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -116,9 +117,12 @@ function Builder({ initial }: { initial: WaForm }) {
   };
   const removeScreen = (i: number) => {
     const s = screens[i]!;
-    if (s.components.length && !window.confirm(`Delete "${s.title || `Screen ${i + 1}`}" and its ${s.components.length} element(s)?`)) return;
-    setScreens(screens.filter((_, j) => j !== i));
-    setSelected(null);
+    const go = () => {
+      setScreens(screens.filter((x) => x.id !== s.id));
+      setSelected(null);
+    };
+    if (s.components.length) confirmThen(`Delete "${s.title || `Screen ${i + 1}`}" and its ${s.components.length} element(s)?`, go);
+    else go();
   };
 
   // ---- Drag and drop ----
@@ -194,7 +198,9 @@ function Builder({ initial }: { initial: WaForm }) {
     setDialog('code');
   };
   const cancel = () => {
-    if (!dirty || window.confirm('Leave without saving your changes?')) navigate(`/w/${workspace.id}/forms`);
+    const leave = () => void navigate(`/w/${workspace.id}/forms`);
+    if (dirty) confirmThen('Leave without saving your changes?', leave);
+    else leave();
   };
   const error = (save.error && !fieldError(save.error, 'flowJson') ? save.error : null) ?? (publish.error instanceof ApiError && publish.error.code === 'FORM_INVALID' ? null : publish.error);
 
@@ -204,7 +210,9 @@ function Builder({ initial }: { initial: WaForm }) {
         <Link
           to={`/w/${workspace.id}/forms`}
           onClick={(e) => {
-            if (dirty && !window.confirm('Leave without saving your changes?')) e.preventDefault();
+            if (!dirty) return;
+            e.preventDefault();
+            cancel();
           }}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-ink"
         >
@@ -252,22 +260,25 @@ function Builder({ initial }: { initial: WaForm }) {
 
         {/* ---- Canvas ---- */}
         <main className="min-w-0 flex-1 lg:overflow-y-auto" onClick={() => setSelected(null)}>
-          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur" onClick={(e) => e.stopPropagation()}>
+          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-surface px-4 py-3 shadow-card" onClick={(e) => e.stopPropagation()}>
             <label className="flex min-w-64 flex-1 items-center gap-2 text-sm font-medium text-slate-600">
-              <span className="shrink-0">Form Name:</span>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key" aria-hidden>
+                <ClipboardList className="size-4" strokeWidth={1.75} />
+              </span>
+              <span className="shrink-0">Form name</span>
               <Input aria-label="Form name" value={form.name} maxLength={80} disabled={!editable} onChange={(e) => setMeta({ name: e.target.value })} className="max-w-xs font-semibold text-ink" />
             </label>
             <div className="ml-auto flex flex-wrap gap-2">
               <Button variant="ghost" onClick={cancel}>
-                CANCEL
+                Cancel
               </Button>
               {editable && (
                 <Button variant="secondary" loading={save.isPending && !publish.isPending} onClick={saveDraft}>
-                  <Save className="size-4" /> SAVE AS DRAFT
+                  <Save className="size-4" /> Save as draft
                 </Button>
               )}
               <Button variant="secondary" disabled={rawText !== null} title={rawText !== null ? 'Preview works for forms made in the builder' : undefined} onClick={() => setDialog('preview')}>
-                <Eye className="size-4" /> PREVIEW
+                <Eye className="size-4" /> Preview
               </Button>
               <Button variant="secondary" onClick={() => void showCode()} aria-label="View Flow JSON" title="View Flow JSON">
                 <Code2 className="size-4" />
@@ -279,7 +290,7 @@ function Builder({ initial }: { initial: WaForm }) {
               )}
               {editable && (
                 <Button loading={publish.isPending} onClick={() => publish.mutate()}>
-                  <Upload className="size-4" /> PUBLISH
+                  <Upload className="size-4" /> Publish
                 </Button>
               )}
             </div>
@@ -314,9 +325,10 @@ function Builder({ initial }: { initial: WaForm }) {
                 editable={editable}
                 onChange={(v) => (setRawText(v), touch())}
                 onStartOver={() => {
-                  if (!window.confirm('Discard this Flow JSON and build the form with screens instead?')) return;
-                  setRawText(null);
-                  setScreens([newScreen(1)]);
+                  confirmThen('Discard this Flow JSON and build the form with screens instead?', () => {
+                    setRawText(null);
+                    setScreens([newScreen(1)]);
+                  });
                 }}
               />
             ) : (

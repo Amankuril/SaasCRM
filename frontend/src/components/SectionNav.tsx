@@ -9,22 +9,21 @@ export interface SectionItem {
   label: string;
   icon: LucideIcon;
   end?: boolean;
-  /** Also highlighted on pages outside its own path. */
+  /** true: also highlighted on pages outside its own path. false: never. */
   active?: boolean;
   onSelect?: () => void;
 }
 
 const itemClass = (active: boolean, soon = false) =>
   cn(
-    '-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 text-sm font-medium transition-colors',
-    active ? 'border-brand-600 text-ink' : 'border-transparent text-slate-500',
-    soon ? 'cursor-not-allowed text-slate-400' : !active && 'hover:text-ink',
+    'flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors',
+    active ? 'bg-brand-600 text-white shadow-key' : soon ? 'cursor-not-allowed text-slate-400' : 'text-slate-600 hover:bg-surface hover:text-ink',
   );
 
-/** The one secondary navigation of the app: a tab row under the top bar, the same in every area. */
+/** The one secondary navigation of the app: a row of pills under the top bar, the same in every area. */
 export function SectionNav({ label, items, className }: { label: string; items: SectionItem[]; className?: string }) {
   return (
-    <ScrollRow as="nav" aria-label={label} wrapperClassName="shrink-0" className={cn('flex gap-6 overflow-y-hidden border-b border-slate-200 bg-surface px-4 sm:px-6 lg:px-8', className)}>
+    <ScrollRow as="nav" aria-label={label} fade="from-canvas" wrapperClassName="shrink-0" className={cn('flex gap-1.5 overflow-y-hidden px-4 pt-1 pb-2 sm:px-6', className)}>
       {items.map((item) => {
         const body = (
           <>
@@ -47,7 +46,7 @@ export function SectionNav({ label, items, className }: { label: string; items: 
           );
         }
         return (
-          <NavLink key={item.label} to={item.to} end={item.end} className={({ isActive }) => itemClass(isActive || !!item.active)}>
+          <NavLink key={item.label} to={item.to} end={item.end} className={({ isActive }) => itemClass(item.active === false ? false : isActive || !!item.active)}>
             {body}
           </NavLink>
         );

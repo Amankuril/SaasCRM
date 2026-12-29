@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CalendarCheck, Database, MessageSquareReply, Play, Workflow, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { Skeleton, StatusBadge } from '../../components/feedback';
 import { TrendChart } from '../../components/TrendChart';
 import { Alert, Button, Card, EmptyState, cn, errorMessage } from '../../components/ui';
@@ -47,13 +48,15 @@ export function FlowDashboardTab() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Flow dashboard</h1>
-          <p className="mt-1 text-sm text-slate-500">How your automations are performing.</p>
-        </div>
-        <RangeSelect value={range} onChange={setRange} />
-      </div>
+      <PageHeader
+        title="Flow dashboard"
+        description="How your automations are performing."
+        actions={
+          <>
+            <RangeSelect value={range} onChange={setRange} />
+          </>
+        }
+      />
 
       {query.error ? (
         <Alert>

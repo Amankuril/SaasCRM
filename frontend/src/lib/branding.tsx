@@ -15,7 +15,7 @@ export interface Branding {
   logoUrl: string | null;
 }
 
-export const DEFAULT_BRANDING: Branding = { appName: 'Connect CRM', brandColor: '#0a7d55', surface: 'bright', logoUrl: null };
+export const DEFAULT_BRANDING: Branding = { appName: 'Connect CRM', brandColor: '#080808', surface: 'bright', logoUrl: null };
 const STORAGE_KEY = 'branding';
 
 /** Surface tones. `soft` (default) dims the bright whites; `bright` is the classic pure white. */
@@ -23,7 +23,7 @@ export const SURFACES: Record<Surface, { label: string; description: string; var
   soft: {
     label: 'Soft',
     description: 'Dimmed grey-white. Lower contrast; cards blend more into the page.',
-    vars: { canvas: '#e8eaed', surface: '#f5f6f7', 'slate-50': '#eef0f2', 'slate-100': '#e6e8eb', 'slate-200': '#d9dce0' },
+    vars: { canvas: '#ebedf1', surface: '#f8f9fa', 'slate-50': '#f1f2f5', 'slate-100': '#e6e8ed', 'slate-200': '#d4d8df' },
   },
   warm: {
     label: 'Warm',
@@ -33,7 +33,7 @@ export const SURFACES: Record<Surface, { label: string; description: string; var
   bright: {
     label: 'Bright (recommended)',
     description: 'Pure white cards with clear borders on a light grey page.',
-    vars: { canvas: '#f4f6fb', surface: '#ffffff', 'slate-50': '#f8fafc', 'slate-100': '#f1f4f9', 'slate-200': '#e2e8f0' },
+    vars: { canvas: '#ebedf1', surface: '#ffffff', 'slate-50': '#f6f7f9', 'slate-100': '#ebedf1', 'slate-200': '#d4d8df' },
   },
 };
 
@@ -50,9 +50,10 @@ function faviconSvg(b: Branding): string {
 export function applyBranding(b: Branding) {
   current = b;
   const root = document.documentElement.style;
-  // The ramp is mixed from these in index.css. The default green has a brighter accent than its button shade.
+  // The ramp is mixed from these in index.css. The default black turns light in the dark themes (data-brand, theme.css).
+  document.documentElement.dataset.brand = b.brandColor === DEFAULT_BRANDING.brandColor ? 'default' : 'custom';
   root.setProperty('--brand', b.brandColor);
-  root.setProperty('--brand-accent', b.brandColor === DEFAULT_BRANDING.brandColor ? '#12b76a' : `color-mix(in oklab, ${b.brandColor} 88%, white)`);
+  root.setProperty('--brand-accent', b.brandColor === DEFAULT_BRANDING.brandColor ? '#353536' : `color-mix(in oklab, ${b.brandColor} 88%, white)`);
   // Only the light theme uses the surface tone.
   for (const [k, v] of Object.entries(SURFACES[b.surface].vars)) root.setProperty(`--light-${k}`, v);
   document.title = b.appName;

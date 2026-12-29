@@ -1,11 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ToastProvider } from './components/feedback';
+import { ConfirmHost } from './components/confirm';
+import { announce, ToastProvider } from './components/feedback';
 import { ApiError } from './lib/api';
 import { BrandingProvider, applyStoredBranding } from './lib/branding';
 import { applyStoredTheme } from './lib/theme';
@@ -14,7 +15,16 @@ import './index.css';
 applyStoredTheme();
 applyStoredBranding();
 
+/** `meta: { done: 'Saved' }` on a mutation shows that message when it succeeds; a function gets the mutation's variables. */
+const mutationCache = new MutationCache({
+  onSuccess: (_data, variables, _context, mutation) => {
+    const done = mutation.meta?.done;
+    if (done) announce(typeof done === 'function' ? done(variables as never) : done);
+  },
+});
+
 const queryClient = new QueryClient({
+  mutationCache,
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -25,6 +35,12 @@ const queryClient = new QueryClient({
   },
 });
 
+declare module '@tanstack/react-query' {
+  interface Register {
+    mutationMeta: { done?: string | ((variables: never) => string) };
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -34,6 +50,7 @@ createRoot(document.getElementById('root')!).render(
           <ToastProvider>
             <ErrorBoundary>
               <App />
+              <ConfirmHost />
             </ErrorBoundary>
           </ToastProvider>
         </AuthProvider>

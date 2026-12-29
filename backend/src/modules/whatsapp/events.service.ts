@@ -99,7 +99,7 @@ async function storeInboundMessage(workspaceId: Types.ObjectId, event: InboundMe
 
   const domain: DomainEvent[] = [];
   if (created) domain.push({ type: 'contact.created', contactId: String(contact._id), source: 'whatsapp_inbound' });
-  domain.push({ type: 'message.inbound', contactId: String(contact._id), text: String(event.content.text ?? event.content.title ?? '').slice(0, 1000) });
+  domain.push({ type: 'message.inbound', contactId: String(contact._id), text: String(event.content.text ?? event.content.title ?? '').slice(0, 1000), ...(typeof event.content.replyId === 'string' ? { replyId: event.content.replyId } : {}) });
   await publishDomainEvents(workspaceId, domain);
 
   if (created) await emitEvent(workspaceId, 'contact.created', async () => ({ contact: await contactPayload(workspaceId, contact._id) }));

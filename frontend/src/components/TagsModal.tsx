@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { confirmThen } from './confirm';
 import { api, type Tag, type TagColor } from '../lib/api';
 import { useTags } from '../lib/hooks';
 import { useWorkspace } from '../layouts/workspaceContext';
@@ -26,8 +27,8 @@ export function TagsModal({ onClose }: { onClose: () => void }) {
       refresh();
     },
   });
-  const update = useMutation({ mutationFn: ({ id, ...body }: Partial<Tag> & { id: string }) => api.patch(`${base}/${id}`, body), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (id: string) => api.delete(`${base}/${id}`), onSuccess: refresh });
+  const update = useMutation({ meta: { done: 'Saved' }, mutationFn: ({ id, ...body }: Partial<Tag> & { id: string }) => api.patch(`${base}/${id}`, body), onSuccess: refresh });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (id: string) => api.delete(`${base}/${id}`), onSuccess: refresh });
   const error = create.error ?? update.error ?? remove.error;
 
   function onSubmit(e: FormEvent) {
@@ -70,7 +71,7 @@ export function TagsModal({ onClose }: { onClose: () => void }) {
               </Select>
             </div>
             <button
-              onClick={() => window.confirm(`Delete tag "${t.name}"? It will be removed from all contacts.`) && remove.mutate(t.id)}
+              onClick={() => confirmThen(`Delete tag "${t.name}"? It will be removed from all contacts.`, () => remove.mutate(t.id))}
               className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
               aria-label={`Delete ${t.name}`}
             >

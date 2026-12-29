@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bell, CalendarCheck, CheckCircle2, LogOut, MessageCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Bell, CalendarCheck, CheckCircle2, LogOut, MessageCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { ConfirmDialog, Skeleton, useToast } from '../../components/feedback';
 import { Alert, Button, LoadError, Select, cn, errorMessage } from '../../components/ui';
 import { api, type MessageTemplate } from '../../lib/api';
@@ -101,16 +102,10 @@ export function GoogleCalendarPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link to={`/w/${workspace.id}/integrations`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink">
-        <ArrowLeft className="size-4" /> Integrations
-      </Link>
-      <div className="mb-6 flex items-center gap-4">
-        <img src="/integrations/googlecalendar.svg" alt="" className="size-12" />
-        <div>
-          <h1 className="text-2xl font-medium text-ink">Google Calendar</h1>
-          <p className="text-sm text-slate-500">Every appointment booked in the inbox, a flow or the Appointments page becomes an event in your calendar. If you move or delete the event in Google, the appointment changes here too.</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Google Calendar"
+        description="Every appointment booked here becomes an event in your calendar. If you move or delete the event in Google, the appointment changes here too."
+      />
 
       {state.isPending ? (
         <div className="space-y-3">
@@ -124,7 +119,7 @@ export function GoogleCalendarPage() {
           <ul className="mb-5 space-y-2 text-sm text-slate-600">
             {['Events are created as soon as a meeting is booked, and moved or removed when it changes.', 'Google reminds you 30 and 10 minutes before each meeting.', 'Optionally, the customer gets a WhatsApp reminder too.'].map((t) => (
               <li key={t} className="flex gap-2">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-600" /> {t}
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> {t}
               </li>
             ))}
           </ul>

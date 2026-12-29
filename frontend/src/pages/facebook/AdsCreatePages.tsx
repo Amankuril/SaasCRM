@@ -29,9 +29,9 @@ export function FormCard({ title, description, children }: { title: string; desc
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label={label}>
+    <div className="inline-flex rounded-lg bg-slate-200/60 p-0.5 text-sm" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value} className={cn('rounded-md px-3 py-1.5 font-medium', value === o.value ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+        <button key={o.value} type="button" onClick={() => onChange(o.value)} aria-pressed={value === o.value} className={cn('rounded-md px-3 py-1.5 font-medium', value === o.value ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
           {o.label}
         </button>
       ))}

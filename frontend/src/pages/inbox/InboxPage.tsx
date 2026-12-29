@@ -1,12 +1,14 @@
-import { Bot, ChevronDown, Inbox, MessageSquare, PanelLeftClose, PanelLeftOpen, Phone, Users, Wrench } from 'lucide-react';
+import { Bot, ChevronDown, Inbox, Keyboard, MessageSquare, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Phone, Users, Wrench } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { cn } from '../../components/ui';
+import { PageHeader } from '../../components/PageHeader';
+import { Button, cn } from '../../components/ui';
+import { useWorkspace } from '../../layouts/workspaceContext';
 import { CallLogsDialog, ComingSoonPanel, InstagramIcon } from './ComingSoon';
 import { GroupsPanel } from './GroupsPanel';
 import { ChatList } from './ChatList';
 import { ChatTools } from './ChatTools';
-import { ConversationPanel } from './ConversationPanel';
+import { ConversationPanel, NewChatModal } from './ConversationPanel';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { CallPanelProvider } from '../calling/CallPanel';
 import { InboxHome } from './InboxHome';
@@ -48,6 +50,8 @@ function usePref<T>(key: string, parse: (raw: string | null) => T): [T, (v: T) =
 const widthPref = (min: number, max: number) => (raw: string | null) => (raw && Number(raw) ? Math.min(max, Math.max(min, Number(raw))) : null);
 
 export function InboxPage() {
+  const { workspace, can } = useWorkspace();
+  const [newChat, setNewChat] = useState(false);
   const [params, setParams] = useSearchParams();
   const section = (params.get('v') ?? 'open') as Section;
   const selected = params.get('c');
@@ -111,7 +115,25 @@ export function InboxPage() {
 
   return (
     <CallPanelProvider>
-    <div className="flex h-full min-h-0 gap-3 bg-slate-100 p-3">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3">
+      <PageHeader
+        compact
+        title="Team inbox"
+        className={cn('shrink-0', selected && 'max-md:hidden')}
+        actions={
+          <>
+            <Button variant="ghost" className="max-sm:hidden" onClick={() => setShortcuts(true)}>
+              <Keyboard className="size-4" /> Shortcuts
+            </Button>
+            {can('contacts:manage') && can('messages:send') && workspace.status !== 'suspended' && (
+              <Button onClick={() => setNewChat(true)}>
+                <MessageSquarePlus className="size-4" /> New chat
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1 gap-3">
       <InboxNav section={section} collapsed={navCollapsed} onToggle={toggleNav} onGo={go} onCallLogs={() => setCallLogs(true)} />
 
       {list ? (
@@ -163,6 +185,16 @@ export function InboxPage() {
         </section>
       )}
 
+      </div>
+      {newChat && (
+        <NewChatModal
+          onClose={() => setNewChat(false)}
+          onStarted={(id) => {
+            setNewChat(false);
+            setParams({ v: 'all', c: id });
+          }}
+        />
+      )}
       {callLogs && <CallLogsDialog onClose={() => setCallLogs(false)} />}
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     </div>
@@ -186,7 +218,7 @@ function InboxNav({ section, collapsed, onToggle, onGo, onCallLogs }: { section:
       className={cn(
         'flex w-full items-center gap-2.5 rounded-lg text-left text-sm transition',
         collapsed ? 'justify-center px-0 py-2' : opts.sub ? 'py-1.5 pr-2 pl-7' : 'px-2.5 py-2',
-        section === key ? 'bg-slate-100 font-semibold text-ink' : 'text-slate-600 hover:bg-slate-50 hover:text-ink',
+        section === key ? 'bg-brand-600 font-semibold text-white shadow-key' : 'text-slate-600 hover:bg-slate-50 hover:text-ink',
       )}
     >
       <Icon className={cn('shrink-0', opts.sub ? 'size-4' : 'size-[18px]')} />

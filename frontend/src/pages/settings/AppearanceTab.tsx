@@ -6,9 +6,9 @@ import { ACCENTS, FONTS, SIZES, THEMES, setAppearance, useAppearance, type Appea
 import { Section } from './shared';
 
 const THEME_LABEL = { light: 'Light', dark: 'Dark', night: 'Night (black)' };
-const ACCENT = { brand: ['Standard', ''], blue: ['Blue', '#1d4ed8'], violet: ['Violet', '#6d28d9'], rose: ['Rose', '#be123c'], orange: ['Orange', '#c2410c'], teal: ['Teal', '#0f766e'] } as const;
+const ACCENT = { brand: ['Standard (black)', ''], blue: ['Blue', '#1d4ed8'], violet: ['Violet', '#6d28d9'], rose: ['Rose', '#be123c'], orange: ['Orange', '#c2410c'], teal: ['Teal', '#0f766e'] } as const;
 const FONT = {
-  default: ['Standard', "'Figtree Variable', sans-serif"],
+  default: ['Standard', "'Inter Variable', sans-serif"],
   system: ['Device font', 'system-ui, sans-serif'],
   classic: ['Arial', "Arial, 'Liberation Sans', sans-serif"],
   readable: ['Wide, easy to read', "Verdana, 'DejaVu Sans', sans-serif"],
@@ -26,11 +26,11 @@ export function AppearanceTab() {
           <Choice label="Theme" name="theme" options={THEMES} value={a.theme} render={(t) => (
             <>
               {/* A small page in that theme: data-theme works on any element. */}
-              <span data-theme={t} className={cn('flex h-14 w-full gap-1.5 overflow-hidden rounded-md border border-slate-200 bg-canvas p-1.5', t === 'light' && 'bg-[#f4f6fb]')} aria-hidden="true">
+              <span data-theme={t} className={cn('flex h-14 w-full gap-1.5 overflow-hidden rounded-md border border-slate-200 bg-canvas p-1.5', t === 'light' && 'bg-[#ebedf1]')} aria-hidden="true">
                 <span className="w-1/4 rounded-sm bg-side" />
                 <span className={cn('flex flex-1 flex-col justify-center gap-1 rounded-sm bg-surface px-1.5', t === 'light' && 'bg-white')}>
-                  <span className={cn('h-1.5 w-3/4 rounded-full', t === 'light' ? 'bg-[#475467]' : 'bg-[#cbd5e1]')} />
-                  <span className={cn('h-1.5 w-1/2 rounded-full', t === 'light' ? 'bg-[#d0d5dd]' : 'bg-[#64748b]')} />
+                  <span className={cn('h-1.5 w-3/4 rounded-full', t === 'light' ? 'bg-[#353536]' : 'bg-[#ebedf1]')} />
+                  <span className={cn('h-1.5 w-1/2 rounded-full', t === 'light' ? 'bg-[#acadb1]' : 'bg-[#706f70]')} />
                 </span>
               </span>
               {THEME_LABEL[t]}

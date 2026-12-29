@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clock, GripVertical, Info, Phone, RefreshCw, Search, Settings2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { STAGE_TONE } from '../../components/crm';
 import { Alert, Button, Input, Spinner, cn, errorMessage } from '../../components/ui';
 import { api, type AudienceRow, type PipelineStage } from '../../lib/api';
@@ -39,6 +40,7 @@ export function PipelinePage() {
   const [moved, setMoved] = useState<Record<string, { row: AudienceRow; to: string }>>({});
 
   const move = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: ({ row, to }: { row: AudienceRow; to: string }) => api.patch(`/workspaces/${workspace.id}/contacts/${row.id}`, { lifecycleStage: to }),
     onSettled: async (_d, _e, { row }) => {
       await queryClient.invalidateQueries({ queryKey: ['audience', workspace.id] });
@@ -74,28 +76,29 @@ export function PipelinePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-6 lg:px-8">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Sales pipeline</h1>
-          <p className="mt-0.5 max-w-md text-sm text-slate-500">Drag customers across lifecycle stages to track your sales pipeline</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => void queryClient.invalidateQueries({ queryKey: ['audience', workspace.id] })} aria-label="Refresh" title="Refresh">
-            <RefreshCw className="size-4" />
-          </Button>
-          {editable && (
-            <Button variant="secondary" onClick={() => setEditingStages(true)} aria-label="Edit stages" title="Edit stages">
-              <Settings2 className="size-4" />
+      <PageHeader
+        className="mx-4 mt-3 sm:mx-6"
+        title="Sales pipeline"
+        description="Drag customers across lifecycle stages to track your sales pipeline"
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void queryClient.invalidateQueries({ queryKey: ['audience', workspace.id] })} aria-label="Refresh" title="Refresh">
+              <RefreshCw className="size-4" />
             </Button>
-          )}
-          <AddedMenu value={filters} onChange={setFilters} />
-          <div className="relative w-56">
-            <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-            <Input aria-label="Search customers" placeholder="Search customers..." value={filters.q ?? ''} onChange={(e) => setFilters({ ...filters, q: e.target.value || undefined })} className="pl-9" />
-          </div>
-        </div>
-      </div>
-      <p className="px-4 pt-2 text-sm text-slate-600 sm:px-6 lg:px-8">
+            {editable && (
+              <Button variant="secondary" onClick={() => setEditingStages(true)} aria-label="Edit stages" title="Edit stages">
+                <Settings2 className="size-4" />
+              </Button>
+            )}
+            <AddedMenu value={filters} onChange={setFilters} />
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
+              <Input aria-label="Search customers" placeholder="Search customers..." value={filters.q ?? ''} onChange={(e) => setFilters({ ...filters, q: e.target.value || undefined })} className="pl-9" />
+            </div>
+          </>
+        }
+      />
+      <p className="px-4 pt-2 text-sm text-slate-600 sm:px-6">
         {totalCustomers} customers across {list.length} stages
       </p>
       <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900 sm:mx-6">
@@ -115,7 +118,7 @@ export function PipelinePage() {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6 lg:px-8">
+      <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6">
         {stages.isPending ? (
           <Spinner />
         ) : (

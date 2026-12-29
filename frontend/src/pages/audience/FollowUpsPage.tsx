@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlarmClock, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { Alert, EmptyState, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
 import { api, type FollowUp } from '../../lib/api';
 import { useMembers } from '../../lib/hooks';
@@ -28,18 +29,20 @@ export function FollowUpsPage() {
   const params = new URLSearchParams(tab === 'done' ? { status: 'done' } : { status: 'open', range: tab });
   if (mine) params.set('mine', 'true');
   const list = useQuery({ queryKey: ['follow-ups', workspace.id, tab, mine], queryFn: () => api.get<{ followUps: FollowUp[] }>(`/workspaces/${workspace.id}/follow-ups?${params}`) });
-  const toggle = useMutation({ mutationFn: (f: FollowUp) => api.patch(`/workspaces/${workspace.id}/follow-ups/${f.id}`, { done: f.status === 'open' }), onSuccess: invalidate });
-  const remove = useMutation({ mutationFn: (f: FollowUp) => api.delete(`/workspaces/${workspace.id}/follow-ups/${f.id}`), onSuccess: invalidate });
+  const toggle = useMutation({ meta: { done: 'Saved' }, mutationFn: (f: FollowUp) => api.patch(`/workspaces/${workspace.id}/follow-ups/${f.id}`, { done: f.status === 'open' }), onSuccess: invalidate });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (f: FollowUp) => api.delete(`/workspaces/${workspace.id}/follow-ups/${f.id}`), onSuccess: invalidate });
   const memberName = (id: string | null) => (id ? members.data?.find((m) => m.userId === id)?.name : null);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
-      <h1 className="text-2xl leading-8 font-medium text-ink">Follow-ups</h1>
-      <p className="mt-0.5 mb-4 text-sm text-slate-500">Reminders to get back to customers. Add them from the Follow-up column in Audience.</p>
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6">
+      <PageHeader
+        title="Follow-ups"
+        description="Reminders to get back to customers. Add them from the Follow-up column in Audience."
+      />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1">
+        <div className="inline-flex gap-1 rounded-xl bg-slate-200/60 p-1">
           {TABS.map((t) => (
-            <button key={t.key} onClick={() => setTab(t.key)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === t.key ? 'bg-surface text-ink shadow-sm' : 'text-slate-600')}>
+            <button key={t.key} onClick={() => setTab(t.key)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === t.key ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600')}>
               {t.label}
             </button>
           ))}

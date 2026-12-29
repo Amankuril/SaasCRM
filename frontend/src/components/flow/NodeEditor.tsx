@@ -6,9 +6,9 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { useStageOptions } from '../crm';
 import { TemplatePreview } from '../TemplatePreview';
 import { TemplateExtrasFields, emptyExtras, extrasPreview } from '../TemplateSendFields';
-import { Button, Field, Input, Select, errorMessage } from '../ui';
+import { Toggle, Button, Field, Input, Select, errorMessage } from '../ui';
 import { VariableRow } from '../VariableRow';
-import { NODE_META, WEEKDAYS, formatBytes } from './meta';
+import { NODE_META, NODE_TONE, WEEKDAYS, formatBytes } from './meta';
 import { ProductPicker, useCatalogSettings } from '../../pages/catalog/shared';
 
 type Data = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -50,7 +50,9 @@ export function NodeEditor({
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-        <meta.icon className="size-4 text-slate-500" />
+        <span className={`flex size-8 items-center justify-center rounded-full shadow-key ${NODE_TONE[meta.tone].solid}`}>
+          <meta.icon className="size-4" strokeWidth={1.75} />
+        </span>
         <h3 className="text-sm font-semibold text-ink">{meta.label}</h3>
         <button onClick={onClose} className="ml-auto rounded p-1 text-slate-400 hover:bg-slate-100" aria-label="Close panel">
           <X className="size-4" />
@@ -85,10 +87,10 @@ export function NodeEditor({
             <p className="rounded-lg bg-slate-100 p-2 text-xs text-slate-600">
               Answers the customer&apos;s latest message using the AI Agent&apos;s knowledge base. If the AI isn&apos;t sure, the flow follows &ldquo;Needs human&rdquo;.
             </p>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={d.sendAnswer !== false} onChange={(e) => set({ sendAnswer: e.target.checked })} />
+            <div className="flex items-center gap-2">
+              <Toggle checked={d.sendAnswer !== false} label="Send the answer to the customer" onChange={(sendAnswer) => set({ sendAnswer })} />
               Send the answer to the customer
-            </label>
+            </div>
             <p className="text-xs text-slate-500">
               The answer is also saved as {'{{vars.ai_answer}}'} and the reason as {'{{vars.ai_reason}}'}.
             </p>
@@ -707,9 +709,9 @@ function BookingForm({ d, set }: { d: Data; set: (p: Data) => void }) {
                 ))}
               </Select>
             </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="accent-brand-600" checked={!!d.askStaff} onChange={(e) => set({ askStaff: e.target.checked })} /> Let the customer choose the staff member
-            </label>
+            <div className="flex items-center gap-2 text-sm">
+              <Toggle checked={!!d.askStaff} label="Let the customer choose the staff member" onChange={(askStaff) => set({ askStaff })} /> Let the customer choose the staff member
+            </div>
           </>
         )}
         {operation !== 'cancel' && (

@@ -166,9 +166,10 @@ export function EditStagesDialog({ onClose }: { onClose: () => void }) {
       refresh();
     },
   });
-  const update = useMutation({ mutationFn: (p: { id: string; name?: string; color?: StageColor }) => api.patch(`/workspaces/${workspace.id}/pipeline-stages/${p.id}`, p), onSuccess: refresh });
+  const update = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; name?: string; color?: StageColor }) => api.patch(`/workspaces/${workspace.id}/pipeline-stages/${p.id}`, p), onSuccess: refresh });
   const reorder = useMutation({ mutationFn: (ids: string[]) => api.post(`/workspaces/${workspace.id}/pipeline-stages/reorder`, { ids }), onSuccess: refresh });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (p: { id: string; moveTo: string }) => api.delete(`/workspaces/${workspace.id}/pipeline-stages/${p.id}?moveTo=${p.moveTo}`),
     onSuccess: refresh,
   });

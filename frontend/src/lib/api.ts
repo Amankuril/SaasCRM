@@ -332,7 +332,7 @@ export interface DashboardData {
   };
   /** One entry per day over the range (at least 7), oldest first. */
   trend: { day: string; sent: number; received: number }[];
-  activity: { id: string; kind: 'chat' | 'campaign' | 'template' | 'reminder'; title: string; detail: string; status: string | null; path: string; at: string }[];
+  activity: { id: string; kind: 'chat' | 'campaign' | 'template' | 'reminder' | 'appointment'; title: string; detail: string; status: string | null; path: string; at: string }[];
   profile: {
     businessName: string;
     logoUrl: string | null;
@@ -1281,6 +1281,37 @@ export interface Appointment {
   assignee: { id: string; name: string } | null;
   doctor: { id: string; name: string } | null;
   createdAt: string;
+  serviceId?: string | null;
+  reply?: 'confirmed' | 'cancelled' | 'reschedule' | null;
+  rescheduledFrom?: string | null;
+  reminders?: { key: string; templateId: string | null }[] | null;
+}
+
+export type ReminderStepKind = 'booked' | 'rescheduled' | 'cancelled' | 'before';
+export interface ReminderFlowStep {
+  key: string;
+  kind: ReminderStepKind;
+  /** Minutes before the appointment ("before" steps). */
+  minutes: number;
+  enabled: boolean;
+  templateId: string | null;
+  text: string;
+}
+/** The WhatsApp messages around an appointment. */
+export interface ReminderFlow {
+  active: boolean;
+  steps: ReminderFlowStep[];
+}
+export interface ReminderLogItem {
+  id: string;
+  contact: { id: string; name: string; phone: string } | null;
+  kind: ReminderStepKind;
+  minutes: number;
+  service: string;
+  startAt: string;
+  at: string;
+  status: 'queued' | 'submitted' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped';
+  reason: string;
 }
 
 /** Services, staff and hours customers book with. */
@@ -1958,7 +1989,18 @@ export interface LeadReport {
   bySource: { source: string; leads: number; won: number }[];
 }
 
+export interface JourneyCard {
+  contactId: string;
+  name: string;
+  at: string;
+  note?: string;
+  service?: string;
+  status?: string;
+}
 export interface DashboardSummary {
+  /** Appointments made in the range, whatever their date. */
+  booked: { total: number; prevTotal: number };
+  journey: Record<'enquiries' | 'followUps' | 'booked', { count: number; items: JourneyCard[] }>;
   range: { from: string; to: string; days: number };
   leads: LeadReport;
   calls: { total: number; connected: number; missed: number; prevTotal: number } | null;

@@ -33,6 +33,10 @@ const appointmentSchema = new Schema(
     /** Clinic reminders (24 hours and 2 hours before), each sent once. */
     reminder24At: { type: Date, default: null },
     reminder2At: { type: Date, default: null },
+    /** When any "before" reminder of the flow last went out. */
+    remindedAt: { type: Date, default: null },
+    /** Reminders chosen for this appointment; null = every reminder of the flow. */
+    reminders: { type: [new Schema({ key: { type: String, required: true }, templateId: { type: Schema.Types.ObjectId, default: null } }, { _id: false })], default: null },
     /** The patient's answer to a reminder. */
     reply: { type: String, enum: ['confirmed', 'cancelled', 'reschedule', null], default: null },
     rescheduledFrom: { type: Date, default: null },

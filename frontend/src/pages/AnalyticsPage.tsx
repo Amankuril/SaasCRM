@@ -49,9 +49,9 @@ export function AnalyticsPage() {
         description={`Messages, campaigns, leads, calls and appointments${invalid ? '' : `, ${rangeText(from, to)}`}`}
         actions={
           <div className="no-print flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Date range">
+            <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm" role="group" aria-label="Date range">
               {(['7', '30', '90', 'custom'] as const).map((d) => (
-                <button key={d} type="button" onClick={() => setPreset(d)} aria-pressed={preset === d} className={cn('rounded-md px-3 py-1.5 font-medium', preset === d ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+                <button key={d} type="button" onClick={() => setPreset(d)} aria-pressed={preset === d} className={cn('rounded-md px-3 py-1.5 font-medium', preset === d ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
                   {d === 'custom' ? 'Dates' : `${d} days`}
                 </button>
               ))}

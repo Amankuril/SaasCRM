@@ -39,9 +39,9 @@ export function SpendSection() {
           <Link to={`/w/${workspace.id}/reports/message-pricing`} className="text-sm font-medium text-brand-700 hover:underline">
             Full report
           </Link>
-          <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Spend period">
+          <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm" role="group" aria-label="Spend period">
             {[7, 30].map((n) => (
-              <button key={n} type="button" onClick={() => setDays(n)} aria-pressed={days === n} className={cn('rounded-md px-3 py-1 font-medium', days === n ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+              <button key={n} type="button" onClick={() => setDays(n)} aria-pressed={days === n} className={cn('rounded-md px-3 py-1 font-medium', days === n ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
                 {n} days
               </button>
             ))}

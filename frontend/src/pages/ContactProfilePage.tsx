@@ -4,9 +4,9 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { MetricCard, num } from '../components/charts';
 import { ContactDetails } from '../components/ContactDetails';
-import { StageBadge, initials } from '../components/crm';
+import { StageBadge } from '../components/crm';
 import { StatusBadge } from '../components/feedback';
-import { Alert, Button, Card, LoadError, Spinner, cn, errorMessage } from '../components/ui';
+import { PageHeader, LinkButton, Alert, Button, Card, LoadError, Spinner, cn, errorMessage } from '../components/ui';
 import { useWorkspace } from '../layouts/workspaceContext';
 import { ApiError, api, type Contact, type ContactProfile } from '../lib/api';
 import { formatDate } from '../lib/options';
@@ -28,6 +28,7 @@ export function ContactProfilePage() {
   const contact = useQuery({ queryKey: ['contact', workspace.id, contactId], queryFn: () => api.get<{ contact: Contact }>(`/workspaces/${workspace.id}/contacts/${contactId}`) });
   const profile = useQuery({ queryKey: ['contact-profile', workspace.id, contactId], queryFn: () => api.get<ContactProfile>(`/workspaces/${workspace.id}/contacts/${contactId}/profile`) });
   const done = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (id: string) => api.patch(`/workspaces/${workspace.id}/follow-ups/${id}`, { done: true }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['contact-profile', workspace.id, contactId] });
@@ -46,23 +47,26 @@ export function ContactProfilePage() {
 
   return (
     <>
-      <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(`${base}/audience`))} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-ink">
-        <ArrowLeft className="size-4" /> Back
-      </button>
-      <Card className="mb-6 flex flex-wrap items-center gap-4 p-5">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-medium text-brand-700">{initials(c.displayName)}</span>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-medium text-ink">{c.displayName}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500 tabular-nums">
+      <PageHeader
+        title={c.displayName}
+        description={
+          <span className="flex flex-wrap items-center gap-2 tabular-nums">
             {formatPhone(c.phone)} <StageBadge stage={c.lifecycleStage} />
-          </p>
-        </div>
-        {p?.chat && (
-          <Link to={`${base}/inbox?c=${p.chat.id}`} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white hover:bg-brand-700">
-            <MessageSquare className="size-4" /> Open chat
-          </Link>
-        )}
-      </Card>
+          </span>
+        }
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(`${base}/audience`))}>
+              <ArrowLeft className="size-4" /> Back
+            </Button>
+            {p?.chat && (
+              <LinkButton variant="primary" to={`${base}/inbox?c=${p.chat.id}`}>
+                <MessageSquare className="size-4" /> Open chat
+              </LinkButton>
+            )}
+          </>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCard icon={MessageSquare} tone="green" label="Messages" loading={profile.isPending} value={p?.chat ? p.chat.sent + p.chat.received : p?.chatHidden ? null : (p && 0) ?? null} hint={p?.chat ? `${num(p.chat.sent)} sent, ${num(p.chat.received)} received` : p?.chatHidden ? 'This chat belongs to a teammate' : 'No chat yet'} />
@@ -126,7 +130,7 @@ export function ContactProfilePage() {
               <Section title="Appointments" icon={CalendarCheck} empty="No appointments.">
                 {p.appointments.map((a) => (
                   <Row key={a.id} title={a.service} detail={formatDate(a.startAt, true)}>
-                    <StatusBadge status={a.status === 'no_show' || a.status === 'cancelled' ? 'failed' : a.status === 'completed' ? 'completed' : 'active'} label={words(a.status)} />
+                    <StatusBadge status={a.status} />
                   </Row>
                 ))}
               </Section>

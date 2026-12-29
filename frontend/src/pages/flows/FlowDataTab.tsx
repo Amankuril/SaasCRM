@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Database, Download, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { SkeletonRows, useToast } from '../../components/feedback';
 import { Button, Card, EmptyState, Input, LoadError } from '../../components/ui';
 import { api, type FlowDataRow } from '../../lib/api';
@@ -44,15 +45,17 @@ export function FlowDataTab() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Collected data</h1>
-          <p className="mt-1 text-sm text-slate-500">Answers customers gave inside your automations.</p>
-        </div>
-        <Button variant="secondary" loading={exporting} disabled={!query.data?.rows.length} onClick={exportCsv}>
-          <Download className="size-4" /> Export CSV / Excel
-        </Button>
-      </div>
+      <PageHeader
+        title="Collected data"
+        description="Answers customers gave inside your automations."
+        actions={
+          <>
+            <Button variant="secondary" loading={exporting} disabled={!query.data?.rows.length} onClick={exportCsv}>
+              <Download className="size-4" /> Export CSV / Excel
+            </Button>
+          </>
+        }
+      />
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
           <div className="relative min-w-48 flex-1 sm:max-w-xs">

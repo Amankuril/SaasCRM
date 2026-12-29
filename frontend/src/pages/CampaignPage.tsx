@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ArrowLeft, Ban, ChevronLeft, ChevronRight, Pause, Pencil, Play, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
+import { confirmThen } from '../components/confirm';
 import { useStageOptions, TagChip } from '../components/crm';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, cn, errorMessage, LoadError } from '../components/ui';
 import { api, type AudienceFilter, type Campaign, type ContactList, type Segment, type VariableSpec } from '../lib/api';
@@ -24,7 +25,7 @@ export function CampaignPage() {
   if (query.data?.campaign.status === 'draft') return <Navigate to={`/w/${workspace.id}/broadcast/campaigns/new?draft=${query.data.campaign.id}`} replace />;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {query.isPending ? <Spinner /> : query.error ? <Alert>{errorMessage(query.error)}</Alert> : <CampaignReport campaign={query.data.campaign} />}
       </div>
     </div>
@@ -303,7 +304,7 @@ function CampaignReport({ campaign }: { campaign: Campaign }) {
               <Button
                 variant="secondary"
                 loading={action.isPending}
-                onClick={() => window.confirm('Edit this scheduled campaign? It goes back to draft; schedule it again when you are done.') && action.mutate('unschedule')}
+                onClick={() => confirmThen('Edit this scheduled campaign? It goes back to draft; schedule it again when you are done.', () => action.mutate('unschedule'))}
               >
                 <Pencil className="size-4" /> Edit
               </Button>
@@ -319,7 +320,7 @@ function CampaignReport({ campaign }: { campaign: Campaign }) {
               </Button>
             )}
             {manage && ['running', 'scheduled', 'paused'].includes(campaign.status) && (
-              <Button variant="danger" loading={action.isPending} onClick={() => window.confirm('Cancel this broadcast? Messages not yet sent will be dropped.') && action.mutate('cancel')}>
+              <Button variant="danger" loading={action.isPending} onClick={() => confirmThen('Cancel this broadcast? Messages not yet sent will be dropped.', () => action.mutate('cancel'))}>
                 <Ban className="size-4" /> Cancel
               </Button>
             )}

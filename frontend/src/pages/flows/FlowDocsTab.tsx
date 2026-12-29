@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { NODE_META, PALETTE_GROUPS } from '../../components/flow/meta';
+import { PageHeader } from '../../components/PageHeader';
+import { NODE_META, NODE_TONE, PALETTE_GROUPS } from '../../components/flow/meta';
 import { Button, Card, cn } from '../../components/ui';
 import type { FlowNodeType } from '../../lib/api';
 
@@ -57,13 +58,15 @@ export function FlowDocsTab({ onOpenBuilder }: { onOpenBuilder: () => void }) {
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div>
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl leading-8 font-medium text-ink">Documentation</h1>
-            <p className="mt-1 text-sm text-slate-500">How to build, publish and measure automations.</p>
-          </div>
-          <Button onClick={onOpenBuilder}>Open flow builder</Button>
-        </div>
+        <PageHeader
+          title="Documentation"
+          description="How to build, publish and measure automations."
+          actions={
+            <>
+              <Button onClick={onOpenBuilder}>Open flow builder</Button>
+            </>
+          }
+        />
         <Card className="divide-y divide-slate-100">
           {GUIDES.map((g, i) => (
             <div key={g.title}>
@@ -94,7 +97,7 @@ export function FlowDocsTab({ onOpenBuilder }: { onOpenBuilder: () => void }) {
                   const m = NODE_META[t];
                   return (
                     <li key={t} className="flex items-start gap-2.5">
-                      <span className={cn('rounded-md p-1.5 ring-1', m.accent)}>
+                      <span className={cn('rounded-lg p-1.5', NODE_TONE[m.tone].solid)}>
                         <m.icon className="size-3.5" />
                       </span>
                       <div>

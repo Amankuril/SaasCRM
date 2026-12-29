@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, CalendarDays, Download, Search, Table2 } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { SkeletonRows, StatusBadge, useToast } from '../../components/feedback';
 import { Button, Card, EmptyState, Input, Select, cn, LoadError } from '../../components/ui';
 import { api, type Appointment, type AppointmentStatus } from '../../lib/api';
@@ -64,29 +65,29 @@ export function FlowAppointmentsTab() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Appointments</h1>
-          <p className="mt-1 text-sm text-slate-500">Bookings customers made inside your automations.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5 text-sm font-medium">
-            {(
-              [
-                ['list', 'List', Table2],
-                ['calendar', 'Calendar', CalendarDays],
-              ] as const
-            ).map(([key, label, Icon]) => (
-              <button key={key} type="button" onClick={() => setView(key)} aria-pressed={view === key} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5', view === key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50')}>
-                <Icon className="size-4" /> {label}
-              </button>
-            ))}
-          </div>
-          <Button variant="secondary" loading={exportCsv.isPending} disabled={!items.length} onClick={() => exportCsv.mutate()}>
-            <Download className="size-4" /> Export
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Appointments"
+        description="Bookings customers made inside your automations."
+        actions={
+          <>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5 text-sm font-medium">
+              {(
+                [
+                  ['list', 'List', Table2],
+                  ['calendar', 'Calendar', CalendarDays],
+                ] as const
+              ).map(([key, label, Icon]) => (
+                <button key={key} type="button" onClick={() => setView(key)} aria-pressed={view === key} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5', view === key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50')}>
+                  <Icon className="size-4" /> {label}
+                </button>
+              ))}
+            </div>
+            <Button variant="secondary" loading={exportCsv.isPending} disabled={!items.length} onClick={() => exportCsv.mutate()}>
+              <Download className="size-4" /> Export
+            </Button>
+          </>
+        }
+      />
 
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">

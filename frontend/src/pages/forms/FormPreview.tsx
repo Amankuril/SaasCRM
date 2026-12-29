@@ -39,7 +39,7 @@ export function FormPreviewDialog({ form, screens, onClose }: { form: WaForm; sc
               {step === screens.length && screens.length > 0 && (
                 <div className="ml-auto max-w-[85%] rounded-lg rounded-tr-none bg-bubble p-2.5 text-sm shadow-sm">
                   <p className="flex items-center gap-1.5 font-medium text-slate-700">
-                    <CheckCircle2 className="size-4 text-brand-600" /> Response sent
+                    <CheckCircle2 className="size-4 text-emerald-600" /> Response sent
                   </p>
                 </div>
               )}

@@ -3,7 +3,7 @@ import mongoose, { type Types } from 'mongoose';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { audit } from '../audit/audit.service.js';
-import { AdminAction, DEFAULT_APP_NAME, DEFAULT_BRAND_COLOR, PlatformSettings, type PlatformSettingsDoc } from './admin.model.js';
+import { AdminAction, DEFAULT_APP_NAME, DEFAULT_BRAND_COLOR, OLD_DEFAULT_BRAND_COLOR, PlatformSettings, type PlatformSettingsDoc } from './admin.model.js';
 
 export interface AdminEntry {
   action: string;
@@ -71,7 +71,7 @@ export function brandingOf(s: PlatformSettingsDoc): Branding {
   const b = s.branding;
   return {
     appName: b?.appName || DEFAULT_APP_NAME,
-    brandColor: b?.brandColor || DEFAULT_BRAND_COLOR,
+    brandColor: b?.brandColor && b.brandColor !== OLD_DEFAULT_BRAND_COLOR ? b.brandColor : DEFAULT_BRAND_COLOR,
     surface: (b?.surface as Branding['surface']) || 'bright',
     logoUrl: b?.logo ? `/api/branding/logo?v=${b.logoVersion ?? '1'}` : null,
   };

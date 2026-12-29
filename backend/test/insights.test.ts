@@ -88,6 +88,7 @@ describe('dashboard summary', () => {
     expect(body.unread).toMatchObject({ count: 2, items: [expect.anything(), expect.anything()] });
     expect(body.followUps).toMatchObject({ count: 1, items: [{ name: 'Asha', note: 'Call' }] });
     expect(body.appointments).toMatchObject({ count: 1, items: [{ name: 'Asha', service: 'Consultation' }] });
+    expect(body.booked).toEqual({ total: 1, prevTotal: 0 });
 
     const mine = (await api().get(`${base}/dashboard/summary`).set('Authorization', `Bearer ${agent.token}`).expect(200)).body;
     expect(mine).toMatchObject({ spend: null, calls: { total: 1 }, unread: { count: 1 }, followUps: { count: 0 } });
@@ -95,6 +96,26 @@ describe('dashboard summary', () => {
     expect((await api().get(`${stranger.base}/dashboard/summary`).set(stranger.as).expect(200)).body).toMatchObject({ leads: { total: 0, conversion: null }, calls: null, spend: null });
     await api().get(`${base}/dashboard/summary`).set(stranger.as).expect(404);
     expect(c.name).toBe('Old');
+  });
+});
+
+describe('customer journey', () => {
+  it('puts each customer in the furthest column they reached', async () => {
+    const { owner, ws, as, base, contact } = await setup();
+    const [fresh, called, booked] = [await contact({ name: 'Fresh' }), await contact({ name: 'Called' }), await contact({ name: 'Booked' })];
+    await contact({ name: 'Old', createdAt: new Date(Date.now() - 60 * 86_400_000) });
+    const later = (days: number) => new Date(Date.now() + days * 86_400_000);
+    for (const c of [called, called, booked]) await FollowUp.create({ workspaceId: ws.id, contactId: c._id, dueAt: later(1), note: 'Call back', createdBy: owner.id });
+    await Appointment.create({ workspaceId: ws.id, contactId: booked._id, service: 'Cleaning', startAt: later(2), createdBy: owner.id });
+    await Appointment.create({ workspaceId: ws.id, contactId: fresh._id, service: 'Cleaning', startAt: later(2), status: 'cancelled', createdBy: owner.id });
+    const { journey } = (await api().get(`${base}/dashboard/summary?range=7d`).set(as).expect(200)).body;
+    expect(journey).toMatchObject({
+      enquiries: { count: 1, items: [{ name: 'Fresh' }] },
+      followUps: { count: 1, items: [{ name: 'Called', note: 'Call back' }] },
+      booked: { count: 1, items: [{ name: 'Booked', service: 'Cleaning', status: 'scheduled' }] },
+    });
+    const { activity } = (await api().get(`${base}/dashboard?appointments=1`).set(as).expect(200)).body;
+    expect(activity).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'appointment', title: 'Booked', status: 'scheduled' })]));
   });
 });
 

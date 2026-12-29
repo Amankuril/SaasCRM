@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Info, Plus, Trash2, X } from 'lucide-react';
+import { Info, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { MediaInput, TemplateExtrasFields, emptyExtras, extrasPreview } from '../../components/TemplateSendFields';
 import { TemplatePreview } from '../../components/TemplatePreview';
-import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
+import { Alert, Button, cn, errorMessage, fieldError, Input, Select, Spinner, Toggle } from '../../components/ui';
 import { VariableRow } from '../../components/VariableRow';
 import {
   ApiError,
@@ -23,7 +24,7 @@ import {
   type WaForm,
 } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
-import { useActionNames, Toggle } from './AutoRepliesPage';
+import { useActionNames } from './AutoRepliesPage';
 import { ACTION_INFO, COOLDOWNS, EVENT_LABEL, PhonePreview, SOURCE_LABEL } from './shared';
 
 type Config = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- per action type
@@ -168,15 +169,10 @@ function Editor({ rule }: { rule?: AutoReply }) {
   const sample = draft.match === 'event' ? (draft.event === 'first_message' ? 'Hi' : 'Hello') : (draft.keywords[0] ?? 'your keyword');
 
   return (
-    <div className="-mx-4 -my-6 min-h-full bg-surface sm:-mx-6 lg:-mx-8">
-      <div className="flex items-center gap-4 border-b border-slate-200 px-6 py-4">
-        <Link to={listPath} className="inline-flex items-center gap-1 text-slate-500 hover:text-ink">
-          <ChevronLeft className="size-4" /> Back
-        </Link>
-        <h1 className="font-semibold text-ink">{rule ? 'Edit auto reply' : 'Create auto reply'}</h1>
-      </div>
+    <div>
+      <PageHeader title={rule ? 'Edit keyword trigger' : 'Create keyword trigger'} description="Choose when it fires, then what the customer gets." />
 
-      <div className="space-y-4 p-4 sm:p-6">
+      <div className="space-y-4">
         {err != null && <Alert>{isFieldError ? 'Some fields need attention — see below.' : errorMessage(err)}</Alert>}
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -332,7 +328,7 @@ function Editor({ rule }: { rule?: AutoReply }) {
                     onClick={() => !a.soon && set({ actionType: a.type as AutoReplyActionType })}
                     className={cn(
                       'relative flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                      draft.actionType === a.type ? 'border-slate-400 bg-slate-100 text-ink' : 'border-slate-200 text-slate-600 hover:bg-slate-50',
+                      draft.actionType === a.type ? 'border-brand-600 bg-brand-600 text-white shadow-key' : 'border-slate-200 text-slate-600 hover:bg-slate-50',
                     )}
                   >
                     <a.icon className="size-5" />

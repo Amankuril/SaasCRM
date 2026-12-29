@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Check, ChevronDown, GripVertical, LayoutGrid, List, ListPlus, Plus, RefreshCw, Search, Settings2, Ticket, Trash2, UserRound, Users } from 'lucide-react';
 import { useDeferredValue, useState, type ReactNode } from 'react';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { ContactPicker, type PickedContact } from '../../components/ContactPicker';
 import { STAGE_TONE } from '../../components/crm';
 import { Dialog } from '../../components/Dialog';
-import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
+import { segment, Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError } from '../../components/ui';
 import { api, type BoardTask, type StageColor, type TaskColumn, type TaskPriority, type TaskType } from '../../lib/api';
 import { useMembers } from '../../lib/hooks';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -63,7 +65,7 @@ export function TaskBoardPage() {
     mutationFn: (p: { task: BoardTask; status: string; orderedIds: string[] }) => api.post(`/workspaces/${workspace.id}/tasks/${p.task.id}/move`, { status: p.status, orderedIds: p.orderedIds }),
     onSettled: invalidate,
   });
-  const patch = useMutation({ mutationFn: (p: { id: string; body: Record<string, unknown> }) => api.patch(`/workspaces/${workspace.id}/tasks/${p.id}`, p.body), onSettled: invalidate });
+  const patch = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; body: Record<string, unknown> }) => api.patch(`/workspaces/${workspace.id}/tasks/${p.id}`, p.body), onSettled: invalidate });
   const reorderColumns = useMutation({ mutationFn: (ids: string[]) => api.post(`/workspaces/${workspace.id}/task-columns/reorder`, { ids }), onSettled: invalidate });
 
   const all = tasks.data?.tasks ?? [];
@@ -99,70 +101,71 @@ export function TaskBoardPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6 lg:px-8">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Ticket / Task Board</h1>
-          <p className="mt-0.5 text-sm text-slate-500">Manage tickets &amp; tasks together — drag to change stage, click to view details</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={invalidate} aria-label="Refresh" title="Refresh">
-            <RefreshCw className={cn('size-4', tasks.isFetching && 'animate-spin')} />
-          </Button>
-          {editable && (
-            <Button variant="secondary" onClick={() => setEditingColumns(true)} aria-label="Edit columns" title="Edit columns">
-              <Settings2 className="size-4" />
+      <PageHeader
+        className="mx-4 mt-3 sm:mx-6"
+        title="Ticket / Task Board"
+        description={<>Manage tickets &amp; tasks together — drag to change stage, click to view details</>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={invalidate} aria-label="Refresh" title="Refresh">
+              <RefreshCw className={cn('size-4', tasks.isFetching && 'animate-spin')} />
             </Button>
-          )}
-          <Button ref={setTeamAnchor} variant="secondary" onClick={() => setTeamOpen(!teamOpen)}>
-            <Users className="size-4" /> {assigneeLabel} <ChevronDown className="size-4 text-slate-400" />
-          </Button>
-          <Popover anchor={teamAnchor} open={teamOpen} onClose={() => setTeamOpen(false)} width={220}>
-            {[
-              ['', 'All teammates'],
-              ['me', 'Assigned to me'],
-              ['unassigned', 'Unassigned'],
-              ...(members.data ?? []).map((m) => [m.userId, m.name]),
-            ].map(([value, label]) => (
-              <button key={value} type="button" onClick={() => (setAssignee(value!), setTeamOpen(false))} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50">
-                {label}
-                {assignee === value && <Check className="ml-auto size-4" />}
-              </button>
-            ))}
-          </Popover>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5">
-            {(
-              [
-                ['board', LayoutGrid],
-                ['list', List],
-              ] as const
-            ).map(([v, Icon]) => (
-              <button key={v} type="button" onClick={() => setView(v)} className={cn('rounded-md p-1.5', view === v ? 'bg-slate-100 text-ink' : 'text-slate-500')} aria-label={`${v} view`} title={v === 'board' ? 'Board' : 'List'}>
-                <Icon className="size-4" />
-              </button>
-            ))}
-          </div>
-          {editable && (
-            <Button onClick={() => (setNewIn(undefined), setEditing('new'))}>
-              <ListPlus className="size-4" /> New task
+            {editable && (
+              <Button variant="secondary" onClick={() => setEditingColumns(true)} aria-label="Edit columns" title="Edit columns">
+                <Settings2 className="size-4" />
+              </Button>
+            )}
+            <Button ref={setTeamAnchor} variant="secondary" onClick={() => setTeamOpen(!teamOpen)}>
+              <Users className="size-4" /> {assigneeLabel} <ChevronDown className="size-4 text-slate-400" />
             </Button>
-          )}
-          <Button ref={setRangeAnchor} variant="secondary" onClick={() => setRangeOpen(!rangeOpen)}>
-            <CalendarDays className="size-4 text-slate-500" /> <span className="text-slate-500">Created:</span> {CREATED_LABEL[created]} <ChevronDown className="size-4 text-slate-400" />
-          </Button>
-          <Popover anchor={rangeAnchor} open={rangeOpen} onClose={() => setRangeOpen(false)} width={180}>
-            {(Object.keys(CREATED_LABEL) as CreatedRange[]).map((r) => (
-              <button key={r} type="button" onClick={() => (setCreated(r), setRangeOpen(false))} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50">
-                {CREATED_LABEL[r]}
-                {created === r && <Check className="ml-auto size-4" />}
-              </button>
-            ))}
-          </Popover>
-          <div className="relative w-56">
-            <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
-            <Input aria-label="Search tickets and tasks" placeholder="Search tickets & tasks..." value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
-          </div>
-        </div>
-      </div>
+            <Popover anchor={teamAnchor} open={teamOpen} onClose={() => setTeamOpen(false)} width={220}>
+              {[
+                ['', 'All teammates'],
+                ['me', 'Assigned to me'],
+                ['unassigned', 'Unassigned'],
+                ...(members.data ?? []).map((m) => [m.userId, m.name]),
+              ].map(([value, label]) => (
+                <button key={value} type="button" onClick={() => (setAssignee(value!), setTeamOpen(false))} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50">
+                  {label}
+                  {assignee === value && <Check className="ml-auto size-4" />}
+                </button>
+              ))}
+            </Popover>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5">
+              {(
+                [
+                  ['board', LayoutGrid],
+                  ['list', List],
+                ] as const
+              ).map(([v, Icon]) => (
+                <button key={v} type="button" onClick={() => setView(v)} className={cn('p-1.5', segment(view === v))} aria-pressed={view === v} aria-label={`${v} view`} title={v === 'board' ? 'Board' : 'List'}>
+                  <Icon className="size-4" />
+                </button>
+              ))}
+            </div>
+            {editable && (
+              <Button onClick={() => (setNewIn(undefined), setEditing('new'))}>
+                <ListPlus className="size-4" /> New task
+              </Button>
+            )}
+            <Button ref={setRangeAnchor} variant="secondary" onClick={() => setRangeOpen(!rangeOpen)}>
+              <CalendarDays className="size-4 text-slate-500" /> <span className="text-slate-500">Created:</span> {CREATED_LABEL[created]} <ChevronDown className="size-4 text-slate-400" />
+            </Button>
+            <Popover anchor={rangeAnchor} open={rangeOpen} onClose={() => setRangeOpen(false)} width={180}>
+              {(Object.keys(CREATED_LABEL) as CreatedRange[]).map((r) => (
+                <button key={r} type="button" onClick={() => (setCreated(r), setRangeOpen(false))} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-50">
+                  {CREATED_LABEL[r]}
+                  {created === r && <Check className="ml-auto size-4" />}
+                </button>
+              ))}
+            </Popover>
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" />
+              <Input aria-label="Search tickets and tasks" placeholder="Search tickets & tasks..." value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+            </div>
+          </>
+        }
+      />
       {error != null && (
         <div className="mx-4 mt-3 sm:mx-6">
           <Alert>{errorMessage(error)}</Alert>
@@ -172,7 +175,7 @@ export function TaskBoardPage() {
       {columns.isPending || tasks.isPending ? (
         <Spinner />
       ) : view === 'board' ? (
-        <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6 lg:px-8">
+        <div className="min-h-0 flex-1 overflow-x-auto px-4 py-4 sm:px-6">
           <div className="flex h-full items-start gap-4">
             {cols.map((col) => {
               const tone = STAGE_TONE[col.color] ?? STAGE_TONE.gray;
@@ -237,7 +240,7 @@ export function TaskBoardPage() {
           </div>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6 lg:px-8">
+        <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
             {all.length === 0 ? (
               <p className="py-12 text-center text-sm text-slate-500">No tickets or tasks yet.</p>
@@ -417,7 +420,7 @@ function TaskDialog({ task, defaultStatus, columns, onClose }: { task: BoardTask
     },
     onSuccess: done,
   });
-  const remove = useMutation({ mutationFn: () => api.delete(`/workspaces/${workspace.id}/tasks/${task!.id}`), onSuccess: done });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: () => api.delete(`/workspaces/${workspace.id}/tasks/${task!.id}`), onSuccess: done });
   const err = save.error ?? remove.error;
 
   return (
@@ -431,7 +434,7 @@ function TaskDialog({ task, defaultStatus, columns, onClose }: { task: BoardTask
         editable && (
           <>
             {task && (
-              <Button variant="ghost" className="mr-auto text-red-600" onClick={() => window.confirm('Delete this task?') && remove.mutate()} loading={remove.isPending}>
+              <Button variant="ghost" className="mr-auto text-red-600" onClick={() => confirmThen('Delete this task?', () => remove.mutate())} loading={remove.isPending}>
                 <Trash2 className="size-4" /> Delete
               </Button>
             )}
@@ -453,9 +456,9 @@ function TaskDialog({ task, defaultStatus, columns, onClose }: { task: BoardTask
         }}
       >
         {err != null && <Alert>{fieldError(err, 'title') ?? errorMessage(err)}</Alert>}
-        <div className="inline-flex rounded-lg bg-slate-100 p-1 text-sm">
+        <div className="inline-flex rounded-lg bg-slate-200/60 p-1 text-sm">
           {(['task', 'ticket'] as const).map((t) => (
-            <button key={t} type="button" disabled={!editable} onClick={() => set({ type: t })} className={cn('rounded-md px-3 py-1', form.type === t ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}>
+            <button key={t} type="button" disabled={!editable} onClick={() => set({ type: t })} className={cn('rounded-md px-3 py-1', form.type === t ? 'bg-brand-600 text-white font-medium shadow-sm' : 'text-slate-600')}>
               {t === 'task' ? 'Task' : 'Customer ticket'}
             </button>
           ))}
@@ -522,8 +525,8 @@ function EditColumnsDialog({ columns, counts, onClose }: { columns: TaskColumn[]
   const [name, setName] = useState('');
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['tasks', workspace.id] });
   const add = useMutation({ mutationFn: () => api.post(`/workspaces/${workspace.id}/task-columns`, { name, color: COLORS[columns.length % COLORS.length] }), onSuccess: () => (setName(''), refresh()) });
-  const update = useMutation({ mutationFn: (p: { id: string; body: Record<string, unknown> }) => api.patch(`/workspaces/${workspace.id}/task-columns/${p.id}`, p.body), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (p: { id: string; moveTo: string }) => api.delete(`/workspaces/${workspace.id}/task-columns/${p.id}?moveTo=${p.moveTo}`), onSuccess: refresh });
+  const update = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; body: Record<string, unknown> }) => api.patch(`/workspaces/${workspace.id}/task-columns/${p.id}`, p.body), onSuccess: refresh });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (p: { id: string; moveTo: string }) => api.delete(`/workspaces/${workspace.id}/task-columns/${p.id}?moveTo=${p.moveTo}`), onSuccess: refresh });
   const error = add.error ?? update.error ?? remove.error;
   return (
     <Dialog icon={<Settings2 className="size-4" />} title="Board columns" subtitle="Rename, recolour or remove columns. Drag the grip above a column on the board to reorder." onClose={onClose} width="max-w-lg">

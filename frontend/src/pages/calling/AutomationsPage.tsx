@@ -51,8 +51,8 @@ export function AutomationsPage() {
   const runs = useQuery({ queryKey: ['rm-runs', workspace.id], queryFn: () => api.get<{ items: { id: string; rule: string; name: string; result: string; detail: string | null; at: string }[] }>(`${rmBase(workspace.id)}/runs`) });
   const [editing, setEditing] = useState<Partial<Rule> | null>(null);
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['rm-rules', workspace.id] });
-  const toggle = useMutation({ mutationFn: (r: Rule) => api.put(`${rmBase(workspace.id)}/rules/${r.id}`, { ...r, active: !r.active }), onSuccess: invalidate });
-  const remove = useMutation({ mutationFn: (id: string) => api.delete(`${rmBase(workspace.id)}/rules/${id}`), onSuccess: invalidate });
+  const toggle = useMutation({ meta: { done: 'Saved' }, mutationFn: (r: Rule) => api.put(`${rmBase(workspace.id)}/rules/${r.id}`, { ...r, active: !r.active }), onSuccess: invalidate });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (id: string) => api.delete(`${rmBase(workspace.id)}/rules/${id}`), onSuccess: invalidate });
   const manage = can('calling:manage');
   return (
     <>
@@ -126,7 +126,7 @@ function RuleEditor({ rule, onClose, onSaved }: { rule: Partial<Rule>; onClose: 
   const { workspace } = useWorkspace();
   const s = useRmSettings().data;
   const [r, setR] = useState<Omit<Rule, 'id'> & { id?: string }>({ ...empty, ...rule, conditions: { ...empty.conditions, ...rule.conditions }, actions: { ...empty.actions, ...rule.actions } } as Rule);
-  const save = useMutation({ mutationFn: () => (r.id ? api.put(`${rmBase(workspace.id)}/rules/${r.id}`, strip(r)) : api.post(`${rmBase(workspace.id)}/rules`, strip(r))), onSuccess: onSaved });
+  const save = useMutation({ meta: { done: 'Saved' }, mutationFn: () => (r.id ? api.put(`${rmBase(workspace.id)}/rules/${r.id}`, strip(r)) : api.post(`${rmBase(workspace.id)}/rules`, strip(r))), onSuccess: onSaved });
   const c = r.conditions;
   const a = r.actions;
   const setC = (p: Partial<Rule['conditions']>) => setR({ ...r, conditions: { ...c, ...p } });

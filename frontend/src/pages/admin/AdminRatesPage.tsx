@@ -26,6 +26,7 @@ export function AdminRatesPage() {
   const query = useQuery({ queryKey: ['admin', 'rate-cards'], queryFn: () => api.get<{ rates: RateCard[] }>('/admin/rate-cards') });
   const [editing, setEditing] = useState<RateCard | 'new' | null>(null);
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (id: string) => api.delete(`/admin/rate-cards/${id}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'rate-cards'] }),
   });

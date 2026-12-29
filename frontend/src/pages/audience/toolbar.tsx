@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, CalendarDays, Check, ChevronDown, Columns3, Eye, EyeOff, GripVertical, Plus, SlidersHorizontal, Trash2, UserPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { confirmThen } from '../../components/confirm';
 import { STAGE_TONE } from '../../components/crm';
 import { Dialog } from '../../components/Dialog';
 import { Alert, Button, Input, Select, cn, errorMessage, fieldError } from '../../components/ui';
@@ -259,6 +260,7 @@ export function ColumnsMenu({ columns, onChange, fields }: { columns: ColumnStat
     },
   });
   const removeField = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (f: CustomFieldDef) => api.delete(`/workspaces/${workspace.id}/custom-fields/${f.id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['custom-fields', workspace.id] }),
   });
@@ -303,7 +305,7 @@ export function ColumnsMenu({ columns, onChange, fields }: { columns: ColumnStat
                 {field && can('contacts:manage') && (
                   <button
                     type="button"
-                    onClick={() => window.confirm(`Remove the "${field.label}" column? Values stay on contacts.`) && removeField.mutate(field)}
+                    onClick={() => confirmThen(`Remove the "${field.label}" column? Values stay on contacts.`, () => removeField.mutate(field))}
                     className="rounded p-0.5 text-slate-400 hover:text-red-600"
                     aria-label={`Remove ${field.label}`}
                   >

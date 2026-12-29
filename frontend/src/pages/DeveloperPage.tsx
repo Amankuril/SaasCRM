@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Check, ChevronDown, ChevronRight, Copy, KeyRound, Pause, Play, Plus, RefreshCw, RotateCcw, Send, Trash2, Webhook } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { confirmThen } from '../components/confirm';
 import { Modal } from '../components/crm';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, cn, errorMessage, fieldError, LoadError } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, cn, segment, errorMessage, fieldError, LoadError } from '../components/ui';
 import { ApiError, api, type ApiKeyInfo, type DeveloperCatalog, type WebhookDeliveryInfo, type WebhookInfo } from '../lib/api';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
@@ -41,7 +42,8 @@ export function DeveloperPage() {
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={cn('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium', tab === id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700')}
+            aria-pressed={tab === id}
+            className={cn('inline-flex min-h-9 shrink-0 items-center gap-1.5 px-3.5 text-sm font-medium', segment(tab === id))}
           >
             <Icon className="size-4" /> {label}
           </button>
@@ -76,7 +78,7 @@ function KeysTab({ catalog }: { catalog: DeveloperCatalog }) {
       setRevealed({ title: 'New API key', secret: key, note: 'The old key keeps working for 24 hours so you can switch your integration over.' });
     },
   });
-  const revoke = useMutation({ mutationFn: (id: string) => api.delete(`/workspaces/${workspace.id}/developer/api-keys/${id}`), onSuccess: refresh });
+  const revoke = useMutation({ meta: { done: 'Deleted' }, mutationFn: (id: string) => api.delete(`/workspaces/${workspace.id}/developer/api-keys/${id}`), onSuccess: refresh });
   const actionError = roll.error ?? revoke.error;
 
   return (
@@ -121,11 +123,11 @@ function KeysTab({ catalog }: { catalog: DeveloperCatalog }) {
                 {editable && k.state === 'active' && (
                   <div className="flex shrink-0 gap-2">
                     {!k.rolled && (
-                      <Button variant="secondary" loading={roll.isPending && roll.variables === k.id} onClick={() => window.confirm(`Roll "${k.name}"? You get a new key; the old one stops working in 24 hours.`) && roll.mutate(k.id)}>
+                      <Button variant="secondary" loading={roll.isPending && roll.variables === k.id} onClick={() => confirmThen(`Roll "${k.name}"? You get a new key; the old one stops working in 24 hours.`, () => roll.mutate(k.id))}>
                         <RotateCcw className="size-4" /> Roll
                       </Button>
                     )}
-                    <Button variant="danger" onClick={() => window.confirm(`Revoke "${k.name}"? Integrations using it stop working immediately.`) && revoke.mutate(k.id)}>
+                    <Button variant="danger" onClick={() => confirmThen(`Revoke "${k.name}"? Integrations using it stop working immediately.`, () => revoke.mutate(k.id))}>
                       Revoke
                     </Button>
                   </div>
@@ -279,6 +281,7 @@ function EndpointModal({ catalog, endpoint, onClose, onSaved }: { catalog: Devel
   const [description, setDescription] = useState(endpoint?.description ?? '');
   const [events, setEvents] = useState<string[]>(endpoint?.events ?? ['message.received', 'contact.created', 'form.submitted']);
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () =>
       endpoint
         ? api.patch<{ webhook: WebhookInfo }>(`/workspaces/${workspace.id}/developer/webhooks/${endpoint.id}`, { url, description, events }).then(() => null)
@@ -331,7 +334,7 @@ function EndpointDetail({ endpoint, catalog, editable, onClose, onSecret }: { en
     queryKey: ['webhook-deliveries', endpoint.id, filter],
     queryFn: () => api.get<{ deliveries: WebhookDeliveryInfo[]; nextCursor: string | null }>(`${base}/deliveries${filter ? `?status=${filter}` : ''}`),
   });
-  const setStatus = useMutation({ mutationFn: (status: 'active' | 'paused') => api.patch(base, { status }), onSuccess: refresh });
+  const setStatus = useMutation({ meta: { done: 'Saved' }, mutationFn: (status: 'active' | 'paused') => api.patch(base, { status }), onSuccess: refresh });
   const test = useMutation({ mutationFn: () => api.post<{ delivery: WebhookDeliveryInfo }>(`${base}/test`), onSuccess: refresh });
   const rotate = useMutation({
     mutationFn: () => api.post<{ secret: string }>(`${base}/rotate-secret`),
@@ -341,6 +344,7 @@ function EndpointDetail({ endpoint, catalog, editable, onClose, onSecret }: { en
     },
   });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: () => api.delete(base),
     onSuccess: () => {
       onClose();
@@ -401,10 +405,10 @@ function EndpointDetail({ endpoint, catalog, editable, onClose, onSecret }: { en
             <Button variant="secondary" onClick={() => setEditing(true)}>
               Edit
             </Button>
-            <Button variant="secondary" loading={rotate.isPending} onClick={() => window.confirm('Create a new signing secret? The old one keeps working for 24 hours.') && rotate.mutate()}>
+            <Button variant="secondary" loading={rotate.isPending} onClick={() => confirmThen('Create a new signing secret? The old one keeps working for 24 hours.', () => rotate.mutate())}>
               <RotateCcw className="size-4" /> Rotate secret
             </Button>
-            <Button variant="danger" loading={remove.isPending} onClick={() => window.confirm('Delete this endpoint and its delivery log?') && remove.mutate()}>
+            <Button variant="danger" loading={remove.isPending} onClick={() => confirmThen('Delete this endpoint and its delivery log?', () => remove.mutate())}>
               <Trash2 className="size-4" /> Delete
             </Button>
           </div>
@@ -675,7 +679,7 @@ function CopyButton({ value }: { value: string }) {
       className="shrink-0 rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
       aria-label="Copy"
     >
-      {copied ? <Check className="size-4 text-brand-600" /> : <Copy className="size-4" />}
+      {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
     </button>
   );
 }

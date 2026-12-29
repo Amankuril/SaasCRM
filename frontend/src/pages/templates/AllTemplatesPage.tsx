@@ -108,7 +108,7 @@ export function AllTemplatesPage() {
         }
       />
 
-      <div className="space-y-3 px-4 py-4 sm:px-6 lg:px-8">
+      <div className="space-y-3 px-4 py-4 sm:px-6">
         {connection.loaded && !connection.connected && <NotConnectedAlert />}
         <SyncBar canManage={canManage} onSynced={setFlash} />
         {flash && (
@@ -131,8 +131,8 @@ export function AllTemplatesPage() {
               aria-selected={tab === t.key}
               onClick={() => setTab(t.key)}
               className={cn(
-                'h-8 shrink-0 rounded-lg px-3 text-sm transition-colors',
-                tab === t.key ? 'bg-surface font-medium text-ink ring-1 ring-slate-300' : 'text-slate-600 hover:bg-slate-200/50',
+                'h-8 shrink-0 rounded-full px-3 text-sm transition-colors',
+                tab === t.key ? 'bg-brand-600 font-medium text-white shadow-key' : 'text-slate-600 hover:bg-surface',
               )}
             >
               {t.label}
@@ -458,14 +458,14 @@ function ViewModal({ template: t, onClose }: { template: MessageTemplate; onClos
   const [pane, setPane] = useState<'preview' | 'details'>('preview');
   return (
     <Modal title={t.name} onClose={onClose} wide>
-      <div className="mb-4 flex gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:hidden" role="tablist">
+      <div className="mb-4 flex gap-1 rounded-lg bg-slate-200/60 p-1 text-sm sm:hidden" role="tablist">
         {(['preview', 'details'] as const).map((v) => (
           <button
             key={v}
             role="tab"
             aria-selected={pane === v}
             onClick={() => setPane(v)}
-            className={cn('flex-1 rounded-md px-3 py-1.5', pane === v ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}
+            className={cn('flex-1 rounded-md px-3 py-1.5', pane === v ? 'bg-brand-600 text-white font-medium shadow-sm' : 'text-slate-600')}
           >
             {v === 'preview' ? 'Preview' : 'Details'}
           </button>
@@ -612,9 +612,9 @@ function CodeModal({ template: t, onClose }: { template: MessageTemplate; onClos
   return (
     <Modal title={`Code · ${t.name}`} onClose={onClose} wide>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm">
+        <div className="flex gap-1 rounded-lg bg-slate-200/60 p-1 text-sm">
           {(['api', 'json'] as const).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={cn('rounded-md px-3 py-1', view === v ? 'bg-surface font-medium shadow-sm' : 'text-slate-600')}>
+            <button key={v} onClick={() => setView(v)} className={cn('rounded-md px-3 py-1', view === v ? 'bg-brand-600 text-white font-medium shadow-sm' : 'text-slate-600')}>
               {v === 'api' ? 'Send via API' : 'Template JSON'}
             </button>
           ))}
@@ -635,7 +635,7 @@ function CodeModal({ template: t, onClose }: { template: MessageTemplate; onClos
 
 function DeleteModal({ template: t, onClose, onDeleted }: { template: MessageTemplate; onClose: () => void; onDeleted: () => void }) {
   const { workspace } = useWorkspace();
-  const del = useMutation({ mutationFn: () => api.delete(`/workspaces/${workspace.id}/templates/${t.id}`), onSuccess: onDeleted });
+  const del = useMutation({ meta: { done: 'Deleted' }, mutationFn: () => api.delete(`/workspaces/${workspace.id}/templates/${t.id}`), onSuccess: onDeleted });
   const used = (t.usage?.campaigns ?? 0) + (t.usage?.flows ?? 0) + (t.usage?.reminders ?? 0);
   return (
     <Modal title="Delete template" onClose={onClose}>

@@ -37,7 +37,7 @@ export function FrontDeskPage() {
   const statuses = useRmSettings().data?.integration.statuses;
   const q = useQuery({ queryKey: ['front-desk', workspace.id, date], queryFn: () => api.get<{ date: string; items: Item[] }>(`/workspaces/${workspace.id}/clinic/today?date=${date}`), refetchInterval: 30_000 });
   const clinic = useQuery({ queryKey: ['clinic', workspace.id], queryFn: () => api.get<ClinicData>(`/workspaces/${workspace.id}/clinic`) });
-  const set = useMutation({ mutationFn: (p: { id: string; status: string }) => api.patch(`/workspaces/${workspace.id}/appointments/${p.id}`, { status: p.status }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['front-desk', workspace.id] }) });
+  const set = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; status: string }) => api.patch(`/workspaces/${workspace.id}/appointments/${p.id}`, { status: p.status }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['front-desk', workspace.id] }) });
   const items = q.data?.items ?? [];
   const groups = new Map<string, Item[]>();
   for (const a of items) groups.set(a.doctor ?? 'Any doctor', [...(groups.get(a.doctor ?? 'Any doctor') ?? []), a]);

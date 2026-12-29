@@ -98,6 +98,7 @@ export function ConversationPanel({ id, onBack, layout }: { id: string; onBack: 
     queryFn: () => api.get<ConversationDetail>(`/workspaces/${workspace.id}/conversations/${id}`),
   });
   const update = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (body: Record<string, unknown>) => api.patch(`/workspaces/${workspace.id}/conversations/${id}`, body),
     onSuccess: () => refresh(id),
   });

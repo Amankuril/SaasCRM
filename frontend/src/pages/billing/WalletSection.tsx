@@ -102,7 +102,7 @@ export function WalletCard({ manage, razorpayKeyId, onChange }: { manage: boolea
         name: brandName(),
         description: 'Wallet recharge',
         prefill: { email: user?.email, name: user?.name },
-        theme: { color: '#0a7d55' },
+        theme: { color: '#080808' },
         handler: (r) => confirm.mutate(r),
         modal: { ondismiss: refresh },
       });

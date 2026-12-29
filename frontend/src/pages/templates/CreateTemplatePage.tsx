@@ -219,6 +219,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
     navigate(listPath, { state: { flash } });
   };
   const submit = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () =>
       submitted
         ? api.put<{ template: MessageTemplate }>(`/workspaces/${workspace.id}/templates/${existing.id}`, toPayload(form))
@@ -470,7 +471,7 @@ function Builder({ initial, existing, onChangeType }: { initial: TemplateForm; e
           </div>
 
           {canManage && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-surface px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-surface px-4 py-3 sm:px-6">
               {isDraft && (
                 <Button variant="secondary" onClick={() => saveDraft.mutate()} loading={saveDraft.isPending} disabled={submit.isPending}>
                   Save as Draft

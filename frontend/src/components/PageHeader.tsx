@@ -1,0 +1,70 @@
+import { ChevronRight, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
+import { currentTool } from '../layouts/nav';
+import { cn } from './ui';
+
+/**
+ * The banner on top of every tool: icon, name, what it is for, where you are, and the main action.
+ * The icon, purpose and first breadcrumbs come from the menu (layouts/nav.ts), so they always match it.
+ */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  icon,
+  crumbs = [],
+  compact = false,
+  className,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  icon?: LucideIcon;
+  /** Steps between the tool and this page. */
+  crumbs?: { label: string; to: string }[];
+  /** One slim row, for tools that need the height (inbox). */
+  compact?: boolean;
+  className?: string;
+}) {
+  const { pathname } = useLocation();
+  const tool = currentTool(pathname);
+  const Icon = icon ?? tool?.icon;
+  const home = /^\/w\/[^/]+/.exec(pathname)?.[0];
+  const toolPath = tool ? `${home}${tool.to ? `/${tool.to}` : ''}` : '';
+  const name = typeof title === 'string' ? title : null;
+  const trail = home && pathname !== home ? [{ label: 'Home', to: home }, ...(tool && pathname !== toolPath && tool.label !== name ? [{ label: tool.label, to: toolPath }] : []), ...crumbs] : crumbs;
+  return (
+    <header className={cn('relative flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-surface shadow-card', compact ? 'px-3 py-2' : 'mb-5 px-4 py-3.5 sm:px-5', className)}>
+      {Icon && (
+        <span className={cn('flex shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key', compact ? 'size-9' : 'size-11')} aria-hidden>
+          <Icon className={compact ? 'size-4' : 'size-5'} strokeWidth={1.75} />
+        </span>
+      )}
+      <div className="min-w-0 flex-1 basis-52">
+        {trail.length > 0 && !compact && (
+          <nav aria-label="Breadcrumb" className="mb-0.5">
+            <ol className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
+              {trail.map((c) => (
+                <li key={c.to + c.label} className="flex items-center gap-1">
+                  <Link to={c.to} className="rounded hover:text-ink hover:underline">
+                    {c.label}
+                  </Link>
+                  <ChevronRight className="size-3" aria-hidden />
+                </li>
+              ))}
+              <li aria-current="page" className="truncate text-slate-700">
+                {name ?? tool?.label}
+              </li>
+            </ol>
+          </nav>
+        )}
+        <div className={cn(compact && 'flex flex-wrap items-baseline gap-x-3')}>
+          <h1 className={cn('font-semibold text-ink', compact ? 'text-base leading-6' : 'text-xl leading-7')}>{title}</h1>
+          <div className={cn('text-sm text-slate-500', compact && 'hidden truncate md:block')}>{description ?? tool?.purpose}</div>
+        </div>
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}

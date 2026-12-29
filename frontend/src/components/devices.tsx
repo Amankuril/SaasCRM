@@ -32,6 +32,7 @@ export function ActiveDevices() {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ['auth-sessions'], queryFn: () => api.get<{ limit: number; devices: Device[] }>('/auth/sessions') });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (id: string) => api.delete(`/auth/sessions/${id}`),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['auth-sessions'] }),
   });

@@ -32,6 +32,8 @@ const listSchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
 });
 
+const remindersInput = z.array(z.object({ key: z.string().regex(/^[a-z0-9]{1,20}$/), templateId: objectIdString.nullable().default(null) })).max(8).nullable();
+
 const appointmentInput = z
   .object({
     // An existing contact, or a phone number (the contact is created if new).
@@ -47,6 +49,8 @@ const appointmentInput = z
     serviceId: objectIdString.nullable().default(null),
     status: z.enum(['scheduled', 'confirmed', 'requested']).default('scheduled'),
     source: z.enum(['manual', 'calling', 'whatsapp']).default('manual'),
+    /** Reminders for this appointment, each with its own template if wanted; null = as set in the reminder flow. */
+    reminders: remindersInput.default(null),
     /** Book even though the staff member is busy then. */
     allowOverlap: z.boolean().default(false),
   })
@@ -62,6 +66,7 @@ const updateSchema = z.object({
   serviceId: objectIdString.nullable(),
   status: z.enum(APPOINTMENT_STATUSES),
   allowOverlap: z.boolean(),
+  reminders: remindersInput,
 });
 
 /** Mongo filter for the list and export (search matches service, customer name or phone). */
@@ -105,6 +110,8 @@ async function serialize(workspaceId: Types.ObjectId, items: AppointmentDoc[]) {
       doctor: a.doctorId ? { id: a.doctorId.toString(), name: doctors.find((d) => String(d._id) === String(a.doctorId))?.name ?? 'Removed doctor' } : null,
       serviceId: a.serviceId ? a.serviceId.toString() : null,
       reply: a.reply ?? null,
+      reminders: a.reminders ? a.reminders.map((r) => ({ key: r.key, templateId: r.templateId ? r.templateId.toString() : null })) : null,
+      rescheduledFrom: a.rescheduledFrom ?? null,
       leadStatus: c?.rm?.status ?? null,
     };
   });
@@ -117,8 +124,11 @@ async function checkClinic(workspaceId: Types.ObjectId, input: { doctorId?: stri
 
 /** Staff cannot be booked twice at once, unless the person booking says so. */
 async function checkFree(workspaceId: Types.ObjectId, a: { startAt: Date; durationMinutes: number; doctorId: Types.ObjectId | string | null }, allowOverlap: boolean, ignore?: Types.ObjectId) {
-  if (!a.doctorId || allowOverlap || !(await isTaken(workspaceId, a, ignore))) return;
-  throw conflict('STAFF_BUSY', 'This staff member already has an appointment at that time.');
+  if (allowOverlap) return;
+  // With staff set up but nobody chosen, the front desk decides later who takes it.
+  if (!a.doctorId && (await Doctor.exists({ workspaceId, active: true }))) return;
+  if (!(await isTaken(workspaceId, a, ignore))) return;
+  throw conflict('STAFF_BUSY', a.doctorId ? 'This staff member already has an appointment at that time.' : 'Another appointment is already booked at that time.');
 }
 
 async function checkAssignee(workspaceId: Types.ObjectId, assigneeId: string | null | undefined) {
@@ -202,6 +212,7 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     status: input.status,
     source: input.source,
     createdBy: req.user!._id,
+    reminders: input.reminders,
     });
   });
   syncAppointmentLater(workspaceId, appointment._id);
@@ -223,7 +234,7 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   if (startAt && new Date(startAt).getTime() !== appointment.startAt.getTime()) {
     appointment.rescheduledFrom = appointment.startAt;
     appointment.startAt = new Date(startAt);
-    appointment.set({ reminder24At: null, reminder2At: null, reply: null });
+    appointment.set({ reminder24At: null, reminder2At: null, remindedAt: null, reply: null });
   }
   if (status && status !== appointment.status) appointment.set({ status, statusChangedAt: new Date() });
   // A new time means a new reminder.

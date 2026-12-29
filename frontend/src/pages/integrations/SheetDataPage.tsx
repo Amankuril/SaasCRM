@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Database, Download, ExternalLink, Eye, Info, RefreshCw, Search, Send, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Database, Download, ExternalLink, Eye, Info, RefreshCw, Search, Send, XCircle } from 'lucide-react';
 import { Fragment, useDeferredValue, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { Alert, Button, EmptyState, Input, Select, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
 import { api, type SheetCampaign, type SheetCounts, type SheetRowState, type SheetSyncResult } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -64,30 +65,31 @@ export function SheetDataPage() {
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Link to={`/w/${workspace.id}/integrations/google-sheets`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
-          <ArrowLeft className="size-4" /> Back to Campaigns
-        </Link>
-        <div className="min-w-0 flex-1 text-center">
-          <h1 className="flex items-center justify-center gap-2 text-2xl leading-8 font-medium text-ink">
-            <span className="truncate">{c.name}</span> <StateBadge state={c.state} />
-          </h1>
-          <p className="text-xs text-slate-500">
+      <PageHeader
+        title={c.name}
+        crumbs={[{ label: 'Google Sheets', to: `/w/${workspace.id}/integrations/google-sheets` }]}
+        description={
+          <>
             {c.tab?.title} · Last synced {c.lastSyncAt ? shortDate(c.lastSyncAt) : 'never'} ·{' '}
             <a href={c.sheetUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-slate-700 hover:underline">
               Open sheet <ExternalLink className="size-3" />
             </a>
-          </p>
-        </div>
-        <Button variant="ghost" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
-          <Download className="size-4" /> Export
-        </Button>
-        {can('campaigns:manage') && (
-          <Button loading={sync.isPending} onClick={() => sync.mutate()}>
-            <RefreshCw className="size-4" /> Sync data
-          </Button>
-        )}
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <StateBadge state={c.state} />
+            <Button variant="ghost" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
+              <Download className="size-4" /> Export
+            </Button>
+            {can('campaigns:manage') && (
+              <Button loading={sync.isPending} onClick={() => sync.mutate()}>
+                <RefreshCw className="size-4" /> Sync data
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <div className="mb-4 space-y-2">
         {c.lastError && <Alert>{c.lastError}</Alert>}

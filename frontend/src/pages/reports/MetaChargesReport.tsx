@@ -58,9 +58,9 @@ export function MetaChargesReport() {
               <DatePicker id="mc-to" value={to} min={from} max={today} onChange={setTo} />
             </Field>
           </div>
-          <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Group by">
+          <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm" role="group" aria-label="Group by">
             {(['daily', 'monthly'] as const).map((g) => (
-              <button key={g} type="button" onClick={() => setGroup(g)} aria-pressed={group === g} className={cn('rounded-md px-3 py-1.5 font-medium capitalize', group === g ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+              <button key={g} type="button" onClick={() => setGroup(g)} aria-pressed={group === g} className={cn('rounded-md px-3 py-1.5 font-medium capitalize', group === g ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
                 {g}
               </button>
             ))}

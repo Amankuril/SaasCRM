@@ -3,7 +3,7 @@ import { ArrowLeft, Download, Info, ReceiptIndianRupee, RefreshCw } from 'lucide
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { TrendChart } from '../../components/TrendChart';
-import { Alert, Button, Card, EmptyState, Field, LoadError, PageHeader, Select, Spinner, cn, errorMessage } from '../../components/ui';
+import { Alert, Button, Card, EmptyState, Field, LoadError, PageHeader, Select, Spinner, cn, errorMessage, Tabs } from '../../components/ui';
 import { api, type MessagePricingReport } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { DatePicker } from '../../components/DateTimePicker';
@@ -32,12 +32,8 @@ export function MessagePricingPage() {
           </Link>
         }
       />
-      <div className="mb-5 flex gap-5 border-b border-slate-200 text-sm" role="tablist">
-        {TABS.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setParams(key === 'charges' ? {} : { tab: key }, { replace: true })} className={cn('-mb-px border-b-2 pb-2.5 font-medium', tab === key ? 'border-brand-600 text-ink' : 'border-transparent text-slate-500 hover:text-slate-800')}>
-            {label}
-          </button>
-        ))}
+      <div className="mb-5">
+        <Tabs label="Message pricing" value={tab} onChange={(key) => setParams(key === 'charges' ? {} : { tab: key }, { replace: true })} tabs={TABS.map(([value, label]) => ({ value, label }))} />
       </div>
       {tab === 'charges' ? <MetaChargesReport /> : <MessageActivity />}
     </>
@@ -178,9 +174,9 @@ function Report({ data, group, onGroup, onRefresh, refreshing }: { data: Message
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm" role="group" aria-label="Group by">
+            <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm" role="group" aria-label="Group by">
               {(['daily', 'weekly', 'monthly'] as const).map((g) => (
-                <button key={g} onClick={() => onGroup(g)} aria-pressed={group === g} className={cn('rounded-md px-3 py-1 font-medium capitalize', group === g ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+                <button key={g} onClick={() => onGroup(g)} aria-pressed={group === g} className={cn('rounded-md px-3 py-1 font-medium capitalize', group === g ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
                   {g}
                 </button>
               ))}

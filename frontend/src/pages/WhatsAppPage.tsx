@@ -184,6 +184,7 @@ function ConnectCard({
   const facebookError = pick.error ?? facebook.error;
   const [form, setForm] = useState({ wabaId: '', phoneNumberId: '', accessToken: '' });
   const connect = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => api.put(`/workspaces/${workspace.id}/whatsapp/connection`, form),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['whatsapp', workspace.id] });
@@ -358,7 +359,7 @@ function ConnectionCard({ connection, overview: o, loading, canManage, reconnect
     void queryClient.invalidateQueries({ queryKey: ['workspace', workspace.id] });
   };
   const refresh = useMutation({ mutationFn: () => api.post(`/workspaces/${workspace.id}/whatsapp/connection/refresh`), onSuccess: invalidate });
-  const disconnect = useMutation({ mutationFn: () => api.delete(`/workspaces/${workspace.id}/whatsapp/connection`), onSuccess: invalidate });
+  const disconnect = useMutation({ meta: { done: 'Deleted' }, mutationFn: () => api.delete(`/workspaces/${workspace.id}/whatsapp/connection`), onSuccess: invalidate });
   const error = refresh.error ?? disconnect.error;
 
   return (
@@ -520,6 +521,7 @@ function ProfileCard({ editable }: { editable: boolean }) {
   const query = useQuery({ queryKey: key, queryFn: () => api.get<{ profile: BusinessProfile }>(url), staleTime: Infinity });
   const [draft, setDraft] = useState<Partial<BusinessProfile>>({});
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => api.put<{ profile: BusinessProfile }>(url, { ...draft, ...(draft.websites ? { websites: draft.websites.map((w) => w.trim()).filter(Boolean) } : {}) }),
     onSuccess: (d) => {
       queryClient.setQueryData(key, d);

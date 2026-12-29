@@ -1,20 +1,22 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Blocks, CalendarClock, CheckCheck, CheckCircle2, Circle, Clock, Eye, FileText, IndianRupee, Megaphone, MessageSquare, PhoneCall, RefreshCw, Send, Sheet, Sparkles, TriangleAlert, UserPlus, Webhook, Workflow, Zap, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { AlarmClock, ArrowDown, Blocks, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CheckCircle2, Circle, Clock, Eye, FileText, IndianRupee, Megaphone, MessageSquare, PhoneCall, Plus, RefreshCw, Send, Sheet, Sparkles, TriangleAlert, UserPlus, Webhook, Workflow, Zap, type LucideIcon } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Link } from 'react-router';
 import { openAssistant } from '../components/AssistantPanel';
-import { Bars, ChartCard, Donut, MetricCard } from '../components/charts';
+import { Bars, ChartCard, CountUp, Donut, MetricCard } from '../components/charts';
 import { Skeleton, StatusBadge } from '../components/feedback';
 import { MirrorChart } from '../components/MirrorChart';
+import { PageHeader } from '../components/PageHeader';
 import { Ticks, type TickStatus } from '../components/Ticks';
 import { STAGE_TONE, initials, relativeTime } from '../components/crm';
-import { Alert, Button, Card, Input, LoadError, cn, errorMessage } from '../components/ui';
-import { api, type DashboardData, type DashboardRange, type DashboardSummary } from '../lib/api';
+import { Alert, Button, Card, Input, LoadError, cn, errorMessage, segment } from '../components/ui';
+import { api, type DashboardData, type DashboardRange, type DashboardSummary, type JourneyCard } from '../lib/api';
 import { brandName } from '../lib/branding';
 import { useStages } from '../lib/hooks';
 import { formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { Popover } from './audience/shared';
 import { CostColumns } from './reports/MetaChargesReport';
 import { LABELS } from './reports/pricingShared';
 import { categorySlices, moneyIn, rangeText } from './reports/spend';
@@ -55,8 +57,9 @@ const REVIEW_BADGE: Record<string, string> = {
 const reviewBadge = (value: string | null | undefined) => (value ? <StatusBadge status={REVIEW_BADGE[value] ?? 'draft'} label={words(value)} /> : <span className="text-slate-400">Not available</span>);
 
 const CONNECTOR_ICON: Record<string, LucideIcon> = { google_sheets: Sheet, webhooks: Webhook, meta_ads: Megaphone, crm: Blocks };
-const ACTIVITY_ICON: Record<DashboardData['activity'][number]['kind'], LucideIcon> = { chat: MessageSquare, campaign: Megaphone, template: FileText, reminder: CalendarClock };
-const ACTIVITY_STATUS: Record<string, string> = { in_appeal: 'pending', pending_deletion: 'failed', disabled: 'failed', sent: 'completed' };
+const ACTIVITY_ICON: Record<DashboardData['activity'][number]['kind'], LucideIcon> = { chat: MessageSquare, campaign: Megaphone, template: FileText, reminder: CalendarClock, appointment: CalendarCheck };
+const ACTIVITY_STATUS: Record<string, string> = { in_appeal: 'pending', pending_deletion: 'failed', disabled: 'failed' };
+const ACTIVITY_WORD: Record<string, string> = { queued: 'Pending', submitted: 'Sent' };
 
 const RANGE_LABEL: Record<DashboardRange, { short: string; period: string; before: string }> = {
   today: { short: 'Today', period: 'today', before: 'yesterday' },
@@ -86,7 +89,7 @@ export function DashboardPage() {
   // Always fresh: fetched again every time the dashboard opens.
   const query = useQuery({
     queryKey: ['dashboard', workspace.id, range],
-    queryFn: () => api.get<DashboardData>(`/workspaces/${workspace.id}/dashboard?range=${range}`),
+    queryFn: () => api.get<DashboardData>(`/workspaces/${workspace.id}/dashboard?range=${range}&appointments=1`),
     staleTime: 0,
     refetchOnMount: 'always',
     placeholderData: keepPreviousData,
@@ -98,6 +101,8 @@ export function DashboardPage() {
     refetchOnMount: 'always',
     placeholderData: keepPreviousData,
   });
+  const [newAnchor, setNewAnchor] = useState<HTMLButtonElement | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
   const x = summary.data;
   const d = query.data;
   const o = d?.overview;
@@ -106,6 +111,7 @@ export function DashboardPage() {
   const quality = QUALITY[d?.health?.qualityRating ?? ''];
 
   const quick: { label: string; icon: LucideIcon; to: string; show: boolean }[] = [
+    { label: 'New appointment', icon: CalendarPlus, to: `${base}/audience/appointments?new=1`, show: can('contacts:manage') },
     { label: 'New broadcast', icon: Megaphone, to: `${base}/broadcast/campaigns/new`, show: can('campaigns:manage') },
     { label: 'Open inbox', icon: MessageSquare, to: `${base}/inbox`, show: true },
     { label: 'New template', icon: FileText, to: `${base}/templates/new`, show: can('templates:manage') },
@@ -115,43 +121,45 @@ export function DashboardPage() {
 
   return (
     <>
-      <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-surface shadow-card p-5 sm:p-6">
-        <div className="min-w-0">
-          <h1 className="text-2xl leading-8 font-medium text-ink">
-            {greeting()}
-            {user?.name ? `, ${user.name.split(' ')[0]}` : ''}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">{d ? `${workspace.name} · updated ${formatDate(d.generatedAt, true)}` : workspace.name}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {quick
-              .filter((q) => q.show)
-              .map((q) => (
-                <Link key={q.label} to={q.to} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50">
-                  <q.icon className="size-4 text-slate-500" strokeWidth={1.5} /> {q.label}
-                </Link>
+      <PageHeader
+        title="Dashboard"
+        description={`${greeting()}${user?.name ? `, ${user.name.split(' ')[0]}` : ''}. ${d ? `Updated ${formatDate(d.generatedAt, true)}.` : 'Today at a glance.'}`}
+        actions={
+          <>
+            <div className="inline-flex rounded-xl bg-slate-200/60 p-1 text-sm" role="tablist" aria-label="Date range">
+              {(Object.keys(RANGE_LABEL) as DashboardRange[]).map((k) => (
+                <button key={k} type="button" role="tab" aria-selected={range === k} onClick={() => setRange(k)} className={cn('px-2.5 py-1 sm:px-3', segment(range === k))}>
+                  {RANGE_LABEL[k].short}
+                </button>
               ))}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-sm" role="tablist" aria-label="Date range">
-            {(Object.keys(RANGE_LABEL) as DashboardRange[]).map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={range === k} onClick={() => setRange(k)} className={cn('rounded-md px-3 py-1 font-medium', range === k ? 'bg-surface text-ink shadow-sm' : 'text-slate-600 hover:text-ink')}>
-                {RANGE_LABEL[k].short}
-              </button>
-            ))}
-          </div>
-          <Button
-            variant="secondary"
-            loading={query.isFetching || summary.isFetching}
-            onClick={() => {
-              void query.refetch();
-              void summary.refetch();
-            }}
-          >
-            {!query.isFetching && !summary.isFetching && <RefreshCw className="size-4" strokeWidth={1.5} />} Refresh
-          </Button>
-        </div>
-      </section>
+            </div>
+            <Button
+              variant="secondary"
+              aria-label="Refresh"
+              data-tip="Refresh"
+              loading={query.isFetching || summary.isFetching}
+              onClick={() => {
+                void query.refetch();
+                void summary.refetch();
+              }}
+            >
+              {!query.isFetching && !summary.isFetching && <RefreshCw className="size-4" />}
+            </Button>
+            <Button ref={setNewAnchor} aria-haspopup="menu" aria-expanded={newOpen} onClick={() => setNewOpen(!newOpen)}>
+              <Plus className="size-4" /> New
+            </Button>
+            <Popover anchor={newAnchor} open={newOpen} onClose={() => setNewOpen(false)} width={210} align="right">
+              {quick
+                .filter((q) => q.show)
+                .map((q) => (
+                  <Link key={q.label} to={q.to} onClick={() => setNewOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-slate-700 hover:bg-slate-100 hover:text-ink">
+                    <q.icon className="size-4 text-slate-500" strokeWidth={1.75} /> {q.label}
+                  </Link>
+                ))}
+            </Popover>
+          </>
+        }
+      />
 
       {query.error != null && d && (
         <div className="mb-4">
@@ -187,14 +195,13 @@ export function DashboardPage() {
         <div className={cn('space-y-6 transition-opacity', query.isPlaceholderData && 'opacity-60')}>
           {!d.waba && <SetupCard base={base} contacts={o.contacts} canConnect={can('provider:manage')} />}
 
-          <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-6">
-            <MetricCard icon={Send} tone="green" label="Messages sent" value={o.messages.sent} hint={change(o.messages.sent, o.messages.prevSent, range)} to={can('conversations:view_all') ? `${base}/analytics` : undefined} />
-            <MetricCard icon={CheckCheck} tone="sky" label="Delivered" value={o.messages.delivered} hint={o.messages.sent ? `${pct(o.messages.delivered, o.messages.sent)} of sent${o.messages.failed ? `, ${num(o.messages.failed)} failed` : ''}` : `Nothing sent ${r.period}`} />
-            <MetricCard icon={Eye} tone="indigo" label="Read" value={o.messages.read} hint={o.messages.sent ? `${pct(o.messages.read, o.messages.sent)} of sent` : `Nothing sent ${r.period}`} />
-            <MetricCard icon={UserPlus} tone="violet" label="New leads" value={o.customers.new} hint={change(o.customers.new, o.customers.prevNew, range)} to={`${base}/audience`} />
+          <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <MetricCard icon={Send} tone="sky" dot="bg-sky-500" label="Messages" value={o.messages.sent} hint={change(o.messages.sent, o.messages.prevSent, range)} to={can('conversations:view_all') ? `${base}/analytics` : `${base}/inbox`} />
+            <MetricCard icon={UserPlus} tone="green" dot="bg-emerald-500" label="New leads" value={o.customers.new} hint={change(o.customers.new, o.customers.prevNew, range)} to={`${base}/audience`} />
             <MetricCard
               icon={PhoneCall}
               tone="amber"
+              dot="bg-amber-500"
               label="Calls"
               loading={summary.isPending}
               value={x?.calls?.total ?? null}
@@ -202,14 +209,14 @@ export function DashboardPage() {
               to={can('calling:view') ? `${base}/calling` : undefined}
             />
             <MetricCard
-              icon={IndianRupee}
-              tone="pink"
-              label="Spend today"
+              icon={CalendarCheck}
+              tone="red"
+              dot="bg-red-500"
+              label="Appointments"
               loading={summary.isPending}
-              value={x?.spend?.costAvailable ? x.spend.today : null}
-              format={moneyIn(x?.spend?.currency)}
-              hint={spendHint(x, can('conversations:view_all'))}
-              to={can('conversations:view_all') ? `${base}/reports/message-pricing` : undefined}
+              value={x?.booked.total ?? null}
+              hint={x ? `Booked ${r.period}, ${num(x.appointments.count)} today` : 'Could not be loaded'}
+              to={`${base}/audience/appointments`}
             />
           </section>
 
@@ -221,6 +228,24 @@ export function DashboardPage() {
               </button>
             </Alert>
           )}
+
+          {x ? <Journey x={x} base={base} timezone={workspace.timezone} period={r.period} /> : summary.isPending && <Skeleton className="h-72 w-full rounded-2xl" />}
+          <ActivityTable items={d.activity} base={base} />
+
+          <section aria-label="Delivery and spend" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <MetricCard icon={CheckCheck} tone="green" label="Delivered" value={o.messages.delivered} hint={o.messages.sent ? `${pct(o.messages.delivered, o.messages.sent)} of sent${o.messages.failed ? `, ${num(o.messages.failed)} failed` : ''}` : `Nothing sent ${r.period}`} />
+            <MetricCard icon={Eye} tone="sky" label="Read" value={o.messages.read} hint={o.messages.sent ? `${pct(o.messages.read, o.messages.sent)} of sent` : `Nothing sent ${r.period}`} />
+            <MetricCard
+              icon={IndianRupee}
+              tone="amber"
+              label="Spend today"
+              loading={summary.isPending}
+              value={x?.spend?.costAvailable ? x.spend.today : null}
+              format={moneyIn(x?.spend?.currency)}
+              hint={spendHint(x, can('conversations:view_all'))}
+              to={can('conversations:view_all') ? `${base}/reports/message-pricing` : undefined}
+            />
+          </section>
 
           <SummaryCharts d={d} x={x} range={range} loading={summary.isPending} canSpend={can('conversations:view_all')} />
           {x ? <TodayLists x={x} base={base} timezone={workspace.timezone} /> : summary.isPending && <Skeleton className="h-56 w-full rounded-2xl" />}
@@ -270,7 +295,7 @@ export function DashboardPage() {
                   </Button>
                 </div>
                 {d.health.issues.length === 0 ? (
-                  <p className="flex items-center gap-2 text-sm text-brand-700">
+                  <p className="flex items-center gap-2 text-sm text-emerald-700">
                     <CheckCircle2 className="size-4" /> No issues reported by Meta.
                   </p>
                 ) : (
@@ -323,31 +348,7 @@ export function DashboardPage() {
           </Widget>
           </div>
 
-          <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-3">
-            <Widget title="Recent activity" className="xl:col-span-2">
-              {d.activity.length === 0 ? (
-                <EmptyWidget icon={CalendarClock} text="Chats, broadcasts, template decisions and reminders show up here as they happen." />
-              ) : (
-                <ul className="-mx-5 -mb-5 divide-y divide-slate-100 border-t border-slate-100">
-                  {d.activity.map((a) => {
-                    const Icon = ACTIVITY_ICON[a.kind];
-                    return (
-                      <li key={a.id} className="relative flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-slate-50">
-                        <Icon className="size-4 shrink-0 text-slate-400" strokeWidth={1.5} />
-                        <span className="min-w-0 flex-1">
-                          <Link to={`${base}/${a.path}`} className="block truncate font-medium text-ink after:absolute after:inset-0">
-                            {a.title}
-                          </Link>
-                          <span className="block truncate text-slate-500">{a.detail}</span>
-                        </span>
-                        {a.status && <StatusBadge status={ACTIVITY_STATUS[a.status] ?? a.status} label={words(a.status)} />}
-                        <span className="w-12 shrink-0 text-right text-xs text-slate-400 tabular-nums">{relativeTime(a.at)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Widget>
+          <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-3">
             <Widget title="Templates" action={<WidgetLink to={`${base}/templates`}>Open</WidgetLink>}>
               <p className="text-2xl leading-8 font-medium text-ink tabular-nums">
                 {num(d.limits.templates.approved)} <span className="text-sm font-normal text-slate-500">approved</span>
@@ -360,9 +361,6 @@ export function DashboardPage() {
                 </Row>
               </Rows>
             </Widget>
-          </div>
-
-          <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
             <Widget title="Automations" action={<WidgetLink to={`${base}/reminders`}>Date reminders</WidgetLink>}>
               <p className="text-2xl leading-8 font-medium text-ink tabular-nums">
                 {num(o.remindersDue)} <span className="text-sm font-normal text-slate-500">reminders due in 7 days</span>
@@ -575,6 +573,121 @@ function TodayList({ title, count, all, empty, rows }: { title: string; count: n
   );
 }
 
+const COLUMNS = [
+  { key: 'enquiries', title: 'New enquiry', icon: UserPlus, tone: 'bg-sky-600', bar: 'bg-sky-500', path: 'audience' },
+  { key: 'followUps', title: 'In follow-up', icon: AlarmClock, tone: 'bg-amber-600', bar: 'bg-amber-500', path: 'audience/follow-ups' },
+  { key: 'booked', title: 'Booked', icon: CalendarCheck, tone: 'bg-emerald-600', bar: 'bg-emerald-500', path: 'audience/appointments' },
+] as const;
+
+/** Where customers are now, left to right. Cards open the customer. */
+function Journey({ x, base, timezone, period }: { x: DashboardSummary; base: string; timezone: string; period: string }) {
+  const when = (at: string) => new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: timezone });
+  const line = (key: (typeof COLUMNS)[number]['key'], c: JourneyCard) => (key === 'enquiries' ? `Came in ${when(c.at)}` : key === 'followUps' ? `${new Date(c.at) < new Date() ? 'Was due' : 'Due'} ${when(c.at)}` : `${when(c.at)}, ${c.service}`);
+  const empty = { enquiries: `No new enquiries ${period}.`, followUps: 'No open follow-ups.', booked: 'No upcoming appointments.' };
+  return (
+    <section aria-label="Customer journey">
+      <h2 className="mb-3 text-base font-medium text-ink">Customer journey</h2>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_auto_1fr_auto_1fr] lg:gap-0">
+        {COLUMNS.map((c, i) => {
+          const col = x.journey[c.key];
+          return (
+            <Fragment key={c.key}>
+              {i > 0 && (
+                <div className="flex items-center justify-center" aria-hidden>
+                  <svg className="hidden h-6 w-10 lg:block" viewBox="0 0 40 24" fill="none">
+                    <path d="M2 12 C14 4 24 20 35 12" className="flow-wire stroke-slate-400" strokeWidth="2" strokeDasharray="5 5" />
+                    <path d="M31 7 L37 12 L31 17" className="stroke-slate-400" strokeWidth="2" />
+                  </svg>
+                  <ArrowDown className="size-4 text-slate-400 lg:hidden" />
+                </div>
+              )}
+              <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-200/40 p-3">
+                <div className="mb-3 flex items-center gap-2.5 px-1">
+                  <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-white shadow-key', c.tone)}>
+                    <c.icon className="size-4" strokeWidth={1.75} />
+                  </span>
+                  <h3 className="flex-1 text-sm font-semibold text-ink">{c.title}</h3>
+                  <span className="text-lg font-semibold text-ink">
+                    <CountUp value={col.count} />
+                  </span>
+                </div>
+                {col.items.length === 0 ? (
+                  <p className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-300 px-3 py-8 text-center text-sm text-slate-500">{empty[c.key]}</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {col.items.map((card) => (
+                      <li key={card.contactId}>
+                        <Link to={`${base}/contacts/${card.contactId}`} className="relative flex items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-surface py-2.5 pr-3 pl-4 shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-card-lift">
+                          <span className={cn('absolute inset-y-2 left-0 w-1 rounded-r-full', c.bar)} aria-hidden />
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-700">{initials(card.name)}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-ink">{card.name}</span>
+                            <span className="block truncate text-xs text-slate-500">{line(c.key, card)}</span>
+                          </span>
+                          {card.status && <StatusBadge status={card.status} />}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {col.count > col.items.length && (
+                  <Link to={`${base}/${c.path}`} className="mt-2 rounded-lg px-1 py-1 text-sm font-medium text-slate-600 hover:text-ink hover:underline">
+                    See all {num(col.count)}
+                  </Link>
+                )}
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+const KIND_LABEL: Record<DashboardData['activity'][number]['kind'], string> = { chat: 'Chat', campaign: 'Broadcast', template: 'Template', reminder: 'Date reminder', appointment: 'Appointment' };
+
+function ActivityTable({ items, base }: { items: DashboardData['activity']; base: string }) {
+  return (
+    <Card className="overflow-hidden">
+      <h2 className="px-5 py-4 text-base font-medium text-ink">Recent activity</h2>
+      {items.length === 0 ? (
+        <EmptyWidget icon={CalendarClock} text="Chats, broadcasts, appointments and reminders show up here as they happen." />
+      ) : (
+        <table className="w-full table-fixed text-sm">
+          <thead className="border-y border-slate-200 bg-slate-50 text-left text-slate-600">
+            <tr>
+              <th className="px-5 py-2.5 font-medium">Name</th>
+              <th className="hidden px-4 py-2.5 font-medium md:table-cell">Details</th>
+              <th className="hidden w-36 px-4 py-2.5 font-medium lg:table-cell">Type</th>
+              <th className="w-32 px-4 py-2.5 font-medium">Status</th>
+              <th className="w-20 px-5 py-2.5 text-right font-medium sm:w-24">When</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {items.map((a) => {
+              const Icon = ACTIVITY_ICON[a.kind] ?? MessageSquare;
+              return (
+                <tr key={a.id} className="relative transition-colors hover:bg-slate-50">
+                  <td className="px-5 py-3">
+                    <Link to={`${base}/${a.path}`} className="flex items-center gap-2.5 font-medium text-ink after:absolute after:inset-0">
+                      <Icon className="size-4 shrink-0 text-slate-500" strokeWidth={1.75} />
+                      <span className="truncate">{a.title}</span>
+                    </Link>
+                  </td>
+                  <td className="hidden truncate px-4 py-3 text-slate-600 md:table-cell">{a.detail}</td>
+                  <td className="hidden px-4 py-3 text-slate-600 lg:table-cell">{KIND_LABEL[a.kind]}</td>
+                  <td className="px-4 py-3">{a.status && <StatusBadge status={ACTIVITY_STATUS[a.status] ?? a.status} label={ACTIVITY_WORD[a.status] ?? words(a.status)} />}</td>
+                  <td className="px-5 py-3 text-right text-xs whitespace-nowrap text-slate-500 tabular-nums">{relativeTime(a.at)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
 function AskCard() {
   const [q, setQ] = useState('');
   return (
@@ -681,7 +794,7 @@ function Meter({ label, used, limit, caption }: { label: string; used: number; l
 function SetupCard({ base, contacts, canConnect }: { base: string; contacts: number; canConnect: boolean }) {
   const step = (done: boolean, title: string, description: string, action?: ReactNode) => (
     <li className="flex items-start gap-3 px-5 py-3.5">
-      {done ? <CheckCircle2 className="mt-0.5 size-5 text-brand-600" /> : <Circle className="mt-0.5 size-5 text-slate-300" />}
+      {done ? <CheckCircle2 className="mt-0.5 size-5 text-emerald-600" /> : <Circle className="mt-0.5 size-5 text-slate-300" />}
       <div className="min-w-0 flex-1">
         <p className={done ? 'text-sm font-medium text-slate-500 line-through' : 'text-sm font-medium text-slate-800'}>{title}</p>
         <p className="mt-0.5 text-sm text-slate-500">{description}</p>

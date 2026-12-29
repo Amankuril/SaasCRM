@@ -46,6 +46,7 @@ import { dashboardRouter } from './dashboard.routes.js';
 import { rmRouter } from '../rmdialer/rm.routes.js';
 import { catalogRouter, orderRouter } from '../commerce/commerce.routes.js';
 import { callingRouter } from '../calling/calling.routes.js';
+import { reminderFlowRouter } from '../appointments/reminderFlow.routes.js';
 import { clinicRouter } from '../appointments/clinic.routes.js';
 import { cannedReplyRouter } from '../inbox/cannedReply.routes.js';
 
@@ -134,6 +135,7 @@ scoped.use('/calling', callingRouter);
 scoped.use('/catalog', catalogRouter);
 scoped.use('/orders', orderRouter);
 scoped.use('/clinic', clinicRouter);
+scoped.use('/reminder-flow', reminderFlowRouter);
 scoped.use('/tags', tagRouter);
 scoped.use('/conversations', conversationRouter);
 scoped.use('/canned-replies', cannedReplyRouter);

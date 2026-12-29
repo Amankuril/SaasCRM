@@ -1,6 +1,7 @@
 import { BarChart3, Clock, Info, Lightbulb, ListChecks, Megaphone, Repeat, Rocket, Target, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { cn } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
@@ -104,7 +105,7 @@ export function BroadcastGuidePage() {
               setActive(s.id);
               document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className={cn('flex items-center gap-3 h-9 rounded-lg px-3 text-sm font-medium', active === s.id ? 'bg-slate-100 text-ink' : 'text-slate-600 hover:bg-slate-50')}
+            className={cn('flex items-center gap-3 h-9 rounded-lg px-3 text-sm font-medium', active === s.id ? 'bg-brand-600 text-white shadow-key' : 'text-slate-600 hover:bg-slate-50')}
           >
             <s.icon className="size-4" /> {s.label}
           </a>
@@ -112,10 +113,10 @@ export function BroadcastGuidePage() {
       </nav>
 
       <div className="space-y-6">
-        <header className="pb-2">
-          <h1 className="text-2xl leading-8 font-medium text-ink">Broadcast user guide</h1>
-          <p className="mt-1 text-sm text-slate-500">From a contact list to a finished campaign report</p>
-        </header>
+        <PageHeader
+          title="Broadcast user guide"
+          description="From a contact list to a finished campaign report"
+        />
 
         <Section id="overview" title="Overview" intro="Broadcast sends an approved WhatsApp template to many contacts at once — ideal for offers, announcements and customer updates.">
           <Callout>

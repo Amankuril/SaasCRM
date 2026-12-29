@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleHelp, Eye, FilePlus2, ListChecks, Plus, RefreshCw, Search, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { TagChip } from '../../components/crm';
 import { Alert, Button, EmptyState, Input, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
 import { api, type Contact, type ContactList } from '../../lib/api';
@@ -55,6 +57,7 @@ export function ContactListsPage() {
 
   const queryClient = useQueryClient();
   const deleteLists = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: async (ids: string[]) => {
       for (const id of ids) await api.delete(`/workspaces/${workspace.id}/contact-lists/${id}`);
     },
@@ -77,24 +80,24 @@ export function ContactListsPage() {
   const fetching = tab === 'lists' ? lists.isFetching : contacts.isFetching;
 
   const TabButton = ({ value, icon: Icon, label }: { value: Tab; icon: typeof Users; label: string }) => (
-    <button type="button" onClick={() => setTab(value)} className={cn('inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium', tab === value ? 'bg-surface text-ink shadow-sm' : 'text-slate-600 hover:text-ink')}>
+    <button type="button" onClick={() => setTab(value)} className={cn('inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium', tab === value ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-ink')}>
       <Icon className="size-4" /> {label}
     </button>
   );
 
   return (
     <>
-      <div className="mb-6 flex items-start gap-3">
-        <div className="relative">
-          <h1 className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xl leading-8 font-medium text-ink">
-            Contact lists
-            <button type="button" onClick={() => setHowOpen(!howOpen)} className="inline-flex items-center gap-1.5 text-sm font-normal text-slate-500 hover:text-ink">
-              <CircleHelp className="size-3.5" /> How it works
-            </button>
-          </h1>
-          <p className="text-sm text-slate-500">Groups of people you send broadcasts to</p>
+      <PageHeader
+        title="Contact lists"
+        description="Groups of people you send broadcasts to"
+        className={howOpen ? 'z-20' : undefined}
+        actions={
+          <div className="relative">
+            <Button variant="ghost" aria-expanded={howOpen} onClick={() => setHowOpen(!howOpen)}>
+              <CircleHelp className="size-4" /> How it works
+            </Button>
           {howOpen && (
-            <div className="absolute top-full left-0 z-20 mt-2 w-96 max-w-[90vw] rounded-xl border border-slate-200 bg-surface p-4 text-sm text-slate-600 shadow-lg">
+            <div className="absolute top-full right-0 z-20 mt-2 w-96 max-w-[90vw] rounded-xl border border-slate-200 bg-surface p-4 text-sm text-slate-600 shadow-lg">
               <ol className="list-decimal space-y-1.5 pl-4">
                 <li>Create a list for each audience, e.g. “Diwali Leads”.</li>
                 <li>Add people with the add-contact icon: one by one, or upload a CSV (optionally with tags).</li>
@@ -111,14 +114,15 @@ export function ContactListsPage() {
               </div>
             </div>
           )}
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       {viewing ? (
         <ListDetailView key={viewing.id} list={viewing} onBack={() => (setViewing(null), setCameBack(true))} />
       ) : (
         <div className={cameBack ? 'animate-slide-in-left' : undefined}>
-        <div className="mb-4 inline-flex gap-1 rounded-xl bg-slate-100 p-1">
+        <div className="mb-4 inline-flex gap-1 rounded-xl bg-slate-200/60 p-1">
           <TabButton value="lists" icon={ListChecks} label="All lists" />
           <TabButton value="contacts" icon={Users} label="All contacts" />
           <TabButton value="unsubscribed" icon={UserMinus} label="Unsubscribers" />
@@ -136,7 +140,7 @@ export function ContactListsPage() {
             <Button
               variant="danger"
               loading={deleteLists.isPending}
-              onClick={() => window.confirm(`Delete ${selected.size} list(s)? Their contacts stay in Contacts.`) && deleteLists.mutate([...selected])}
+              onClick={() => confirmThen(`Delete ${selected.size} list(s)? Their contacts stay in Contacts.`, () => deleteLists.mutate([...selected]))}
             >
               <Trash2 className="size-4" /> Delete ({selected.size})
             </Button>

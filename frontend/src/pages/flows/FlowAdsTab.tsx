@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ExternalLink, Megaphone, MessageSquareReply, Play, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { Skeleton } from '../../components/feedback';
 import { Alert, Badge, Card, EmptyState, cn, errorMessage } from '../../components/ui';
 import { api, type FlowAdsReport } from '../../lib/api';
@@ -22,13 +23,15 @@ export function FlowAdsTab() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Ads</h1>
-          <p className="mt-1 text-sm text-slate-500">Leads from your Click-to-WhatsApp ads and the automations that answered them.</p>
-        </div>
-        <RangeSelect value={range} onChange={setRange} />
-      </div>
+      <PageHeader
+        title="Ads"
+        description="Leads from your Click-to-WhatsApp ads and the automations that answered them."
+        actions={
+          <>
+            <RangeSelect value={range} onChange={setRange} />
+          </>
+        }
+      />
       {query.error ? (
         <Alert>{errorMessage(query.error)}</Alert>
       ) : !a ? (

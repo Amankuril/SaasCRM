@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ChevronLeft, ChevronRight, Download, MessageSquare, Plus, Tags, Upload, Users, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { confirmThen } from '../components/confirm';
 import { ContactDetails } from '../components/ContactDetails';
 import { ImportContactsModal } from '../components/ImportContactsModal';
 import { TagsModal } from '../components/TagsModal';
@@ -201,6 +202,7 @@ function ContactDrawer({ contactId, onClose }: { contactId: string; onClose: () 
     queryFn: () => api.get<{ contact: Contact; conversation: { id: string; status: string } | null }>(`/workspaces/${workspace.id}/contacts/${contactId}`),
   });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: () => api.delete(`/workspaces/${workspace.id}/contacts/${contactId}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['contacts', workspace.id] });
@@ -236,7 +238,7 @@ function ContactDrawer({ contactId, onClose }: { contactId: string; onClose: () 
                   <Button
                     variant="danger"
                     loading={remove.isPending}
-                    onClick={() => window.confirm('Delete this contact and their entire conversation history? This cannot be undone.') && remove.mutate()}
+                    onClick={() => confirmThen('Delete this contact and their entire conversation history? This cannot be undone.', () => remove.mutate())}
                   >
                     Delete contact
                   </Button>

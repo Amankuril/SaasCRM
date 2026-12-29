@@ -1,7 +1,7 @@
 import { AlertTriangle, Loader2, MoreHorizontal, X, type LucideIcon } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { cn } from './ui';
+import { Toggle, cn } from './ui';
 
 // Super Admin UI kit: quieter, denser controls than the business app.
 
@@ -9,7 +9,7 @@ type Variant = 'primary' | 'outline' | 'subtle' | 'danger' | 'danger-outline';
 type Size = 'sm' | 'md';
 
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700',
+  primary: 'bg-brand-600 text-white shadow-key hover:bg-brand-700',
   outline: 'bg-surface text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:ring-slate-300',
   subtle: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
   danger: 'bg-red-600 text-white shadow-sm hover:bg-red-700',
@@ -31,7 +31,7 @@ export function AButton({
     <button
       type="button"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors',
+        'inline-flex shrink-0 items-center justify-center rounded-xl font-medium whitespace-nowrap transition-[color,background-color,box-shadow,translate] active:translate-y-0.5 active:shadow-none',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:pointer-events-none disabled:opacity-50',
         VARIANT[variant],
         SIZE[size],
@@ -49,7 +49,7 @@ export function AButton({
 /** Same look as AButton, for navigation. */
 export function ALink({ to, variant = 'outline', size = 'md', icon: Icon, className, children }: { to: string; variant?: Variant; size?: Size; icon?: LucideIcon; className?: string; children: ReactNode }) {
   return (
-    <Link to={to} className={cn('inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors', VARIANT[variant], SIZE[size], className)}>
+    <Link to={to} className={cn('inline-flex shrink-0 items-center justify-center rounded-xl font-medium whitespace-nowrap transition-colors', VARIANT[variant], SIZE[size], className)}>
       {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
       {children}
     </Link>
@@ -144,7 +144,7 @@ export function ActionMenu({ items, label = 'More actions' }: { items: MenuItem[
 
 export function AdminHeader({ title, description, eyebrow, actions }: { title: ReactNode; description?: ReactNode; eyebrow?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-surface px-5 py-4 shadow-card">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1 text-xs font-medium text-slate-500">{eyebrow}</div>}
         <h1 className="text-[22px] font-semibold text-ink">{title}</h1>
@@ -182,7 +182,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn('rounded-md px-3 py-1.5 font-medium transition-colors', value === o.value ? 'bg-surface text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}
+          className={cn('rounded-md px-3 py-1.5 font-medium transition-colors', value === o.value ? 'bg-brand-600 text-white shadow-key' : 'text-slate-600 hover:text-ink')}
         >
           {o.label}
         </button>
@@ -191,20 +191,8 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   );
 }
 
-export function Switch({ checked, onChange, label, disabled, tone = 'emerald' }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; tone?: 'emerald' | 'red' }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn('relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50', checked ? (tone === 'red' ? 'bg-red-600' : 'bg-brand-600') : 'bg-slate-300')}
-    >
-      <span className={cn('inline-block size-4 rounded-full bg-surface shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
-    </button>
-  );
+export function Switch({ tone = 'emerald', ...props }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; tone?: 'emerald' | 'red' }) {
+  return <Toggle {...props} tone={tone === 'red' ? 'red' : 'green'} />;
 }
 
 /** Small key/value list used in detail panels. */

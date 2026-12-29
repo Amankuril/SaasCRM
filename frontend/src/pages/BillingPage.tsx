@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CreditCard, ExternalLink, Receipt, X } from 'lucide-react';
 import { useState } from 'react';
+import { confirmThen } from '../components/confirm';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/feedback';
 import { useSearchParams } from 'react-router';
@@ -79,7 +80,7 @@ export function BillingPage() {
       name: brandName(),
       description: `${planName} plan`,
       prefill: { email: user?.email, name: user?.name },
-      theme: { color: '#0a7d55' },
+      theme: { color: '#080808' },
       handler: (result) => confirm.mutate(result),
       modal: { ondismiss: refresh },
     });
@@ -189,7 +190,7 @@ export function BillingPage() {
             </div>
           )}
           {manage && isPaid && !sub.cancelAtPeriodEnd && (
-            <Button variant="ghost" className="px-0 text-xs text-red-600 hover:bg-transparent hover:underline" loading={cancel.isPending} onClick={() => window.confirm(`Cancel ${plan.name}? You keep access until ${formatDate(sub.currentPeriodEnd)}.`) && cancel.mutate()}>
+            <Button variant="ghost" className="px-0 text-xs text-red-600 hover:bg-transparent hover:underline" loading={cancel.isPending} onClick={() => confirmThen(`Cancel ${plan.name}? You keep access until ${formatDate(sub.currentPeriodEnd)}.`, () => cancel.mutate())}>
               Cancel plan
             </Button>
           )}
@@ -216,9 +217,9 @@ export function BillingPage() {
 
       <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-ink">Plans</h2>
-        <div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
+        <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm">
           {(['monthly', 'yearly'] as const).map((c) => (
-            <button key={c} onClick={() => setCycle(c)} className={cn('rounded-md px-3 py-1.5 font-medium', cycle === c ? 'bg-surface shadow-sm' : 'text-slate-500')}>
+            <button key={c} onClick={() => setCycle(c)} className={cn('rounded-md px-3 py-1.5 font-medium', cycle === c ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500')}>
               {c === 'monthly' ? 'Monthly' : 'Yearly · 2 months free'}
             </button>
           ))}
@@ -248,7 +249,7 @@ export function BillingPage() {
                 <li>{fmt(p.limits.activeFlows)} live flows</li>
                 {Object.entries(p.features).map(([k, on]) => (
                   <li key={k} className={cn('flex items-center gap-1.5', !on && 'text-slate-400')}>
-                    {on ? <Check className="size-3.5 text-brand-600" /> : <X className="size-3.5" />} {FEATURE_LABEL[k]}
+                    {on ? <Check className="size-3.5 text-emerald-600" /> : <X className="size-3.5" />} {FEATURE_LABEL[k]}
                     {k === 'ai' && on && p.limits.aiRepliesPerMonth !== null && <span className="text-xs text-slate-500">({fmt(p.limits.aiRepliesPerMonth)} replies)</span>}
                   </li>
                 ))}
@@ -262,7 +263,7 @@ export function BillingPage() {
                 <button
                   type="button"
                   disabled={payFromWallet.isPending}
-                  onClick={() => window.confirm(`Pay ${money(price, p.currency)} from your wallet for ${p.name}? It then renews from the wallet each ${cycle === 'yearly' ? 'year' : 'month'}. The new period starts today.`) && payFromWallet.mutate(p)}
+                  onClick={() => confirmThen(`Pay ${money(price, p.currency)} from your wallet for ${p.name}? It then renews from the wallet each ${cycle === 'yearly' ? 'year' : 'month'}. The new period starts today.`, () => payFromWallet.mutate(p))}
                   className="mt-2 text-sm font-medium text-brand-700 hover:underline disabled:opacity-50"
                 >
                   Pay from wallet

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Check, ArrowRight, BellRing, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Field, Input, LoadError, PageHeader, Select, Spinner, Toggle, errorMessage } from '../../components/ui';
+import { confirmThen } from '../../components/confirm';
+import { Alert, Badge, Button, Card, Field, Input, LinkButton, LoadError, PageHeader, Select, Spinner, Toggle, errorMessage } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
-import { api, type MessageTemplate } from '../../lib/api';
+import { api } from '../../lib/api';
 import { useRmSettings, when } from './shared';
 
 interface Hours { days: number[]; start: string; end: string; breakStart: string; breakEnd: string }
@@ -17,9 +18,6 @@ interface Settings {
   parallel: number;
   intro: string;
   address: string;
-  reminder24h: { enabled: boolean; templateId: string | null };
-  reminder2h: { enabled: boolean; templateId: string | null };
-  confirmation: { enabled: boolean; templateId: string | null };
   statusMap: { booked: string; completed: string; noShow: string; cancelled: string };
   bookingUrl: string;
 }
@@ -46,16 +44,15 @@ function Setup({ data }: { data: Clinic }) {
   const refresh = () => void qc.invalidateQueries({ queryKey: ['clinic', workspace.id] });
   const rm = useRmSettings().data;
   const [s, setS] = useState(data.settings);
-  const save = useMutation({ mutationFn: () => api.put(`${base}/settings`, { ...s, bookingUrl: undefined }), onSuccess: refresh });
+  const save = useMutation({ meta: { done: 'Saved' }, mutationFn: () => api.put(`${base}/settings`, { bookingEnabled: s.bookingEnabled, requireApproval: s.requireApproval, hours: s.hours, slotMinutes: s.slotMinutes, noticeMinutes: s.noticeMinutes, maxDaysAhead: s.maxDaysAhead, parallel: s.parallel, intro: s.intro, address: s.address, statusMap: s.statusMap }), onSuccess: refresh });
   const [doc, setDoc] = useState({ name: '', specialty: '' });
   const addDoc = useMutation({ mutationFn: () => api.post(`${base}/doctors`, doc), onSuccess: () => (setDoc({ name: '', specialty: '' }), refresh()) });
   const [svc, setSvc] = useState({ name: '', durationMinutes: 30, price: '' });
   const addSvc = useMutation({ mutationFn: () => api.post(`${base}/services`, { name: svc.name, durationMinutes: svc.durationMinutes, price: svc.price === '' ? null : Number(svc.price) }), onSuccess: () => (setSvc({ name: '', durationMinutes: 30, price: '' }), refresh()) });
   const [block, setBlock] = useState({ doctorId: '', from: '', to: '', reason: '' });
   const addBlock = useMutation({ mutationFn: () => api.post(`${base}/blocked`, { doctorId: block.doctorId || null, from: new Date(block.from).toISOString(), to: new Date(block.to).toISOString(), reason: block.reason }), onSuccess: () => (setBlock({ doctorId: '', from: '', to: '', reason: '' }), refresh()) });
-  const del = useMutation({ mutationFn: (path: string) => api.delete(`${base}/${path}`), onSuccess: refresh });
-  const updSvcDoctors = useMutation({ mutationFn: (p: Clinic['services'][number]) => api.put(`${base}/services/${p.id}`, { name: p.name, durationMinutes: p.durationMinutes, price: p.price, doctorIds: p.doctorIds, bookable: p.bookable, active: p.active }), onSuccess: refresh });
-  const templates = useQuery({ queryKey: ['templates', workspace.id, 'APPROVED'], queryFn: () => api.get<{ templates: MessageTemplate[] }>(`/workspaces/${workspace.id}/templates?status=APPROVED`) }).data?.templates ?? [];
+  const del = useMutation({ meta: { done: 'Deleted' }, mutationFn: (path: string) => api.delete(`${base}/${path}`), onSuccess: refresh });
+  const updSvcDoctors = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: Clinic['services'][number]) => api.put(`${base}/services/${p.id}`, { name: p.name, durationMinutes: p.durationMinutes, price: p.price, doctorIds: p.doctorIds, bookable: p.bookable, active: p.active }), onSuccess: refresh });
   const statuses = rm?.integration.statuses ?? [];
   const err = save.error ?? addDoc.error ?? addSvc.error ?? addBlock.error ?? del.error ?? updSvcDoctors.error;
 
@@ -70,7 +67,7 @@ function Setup({ data }: { data: Clinic }) {
             {data.doctors.map((d) => (
               <li key={d.id} className="flex items-center gap-3 py-2">
                 <span className="flex-1"><span className="font-medium">{d.name}</span> {d.specialty && <span className="text-slate-500">· {d.specialty}</span>}</span>
-                <Button variant="ghost" aria-label={`Remove ${d.name}`} onClick={() => confirm(`Remove ${d.name}?`) && del.mutate(`doctors/${d.id}`)}><Trash2 className="size-4" /></Button>
+                <Button variant="ghost" aria-label={`Remove ${d.name}`} onClick={() => confirmThen(`Remove ${d.name}?`, () => del.mutate(`doctors/${d.id}`))}><Trash2 className="size-4" /></Button>
               </li>
             ))}
           </ul>
@@ -92,14 +89,15 @@ function Setup({ data }: { data: Clinic }) {
                     {data.doctors.map((d) => {
                       const on = v.doctorIds.includes(d.id);
                       return (
-                        <button key={d.id} type="button" aria-pressed={on} onClick={() => updSvcDoctors.mutate({ ...v, doctorIds: on ? v.doctorIds.filter((x) => x !== d.id) : [...v.doctorIds, d.id] })} className={on ? 'rounded-md bg-brand-50 px-2 py-0.5 text-xs text-brand-700 ring-1 ring-brand-600/20' : 'rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-500'}>
+                        <button key={d.id} type="button" aria-pressed={on} onClick={() => updSvcDoctors.mutate({ ...v, doctorIds: on ? v.doctorIds.filter((x) => x !== d.id) : [...v.doctorIds, d.id] })} className={on ? 'inline-flex items-center gap-1 rounded-full bg-brand-600 px-2.5 py-1 text-xs font-medium text-white shadow-key' : 'inline-flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-100'}>
+                          {on && <Check className="size-3" aria-hidden />}
                           {d.name}
                         </button>
                       );
                     })}
                   </span>
                 )}
-                <Button variant="ghost" aria-label={`Remove ${v.name}`} onClick={() => confirm(`Remove ${v.name}?`) && del.mutate(`services/${v.id}`)}><Trash2 className="size-4" /></Button>
+                <Button variant="ghost" aria-label={`Remove ${v.name}`} onClick={() => confirmThen(`Remove ${v.name}?`, () => del.mutate(`services/${v.id}`))}><Trash2 className="size-4" /></Button>
               </li>
             ))}
           </ul>
@@ -147,20 +145,17 @@ function Setup({ data }: { data: Clinic }) {
           </div>
         </Card>
 
-        <Card className="p-5">
-          <h2 className="text-base font-medium">Confirmation and reminders on WhatsApp</h2>
-          <p className="mt-1 text-sm text-slate-500">Use a template with buttons Confirm / Reschedule / Cancel. Body values: {'{{1}}'} name, {'{{2}}'} service, {'{{3}}'} date and time, {'{{4}}'} staff, {'{{5}}'} business, {'{{6}}'} address. For the confirmation, a normal message is sent instead when the customer wrote in the last 24 hours. The customer's button reply updates the appointment.</p>
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {(['confirmation', 'reminder24h', 'reminder2h'] as const).map((k) => (
-              <div key={k} className="rounded-lg border border-slate-200 p-3">
-                <label className="flex items-center gap-2 text-sm font-medium"><Toggle checked={s[k].enabled} onChange={(v) => setS({ ...s, [k]: { ...s[k], enabled: v } })} label={k} /> {k === 'confirmation' ? 'When booked, moved or cancelled' : k === 'reminder24h' ? '24 hours before' : '2 hours before'}</label>
-                <Select className="mt-2" aria-label="Template" value={s[k].templateId ?? ''} onChange={(e) => setS({ ...s, [k]: { ...s[k], templateId: e.target.value || null } })}>
-                  <option value="">Choose a template</option>
-                  {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
-                </Select>
-              </div>
-            ))}
+        <Card className="flex flex-wrap items-center gap-4 p-5">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key">
+            <BellRing className="size-5" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="text-base font-medium">Confirmation and reminders on WhatsApp</h2>
+            <p className="mt-0.5 text-sm text-slate-500">Set when customers are messaged, with which template, and what happens after they answer.</p>
           </div>
+          <LinkButton to={`/w/${workspace.id}/reminder-flow`}>
+            Open reminder flow <ArrowRight className="size-4" />
+          </LinkButton>
         </Card>
 
         {statuses.length > 0 && (
@@ -180,7 +175,6 @@ function Setup({ data }: { data: Clinic }) {
         </Card>
         )}
         <div className="flex items-center justify-end gap-3">
-          {save.isSuccess && <span className="text-sm text-brand-700">Saved</span>}
           <Button onClick={() => save.mutate()} loading={save.isPending}>Save booking settings</Button>
         </div>
 

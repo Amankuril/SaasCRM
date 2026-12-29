@@ -49,6 +49,7 @@ export function AdminContentPage() {
   }, [page]);
 
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (f: Form) => api.put<{ page: SitePage }>(`/admin/pages/${slug}`, { title: f.title, content: f.content, published: f.published, ...(slug === 'support' ? { contact: f.contact } : {}) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'pages'] }),
   });

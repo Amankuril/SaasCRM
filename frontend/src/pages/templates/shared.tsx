@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { StatusBadge } from '../../components/feedback';
 import { Alert } from '../../components/ui';
 import { api, type ConnectionPayload, type TemplateType } from '../../lib/api';
@@ -9,12 +10,8 @@ import { typeInfo } from './templateForm';
 
 export function TemplatesHeader({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-6 pb-2 sm:px-6 lg:px-8">
-      <div>
-        <h1 className="text-2xl leading-8 font-medium text-ink">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
-      </div>
-      {actions}
+    <div className="px-4 pt-3 sm:px-6">
+      <PageHeader title={title} description={description} actions={actions} className="mb-1" />
     </div>
   );
 }

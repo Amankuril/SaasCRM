@@ -164,7 +164,7 @@ function DetailsCard({ d }: { d: Detail }) {
   const refresh = useRefresh(d.workspace.id);
   const w = d.workspace;
   const [form, setForm] = useState({ name: w.name, industry: w.industry ?? '', country: w.country, currency: w.currency, timezone: w.timezone, pricingMarkupPct: String(w.pricingMarkupPct ?? 0) });
-  const save = useMutation({ mutationFn: (body: Record<string, unknown>) => api.patch(`/admin/workspaces/${w.id}`, body), onSuccess: () => void refresh() });
+  const save = useMutation({ meta: { done: 'Saved' }, mutationFn: (body: Record<string, unknown>) => api.patch(`/admin/workspaces/${w.id}`, body), onSuccess: () => void refresh() });
   return (
     <Panel
       title="Business details"
@@ -208,7 +208,7 @@ function StatusCard({ d }: { d: Detail }) {
   const w = d.workspace;
   const [status, setStatus] = useState<WorkspaceStatus>(w.status);
   const [reason, setReason] = useState(w.suspendedReason ?? '');
-  const save = useMutation({ mutationFn: (body: Record<string, unknown>) => api.patch(`/admin/workspaces/${w.id}`, body), onSuccess: () => void refresh() });
+  const save = useMutation({ meta: { done: 'Saved' }, mutationFn: (body: Record<string, unknown>) => api.patch(`/admin/workspaces/${w.id}`, body), onSuccess: () => void refresh() });
   const changed = status !== w.status || (status === 'suspended' && reason !== (w.suspendedReason ?? ''));
   return (
     <Panel title="Workspace status" description="Suspended businesses are read-only: they can view and export, but nothing is sent or changed.">
@@ -271,6 +271,7 @@ function OverridesCard({ d }: { d: Detail }) {
     () => Object.fromEntries(FEATURES.map((f) => [f, !(f in d.overrides.features) ? 'plan' : d.overrides.features[f] ? 'on' : 'off'])) as Record<FeatureKey, 'plan' | 'on' | 'off'>,
   );
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () =>
       api.put(`/admin/workspaces/${d.workspace.id}/overrides`, {
         limits: Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, v === 'plan' ? 'plan' : v === 'unlimited' ? null : Number(v)])),
@@ -424,8 +425,8 @@ function MembersCard({ d }: { d: Detail }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('agent');
   const add = useMutation({ mutationFn: () => api.post(`/admin/workspaces/${d.workspace.id}/members`, { email, role }), onSuccess: () => { setEmail(''); void refresh(); } });
-  const change = useMutation({ mutationFn: ({ id, role }: { id: string; role: Role }) => api.patch(`/admin/workspaces/${d.workspace.id}/members/${id}`, { role }), onSuccess: () => void refresh() });
-  const remove = useMutation({ mutationFn: (id: string) => api.delete(`/admin/workspaces/${d.workspace.id}/members/${id}`), onSuccess: () => void refresh() });
+  const change = useMutation({ meta: { done: 'Saved' }, mutationFn: ({ id, role }: { id: string; role: Role }) => api.patch(`/admin/workspaces/${d.workspace.id}/members/${id}`, { role }), onSuccess: () => void refresh() });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (id: string) => api.delete(`/admin/workspaces/${d.workspace.id}/members/${id}`), onSuccess: () => void refresh() });
   const err = add.error ?? change.error ?? remove.error;
   return (
     <Panel flush title="Members" description="Change any role (make someone owner to transfer ownership), remove people, or add an existing account directly.">
@@ -610,7 +611,7 @@ function InvoicesCard({ d }: { d: Detail }) {
 
 function DangerZone({ d, onDeleted }: { d: Detail; onDeleted: () => void }) {
   const confirm = useConfirm();
-  const del = useMutation({ mutationFn: () => api.delete(`/admin/workspaces/${d.workspace.id}`, { confirm: d.workspace.name }), onSuccess: onDeleted });
+  const del = useMutation({ meta: { done: 'Deleted' }, mutationFn: () => api.delete(`/admin/workspaces/${d.workspace.id}`, { confirm: d.workspace.name }), onSuccess: onDeleted });
   return (
     <section className="rounded-xl bg-surface ring-1 ring-red-200">
       <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm">

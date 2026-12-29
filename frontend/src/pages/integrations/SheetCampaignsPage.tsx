@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Database, Megaphone, Pause, Play, Plus, RefreshCw, Search, Settings, Trash2, Zap } from 'lucide-react';
+import { AlertTriangle, Database, Megaphone, Pause, Play, Plus, RefreshCw, Search, Settings, Trash2, Zap } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { Alert, Button, EmptyState, Input, Select, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
 import { api, type SheetCampaign } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
-import { CategoryBadge, SheetsLogo, StateBadge, delayLabel, shortDate } from './sheetUi';
+import { CategoryBadge, StateBadge, delayLabel, shortDate } from './sheetUi';
 
 export interface SheetCampaignList {
   campaigns: SheetCampaign[];
@@ -24,6 +26,7 @@ export function SheetCampaignsPage() {
   const [state, setState] = useState<'all' | SheetCampaign['state']>('all');
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['sheet-campaigns', workspace.id] });
   const action = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: ({ c, op }: { c: SheetCampaign; op: 'pause' | 'activate' | 'delete' }) => (op === 'delete' ? api.delete(`${base}/${c.id}`) : api.post(`${base}/${c.id}/${op}`)),
     onSettled: refresh,
   });
@@ -36,21 +39,17 @@ export function SheetCampaignsPage() {
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Link to={`/w/${workspace.id}/integrations`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
-          <ArrowLeft className="size-4" /> Integrations
-        </Link>
-        <SheetsLogo />
-        <div className="mr-auto">
-          <h1 className="text-2xl leading-8 font-medium text-ink">Google Sheets campaigns</h1>
-          <p className="text-sm text-slate-500">Manage your automated WhatsApp campaigns.</p>
-        </div>
-        {canManage && (
-          <Button onClick={() => navigate(`/w/${workspace.id}/integrations/google-sheets/new`)}>
-            <Plus className="size-4" /> Connect Google Sheet
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Google Sheets campaigns"
+        description="Send WhatsApp messages from the rows of a sheet, on their own"
+        actions={
+          canManage && (
+            <Button onClick={() => navigate(`/w/${workspace.id}/integrations/google-sheets/new`)}>
+              <Plus className="size-4" /> Connect Google Sheet
+            </Button>
+          )
+        }
+      />
 
       <div className="mb-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-slate-200">
         <Stat label="Total campaigns" value={stats?.total} hint="Google Sheets connected" />
@@ -167,7 +166,7 @@ export function SheetCampaignsPage() {
                                 <Settings className="size-4" />
                               </RowIcon>
                               <span className="mx-1 h-5 w-px bg-slate-200" />
-                              <RowIcon label="Delete" danger onClick={() => window.confirm(`Delete "${c.name}"? Messages already sent stay in the inbox.`) && action.mutate({ c, op: 'delete' })}>
+                              <RowIcon label="Delete" danger onClick={() => confirmThen(`Delete "${c.name}"? Messages already sent stay in the inbox.`, () => action.mutate({ c, op: 'delete' }))}>
                                 <Trash2 className="size-4" />
                               </RowIcon>
                             </>

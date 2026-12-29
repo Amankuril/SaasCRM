@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, MoreVertical, Pencil, RefreshCw, Search, Trash2, UserMinus, UserPen, UserPlus, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { confirmThen } from '../../components/confirm';
 import { TagChip } from '../../components/crm';
 import { Dialog } from '../../components/Dialog';
 import { Alert, Button, Input, Select, Spinner, cn, errorMessage, fieldError, LoadError } from '../../components/ui';
@@ -56,6 +57,7 @@ export function ListDetailView({ list, onBack, actions }: { list: ContactList; o
     },
   });
   const deleteContacts = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: async (ids: string[]) => {
       for (const id of ids) await api.delete(`/workspaces/${workspace.id}/contacts/${id}`);
     },
@@ -66,6 +68,7 @@ export function ListDetailView({ list, onBack, actions }: { list: ContactList; o
   });
   const exportAll = useMutation({ mutationFn: () => api.download(`/workspaces/${workspace.id}/contacts/export?list=${list.id}`, `${list.name}.csv`) });
   const rename = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => api.patch<{ list: ContactList }>(`/workspaces/${workspace.id}/contact-lists/${list.id}`, { name }),
     onSuccess: () => {
       setRenaming(false);
@@ -73,6 +76,7 @@ export function ListDetailView({ list, onBack, actions }: { list: ContactList; o
     },
   });
   const deleteList = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: () => api.delete(`/workspaces/${workspace.id}/contact-lists/${list.id}`),
     onSuccess: () => {
       invalidate();
@@ -122,7 +126,7 @@ export function ListDetailView({ list, onBack, actions }: { list: ContactList; o
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
           {total} contact{total === 1 ? '' : 's'}
         </span>
-        {canManage && !renaming && <ListMenu open={menuOpen} setOpen={setMenuOpen} onRename={() => setRenaming(true)} onDelete={() => window.confirm(`Delete the list "${list.name}"? Its contacts stay in Contacts.`) && deleteList.mutate()} />}
+        {canManage && !renaming && <ListMenu open={menuOpen} setOpen={setMenuOpen} onRename={() => setRenaming(true)} onDelete={() => confirmThen(`Delete the list "${list.name}"? Its contacts stay in Contacts.`, () => deleteList.mutate())} />}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
@@ -174,7 +178,7 @@ export function ListDetailView({ list, onBack, actions }: { list: ContactList; o
             <Button
               variant="danger"
               loading={deleteContacts.isPending}
-              onClick={() => window.confirm(`Delete ${selected.size} contact(s) everywhere, including their chat history? This can't be undone.`) && deleteContacts.mutate([...selected])}
+              onClick={() => confirmThen(`Delete ${selected.size} contact(s) everywhere, including their chat history? This can't be undone.`, () => deleteContacts.mutate([...selected]))}
             >
               <Trash2 className="size-4" /> Delete contacts
             </Button>
@@ -333,6 +337,7 @@ function EditContactDialog({ contact, onClose, onSaved }: { contact: Contact; on
   const [form, setForm] = useState({ name: contact.name ?? '', phone: contact.phone, email: contact.email ?? '', tags: contact.tags, consentStatus: contact.consent.status });
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () =>
       api.patch<{ contact: Contact }>(`/workspaces/${workspace.id}/contacts/${contact.id}`, {
         name: form.name.trim() || null,

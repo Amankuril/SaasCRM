@@ -34,7 +34,7 @@ publicBrandingRouter.get('/logo', async (_req, res) => {
 const brandingSchema = z
   .object({
     appName: z.string().trim().min(1, 'Add a name.').max(40),
-    brandColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0a7d55.'),
+    brandColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #1d4ed8.'),
     surface: z.enum(['soft', 'warm', 'bright']),
     // data: URL, or null to remove the logo.
     logo: z.string().max(MAX_LOGO_BYTES * 1.4 + 100).nullable(),

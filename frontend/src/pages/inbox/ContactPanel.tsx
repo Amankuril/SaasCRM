@@ -1,3 +1,4 @@
+import { confirmThen } from '../../components/confirm';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -27,14 +28,14 @@ import { useState, type ReactNode } from 'react';
 import { ContactDetails } from '../../components/ContactDetails';
 import { Dialog } from '../../components/Dialog';
 import { STAGE_TONE, TagChip, initials } from '../../components/crm';
-import { Alert, Button, Input, Select, Spinner, cn, errorMessage } from '../../components/ui';
+import { Alert, Button, cn, errorMessage, Input, Select, Spinner, Toggle } from '../../components/ui';
 import { formatPhone } from '../../lib/phone';
 import { api, type BoardTask, type Contact, type ContactJourney, type ContactList, type ConversationSummary, type FollowUp, type TimelineItem } from '../../lib/api';
 import { useStages, useTags } from '../../lib/hooks';
 import { useAuth } from '../../auth/AuthContext';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Popover } from '../audience/shared';
-import { AppointmentDialog } from '../audience/AppointmentsPage';
+import { AppointmentDialog } from '../audience/AppointmentDialog';
 import { useClickToCall } from '../calling/CallPanel';
 import { useTeam } from './shared';
 
@@ -69,9 +70,9 @@ export function ContactPanel({ conv, contact, writable, onUpdate, onClose }: { c
           <X className="size-5" />
         </button>
       </div>
-      <div className="mx-4 mb-3 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm">
+      <div className="mx-4 mb-3 grid grid-cols-2 rounded-xl bg-slate-200/60 p-1 text-sm">
         {(['actions', 'details'] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-lg py-1.5 font-medium capitalize', tab === t ? 'bg-surface text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+          <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-lg py-1.5 font-medium capitalize', tab === t ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
             {t}
           </button>
         ))}
@@ -89,6 +90,7 @@ function useContactSave(contactId: string) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (body: Record<string, unknown>) => api.patch(`/workspaces/${workspace.id}/contacts/${contactId}`, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['conversation', workspace.id] });
@@ -298,9 +300,9 @@ function AiCard({ conv, writable, onUpdate }: { conv: ConversationSummary; writa
           {conv.aiMode === 'off' ? 'Off' : paused ? 'Handed over' : 'Active'}
         </span>
       </div>
-      <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-sm">
+      <div className="grid grid-cols-3 rounded-xl bg-slate-200/60 p-1 text-sm">
         {AI_MODES.map((m) => (
-          <button key={m.key} type="button" disabled={!writable} onClick={() => onUpdate({ aiMode: m.key })} className={cn('rounded-lg py-1.5 font-medium', conv.aiMode === m.key ? 'bg-surface text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700 disabled:hover:text-slate-500')}>
+          <button key={m.key} type="button" disabled={!writable} onClick={() => onUpdate({ aiMode: m.key })} className={cn('rounded-lg py-1.5 font-medium', conv.aiMode === m.key ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 disabled:hover:text-slate-500')}>
             {m.label}
           </button>
         ))}
@@ -447,6 +449,7 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
     select: (d) => d.items.filter((i): i is Extract<TimelineItem, { kind: 'note' }> => i.kind === 'note').reverse(),
   });
   const markDone = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (id: string) => api.patch(`/workspaces/${workspace.id}/follow-ups/${id}`, { done: true }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['contact-followups', workspace.id, contact.id] }),
   });
@@ -624,19 +627,17 @@ function DetailsTab({ conv, contact }: { conv: ConversationSummary; contact: Con
       <div className="flex items-center gap-3 border-t border-slate-100 px-4 py-3.5">
         <Ban className="size-4 text-slate-500" />
         <span className="flex-1 text-sm font-medium text-slate-700">Block user</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={contact.blocked}
-          aria-label="Block user"
+        <Toggle
+          tone="red"
+          checked={contact.blocked}
+          label="Block user"
           disabled={!canEdit || save.isPending}
-          onClick={() => {
-            if (contact.blocked || window.confirm(`Block ${contact.displayName}? Their messages won't alert your team or trigger automations, and nothing can be sent to them.`)) save.mutate({ blocked: !contact.blocked });
-          }}
-          className={cn('relative h-6 w-11 rounded-full transition', contact.blocked ? 'bg-red-500' : 'bg-slate-200')}
-        >
-          <span className={cn('absolute top-0.5 size-5 rounded-full bg-surface shadow transition-transform', contact.blocked ? 'left-[22px]' : 'left-0.5')} />
-        </button>
+          onChange={(blocked) =>
+            blocked
+              ? confirmThen(`Block ${contact.displayName}? Their messages won't alert your team or trigger automations, and nothing can be sent to them.`, () => save.mutate({ blocked }))
+              : save.mutate({ blocked })
+          }
+        />
       </div>
       {save.error != null && (
         <div className="px-4 pb-3">

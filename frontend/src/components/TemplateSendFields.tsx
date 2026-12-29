@@ -122,7 +122,7 @@ export function MediaInput({
                 setMode(m);
                 onChange(undefined);
               }}
-              className={cn('rounded px-2 py-0.5', mode === m ? 'bg-surface font-medium shadow-sm' : 'text-slate-500')}
+              className={cn('rounded px-2 py-0.5', mode === m ? 'bg-brand-600 text-white font-medium shadow-sm' : 'text-slate-500')}
             >
               {m === 'upload' ? 'Upload' : 'Link'}
             </button>
@@ -211,7 +211,7 @@ export function TemplateMediaField({
         {!shown && (
           <div className="flex gap-0.5 rounded-md bg-slate-100 p-0.5 text-xs">
             {(['upload', 'link'] as const).map((m) => (
-              <button key={m} type="button" disabled={disabled} onClick={() => setMode(m)} className={cn('rounded px-2 py-0.5', mode === m ? 'bg-surface font-medium shadow-sm' : 'text-slate-500')}>
+              <button key={m} type="button" disabled={disabled} onClick={() => setMode(m)} className={cn('rounded px-2 py-0.5', mode === m ? 'bg-brand-600 text-white font-medium shadow-sm' : 'text-slate-500')}>
                 {m === 'upload' ? 'Upload' : 'Link'}
               </button>
             ))}

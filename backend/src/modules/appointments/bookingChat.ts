@@ -7,12 +7,14 @@ import { Appointment, type AppointmentDoc } from './appointment.model.js';
 import { addToCalendarUrl, bookSlot, cancelBooking, changeText, rescheduleTo } from './booking.service.js';
 import { ClinicService, Doctor } from './clinic.model.js';
 import { whenLabel } from './clinic.service.js';
+import { leadLabel, ownChangeText, reminderChoices, reminderFlowOf } from './reminderFlow.service.js';
 import { bookingSettings, freeSlots, localTime } from './slots.js';
 
 /**
+ * Service, staff, date, time, reminder, then a summary to accept: the same order as the booking page.
  * Booking, moving and cancelling inside a WhatsApp chat, used by flows and keyword triggers.
  *
- * Every option carries the whole choice so far in its id ("bk:book:<service>:<staff>:<date>:<time>"),
+ * Every option carries the whole choice so far in its id ("bk:book:<service>:<staff>:<date>:<time>:<reminder>:ok"),
  * so nothing is stored between messages: an old list still works, and the slot is checked again
  * before anything is written.
  */
@@ -51,21 +53,25 @@ interface Choice {
   staff: string;
   date: string;
   time: string;
+  /** "all", "skip" or the key of one reminder. */
+  remind: string;
+  /** "ok" once the customer accepted the summary. */
+  ok: string;
 }
-const idOf = (c: Choice) => [PREFIX, c.operation, c.subject, c.staff, c.date, c.time].join(':').replace(/:+$/, '');
+const idOf = (c: Choice) => [PREFIX, c.operation, c.subject, c.staff, c.date, c.time, c.remind, c.ok].join(':').replace(/:+$/, '');
 
 function readChoice(id: string): Choice | null {
-  const [, operation, subject = '', staff = '', date = '', time = ''] = id.split(':');
+  const [, operation, subject = '', staff = '', date = '', time = '', remind = '', ok = ''] = id.split(':');
   if (!BOOKING_OPERATIONS.includes(operation as BookingOperation)) return null;
-  if (!/^(|-|[a-f0-9]{24})$/.test(subject) || !/^(|any|ask|[a-f0-9]{24})$/.test(staff) || !/^(|from\d{4}-\d\d-\d\d|\d{4}-\d\d-\d\d)$/.test(date) || !/^(|yes|no|(from)?\d{4})$/.test(time)) return null;
-  return { operation: operation as BookingOperation, subject, staff, date, time };
+  if (!/^(|-|[a-f0-9]{24})$/.test(subject) || !/^(|any|ask|[a-f0-9]{24})$/.test(staff) || !/^(|from\d{4}-\d\d-\d\d|\d{4}-\d\d-\d\d)$/.test(date) || !/^(|yes|no|(from)?\d{4})$/.test(time) || !/^[a-z0-9]{0,20}$/.test(remind) || !/^(|ok)$/.test(ok)) return null;
+  return { operation: operation as BookingOperation, subject, staff, date, time, remind, ok };
 }
 
 const list = (text: string, buttonText: string, rows: { id: string; title: string; description?: string }[]): BookingStep => ({ kind: 'ask', message: { type: 'list', text, buttonText, rows } as Outgoing });
 
 /** One step: `replyId` is the option the customer tapped, or null to begin. Null when the option is not a booking one. */
 export async function bookingStep(ws: WorkspaceDoc, contact: ContactDoc, cfg: BookingConfig, replyId: string | null): Promise<BookingStep | null> {
-  const choice = replyId ? readChoice(replyId) : { operation: cfg.operation, subject: '', staff: '', date: '', time: '' };
+  const choice = replyId ? readChoice(replyId) : { operation: cfg.operation, subject: '', staff: '', date: '', time: '', remind: '', ok: '' };
   if (!choice || choice.operation !== cfg.operation) return null;
   return choice.operation === 'book' ? book(ws, contact, cfg, choice) : change(ws, contact, cfg, choice);
 }
@@ -94,8 +100,47 @@ async function book(ws: WorkspaceDoc, contact: ContactDoc, cfg: BookingConfig, c
   const what = { serviceId: service ? String(service._id) : null, doctorId: /^[a-f0-9]{24}$/.test(c.staff) ? c.staff : null, durationMinutes: service?.durationMinutes ?? 30 };
   const picked = await pickTime(ws, cfg, c, what);
   if (!(picked instanceof Date)) return picked;
+  const name = service?.name ?? 'Appointment';
+  const choices = reminderChoices(await reminderFlowOf(workspaceId));
+  if (c.ok !== 'ok') {
+    if (choices.length && !c.remind) {
+      const all = choices.map((r) => leadLabel(r.minutes));
+      // No title starts with "No", "Yes" or "Cancel": those words answer a reminder.
+      const rows = [
+        ...(choices.length > 1 ? [{ id: idOf({ ...c, remind: 'all' }), title: 'All reminders', description: clip(`${all.join(', ')} before`, 72) }] : []),
+        ...choices.slice(0, MAX_ROWS - 2).map((r) => ({ id: idOf({ ...c, remind: r.key }), title: `${leadLabel(r.minutes)} before` })),
+        { id: idOf({ ...c, remind: 'skip' }), title: 'Skip reminders' },
+      ];
+      return list('When should we remind you?', 'Choose reminder', rows);
+    }
+    const [doctor, { address }] = await Promise.all([what.doctorId ? Doctor.findOne({ _id: what.doctorId, workspaceId }).select('name').lean() : null, bookingSettings(workspaceId)]);
+    const wanted = choices.filter((r) => c.remind === 'all' || r.key === c.remind).map((r) => leadLabel(r.minutes));
+    const lines = [
+      'Please check your booking:',
+      '',
+      `Service: ${name}${service?.price != null ? ` (₹${service.price})` : ''}`,
+      ...(doctor ? [`With: ${doctor.name}`] : []),
+      `When: ${whenLabel(picked, ws.timezone)}`,
+      ...(contact.name || contact.profileName ? [`Name: ${contact.name || contact.profileName}`] : []),
+      ...(address ? [`Where: ${address}`] : []),
+      ...(choices.length ? [`Reminder: ${wanted.length ? `${wanted.join(' and ')} before` : 'none'}`] : []),
+    ];
+    return {
+      kind: 'ask',
+      message: {
+        type: 'buttons',
+        text: lines.join('\n').slice(0, 1000),
+        buttons: [
+          { id: idOf({ ...c, ok: 'ok' }), title: 'Book it' },
+          { id: idOf({ ...c, time: '', remind: '' }), title: 'Other time' },
+          { id: idOf({ ...c, subject: '', staff: '', date: '', time: '', remind: '' }), title: 'Start over' },
+        ],
+      } as Outgoing,
+    };
+  }
   try {
-    const appointment = await bookSlot(ws, { ...what, startAt: picked, contactId: contact._id, service: service?.name ?? 'Appointment', source: cfg.source }, 'Customer (WhatsApp)');
+    const reminders = !choices.length || c.remind === 'all' || !c.remind ? undefined : choices.filter((r) => r.key === c.remind).map((r) => r.key);
+    const appointment = await bookSlot(ws, { ...what, startAt: picked, contactId: contact._id, service: name, reminders, source: cfg.source }, 'Customer (WhatsApp)');
     return done(ws, appointment, 'booked');
   } catch (err) {
     return retry(err, ws, cfg, c, what);
@@ -180,12 +225,12 @@ async function pickTime(ws: WorkspaceDoc, cfg: BookingConfig, c: Choice, what: W
 /** Someone took the slot first: offer what is left on that day. */
 async function retry(err: unknown, ws: WorkspaceDoc, cfg: BookingConfig, c: Choice, what: What): Promise<BookingStep> {
   if (!(err instanceof AppError && err.code === 'SLOT_TAKEN')) throw err;
-  return (await pickTime(ws, cfg, { ...c, time: '' }, what, 'Sorry, that time is no longer free. ')) as BookingStep;
+  return (await pickTime(ws, cfg, { ...c, time: '', remind: '', ok: '' }, what, 'Sorry, that time is no longer free. ')) as BookingStep;
 }
 
 async function done(ws: WorkspaceDoc, appointment: AppointmentDoc, outcome: 'booked' | 'rescheduled' | 'cancelled'): Promise<BookingStep> {
   const { address } = await bookingSettings(ws._id);
-  return { kind: 'done', outcome, appointment, text: await changeText(ws, appointment, outcome), calendarUrl: outcome !== 'cancelled' && appointment.status !== 'requested' ? addToCalendarUrl(ws, appointment, address) : null };
+  return { kind: 'done', outcome, appointment, text: (await ownChangeText(ws, appointment, outcome)) ?? (await changeText(ws, appointment, outcome)), calendarUrl: outcome !== 'cancelled' && appointment.status !== 'requested' ? addToCalendarUrl(ws, appointment, address) : null };
 }
 
 /** The message for a step, ready to send. */

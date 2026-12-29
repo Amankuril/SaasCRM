@@ -158,7 +158,7 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
           <FilterPopover anchor={filterAnchor} onClose={() => setFilterAnchor(null)} value={filters} defaults={defaults} onChange={setFilters} showStatus={!isAi && !quickOn} showWindow={!isAi && !windowOnly} />
         </div>
         {isAi ? (
-          <ScrollRow fade="from-slate-100" wrapperClassName="overflow-hidden rounded-xl" className="flex gap-1 bg-slate-100 p-1 text-sm">
+          <ScrollRow fade="from-slate-100" wrapperClassName="overflow-hidden rounded-xl" className="flex gap-1 bg-slate-200/60 p-1 text-sm">
             {(
               [
                 ['all', 'All', counts.data?.ai.all],
@@ -167,20 +167,20 @@ export function ChatList({ list, selected, onSelect }: { list: NavList; selected
                 ['resolved', 'Resolved', undefined],
               ] as const
             ).map(([k, label, n]) => (
-              <button key={k} type="button" onClick={() => setAiTab(k)} className={cn('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium whitespace-nowrap', aiTab === k ? 'bg-surface text-ink shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
+              <button key={k} type="button" onClick={() => setAiTab(k)} className={cn('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium whitespace-nowrap', aiTab === k ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700')}>
                 {label}
                 {n !== undefined && <span className="rounded-md bg-slate-200/70 px-1.5 text-[11px]">{n}</span>}
               </button>
             ))}
           </ScrollRow>
         ) : quickOn ? (
-          <ScrollRow className="flex border-b border-slate-200 text-sm" role="tablist" aria-label="Filter chats">
+          <ScrollRow className="flex gap-1 text-sm" role="tablist" aria-label="Filter chats">
             {(Object.keys(QUICK) as QuickTab[]).map((k) => {
               const n = k === 'unread' ? counts.data?.unread.chats : k === 'mine' ? counts.data?.unread.mine : k === 'unassigned' ? counts.data?.unread.unassigned : undefined;
               return (
-                <button key={k} type="button" role="tab" aria-selected={quick === k} onClick={() => setQuick(k)} className={cn('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2 font-medium whitespace-nowrap', quick === k ? 'border-brand-600 text-ink' : 'border-transparent text-slate-500 hover:text-slate-700')}>
+                <button key={k} type="button" role="tab" aria-selected={quick === k} onClick={() => setQuick(k)} className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-medium whitespace-nowrap transition-colors', quick === k ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100')}>
                   {QUICK[k].label}
-                  {!!n && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white">{n}</span>}
+                  {!!n && <span className={cn('rounded-full px-1.5 text-[11px] font-semibold', quick === k ? 'bg-white/20' : 'bg-brand-600 text-white')}>{n}</span>}
                 </button>
               );
             })}
@@ -259,7 +259,7 @@ function ChatRow({ c, now, countdown, active, checked, selecting, onToggle, onOp
   const name = c.contact?.name ?? '?';
   const left = countdown ? windowLeftLabel(c.serviceWindowEndsAt, now) : null;
   return (
-    <li className={cn('group relative flex gap-3 rounded-xl px-2.5 py-3 transition', active ? 'bg-slate-100' : 'hover:bg-slate-50', checked && 'bg-brand-50/60')}>
+    <li className={cn('group relative flex gap-3 rounded-xl px-2.5 py-3 transition', active ? 'bg-slate-200/70 before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-full before:bg-brand-600' : 'hover:bg-slate-50', checked && 'bg-brand-50/60')}>
       <button
         type="button"
         onClick={onToggle}
@@ -341,7 +341,7 @@ function LeadRow({ c, active, checked, selecting, onToggle, onOpen }: { c: Conve
   const name = c.contact?.name ?? '?';
   const tagList = (c.contact?.tags ?? []).flatMap((id) => tags.data?.find((t) => t.id === id) ?? []);
   return (
-    <li className={cn('group flex gap-3 rounded-xl px-2.5 py-2.5 transition', active ? 'bg-slate-100' : 'hover:bg-slate-50', checked && 'bg-brand-50/60')}>
+    <li className={cn('group relative flex gap-3 rounded-xl px-2.5 py-2.5 transition', active ? 'bg-slate-200/70 before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-full before:bg-brand-600' : 'hover:bg-slate-50', checked && 'bg-brand-50/60')}>
       <button
         type="button"
         onClick={onToggle}

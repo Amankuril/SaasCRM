@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Bookmark, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { STAGE_TONE, TagChip } from '../../components/crm';
 import { Alert, Button, EmptyState, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
 import { api, type Segment } from '../../lib/api';
@@ -17,6 +19,7 @@ export function SegmentsPage() {
   const tags = useTags(workspace.id);
   const segments = useQuery({ queryKey: ['segments', workspace.id], queryFn: () => api.get<{ segments: Segment[] }>(`/workspaces/${workspace.id}/segments`) });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (s: Segment) => api.delete(`/workspaces/${workspace.id}/segments/${s.id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['segments', workspace.id] }),
   });
@@ -24,9 +27,11 @@ export function SegmentsPage() {
   const tagOf = new Map((tags.data ?? []).map((t) => [t.id, t]));
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
-      <h1 className="text-2xl leading-8 font-medium text-ink">Segments</h1>
-      <p className="mt-0.5 mb-5 text-sm text-slate-500">Saved filters. Membership updates by itself; use them in Audience or as a campaign audience.</p>
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6">
+      <PageHeader
+        title="Segments"
+        description="Saved filters. Membership updates by itself; use them in Audience or as a campaign audience."
+      />
       {remove.error != null && (
         <div className="mb-3">
           <Alert>{errorMessage(remove.error)}</Alert>
@@ -79,7 +84,7 @@ export function SegmentsPage() {
                     Open in Audience <ArrowRight className="size-4" />
                   </Button>
                   {can('campaigns:manage') && (
-                    <Button variant="ghost" className="ml-auto" onClick={() => window.confirm(`Delete the segment "${s.name}"?`) && remove.mutate(s)} aria-label={`Delete ${s.name}`}>
+                    <Button variant="ghost" className="ml-auto" onClick={() => confirmThen(`Delete the segment "${s.name}"?`, () => remove.mutate(s))} aria-label={`Delete ${s.name}`}>
                       <Trash2 className="size-4 text-red-500" />
                     </Button>
                   )}

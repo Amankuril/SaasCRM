@@ -74,10 +74,11 @@ function SettingsForm({ data }: { data: SettingsPayload }) {
 
   const [keys, setKeys] = useState({ apiToken: '', clickToCallKey: '', customWebhookUrl: '' });
   const saveKeys = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => api.put(`${base}/settings`, Object.fromEntries(Object.entries(keys).filter(([, v]) => v.trim()))),
     onSuccess: () => (setKeys({ apiToken: '', clickToCallKey: '', customWebhookUrl: '' }), refresh()),
   });
-  const removeKey = useMutation({ mutationFn: (k: 'apiToken' | 'clickToCallKey' | 'customWebhookUrl') => api.put(`${base}/settings`, { [k]: null }), onSuccess: refresh });
+  const removeKey = useMutation({ meta: { done: 'Saved' }, mutationFn: (k: 'apiToken' | 'clickToCallKey' | 'customWebhookUrl') => api.put(`${base}/settings`, { [k]: null }), onSuccess: refresh });
   const test = useMutation({ mutationFn: () => api.post<{ message: string }>(`${base}/test-connection`), onSettled: refresh });
   const sync = useMutation({ mutationFn: (mode: 'full' | 'delta') => api.post(`${base}/sync`, { mode }), onSuccess: () => setTimeout(refresh, 800) });
   const testPush = useMutation({ mutationFn: () => api.post<{ ok: boolean; httpStatus: number; result: string | null; response: string }>(`${base}/test-push`) });
@@ -93,9 +94,9 @@ function SettingsForm({ data }: { data: SettingsPayload }) {
     speedToLeadMinutes: i.speedToLeadMinutes,
     dailySummary: i.dailySummary,
   });
-  const saveForm = useMutation({ mutationFn: () => api.put(`${base}/settings`, form), onSuccess: refresh });
-  const pause = useMutation({ mutationFn: (paused: boolean) => api.put(`${base}/settings`, { paused }), onSuccess: refresh });
-  const mapEmployee = useMutation({ mutationFn: (p: { id: string; userId: string | null }) => api.put(`${base}/employees/${p.id}`, { userId: p.userId }), onSuccess: refresh });
+  const saveForm = useMutation({ meta: { done: 'Saved' }, mutationFn: () => api.put(`${base}/settings`, form), onSuccess: refresh });
+  const pause = useMutation({ meta: { done: 'Saved' }, mutationFn: (paused: boolean) => api.put(`${base}/settings`, { paused }), onSuccess: refresh });
+  const mapEmployee = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; userId: string | null }) => api.put(`${base}/employees/${p.id}`, { userId: p.userId }), onSuccess: refresh });
 
   const tone = data.health.state === 'connected' ? 'green' : data.health.state === 'setup' || data.health.state === 'paused' ? 'gray' : 'red';
   const label = { setup: 'Not connected', connected: 'Connected', webhook_paused: 'Live updates stopped', token_error: 'Token error', plan_expired: 'Plan expired', paused: 'Paused' }[data.health.state];

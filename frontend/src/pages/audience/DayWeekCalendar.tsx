@@ -81,7 +81,7 @@ export function DayWeekCalendar({ mode, date, onDate, items, tone, onOpen, onSlo
           <div className="sticky top-0 z-20 flex border-b border-slate-200 bg-slate-50 text-center text-xs font-medium text-slate-500">
             <span className="w-14 shrink-0" />
             {days.map((d) => (
-              <span key={d.toISOString()} className={cn('flex-1 py-2', d.toDateString() === today.toDateString() && 'text-brand-700')}>
+              <span key={d.toISOString()} className={cn('flex-1 py-2', d.toDateString() === today.toDateString() && 'font-semibold text-ink')}>
                 {d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}
               </span>
             ))}
@@ -111,7 +111,7 @@ export function DayWeekCalendar({ mode, date, onDate, items, tone, onOpen, onSlo
                     type="button"
                     onClick={() => onOpen(a)}
                     title={`${clock(new Date(a.startAt))} ${a.contact?.name ?? ''} · ${a.service}${a.doctor ? ` · ${a.doctor.name}` : ''}`}
-                    className={cn('absolute z-[5] overflow-hidden rounded-md px-1.5 py-0.5 text-left text-xs leading-tight ring-1 ring-inset', tone(a), a.status === 'cancelled' && 'line-through opacity-60')}
+                    className={cn('absolute z-[5] overflow-hidden rounded-lg px-2 py-1 text-left text-xs leading-tight shadow-key ring-1 ring-inset transition hover:z-10 hover:shadow-key-lift', tone(a), a.status === 'cancelled' && 'line-through opacity-60')}
                     style={{ top: top + 1, height: height - 2, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }}
                   >
                     <span className="block truncate font-medium">

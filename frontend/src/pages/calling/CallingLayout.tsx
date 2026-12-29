@@ -32,7 +32,7 @@ export function CallingLayout() {
         ]}
       />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
+        <div className="w-full px-4 py-3 sm:px-6">
           {health && health.state !== 'connected' && health.state !== 'setup' && (
             <div className="mb-4">
               <Alert tone={health.state === 'paused' ? 'info' : 'error'}>

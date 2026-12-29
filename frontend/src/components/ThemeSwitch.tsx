@@ -11,7 +11,7 @@ export function ThemeSwitch({ className }: { className?: string }) {
       {THEMES.map((t) => {
         const { icon: Icon, label } = INFO[t];
         return (
-          <button key={t} type="button" onClick={() => setTheme(t)} aria-pressed={theme === t} aria-label={label} title={label} className={cn('rounded-full p-1.5 transition-colors', theme === t ? 'bg-surface text-brand-600 shadow-sm' : 'text-slate-500 hover:text-ink')}>
+          <button key={t} type="button" onClick={() => setTheme(t)} aria-pressed={theme === t} aria-label={label} title={label} className={cn('rounded-full p-1.5 transition-colors', theme === t ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-ink')}>
             <Icon className="size-4" strokeWidth={1.75} />
           </button>
         );

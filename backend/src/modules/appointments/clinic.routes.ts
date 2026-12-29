@@ -14,6 +14,7 @@ import { Appointment } from './appointment.model.js';
 import { BlockedSlot, ClinicService, Doctor } from './clinic.model.js';
 import { addToCalendarUrl, bookSlot, notifyCustomer } from './booking.service.js';
 import { whenLabel } from './clinic.service.js';
+import { applyOldSettings, oldSettingsOf, reminderChoices, reminderFlowOf } from './reminderFlow.service.js';
 import { bookingSettings, freeSlots } from './slots.js';
 
 const id = z.string().regex(/^[a-f0-9]{24}$/);
@@ -31,8 +32,9 @@ const manage = requirePermission('calling:manage');
 
 clinicRouter.get('/', read, async (req, res) => {
   const workspaceId = req.workspace!._id;
-  const [settings, doctors, services, blocked] = await Promise.all([
+  const [settings, flow, doctors, services, blocked] = await Promise.all([
     bookingSettings(workspaceId),
+    reminderFlowOf(workspaceId),
     Doctor.find({ workspaceId }).sort({ name: 1 }).lean(),
     ClinicService.find({ workspaceId }).sort({ name: 1 }).lean(),
     BlockedSlot.find({ workspaceId, to: { $gte: new Date() } }).sort({ from: 1 }).limit(200).lean(),
@@ -48,9 +50,7 @@ clinicRouter.get('/', read, async (req, res) => {
       parallel: settings.parallel,
       intro: settings.intro,
       address: settings.address,
-      reminder24h: { enabled: !!settings.reminder24h?.enabled, templateId: settings.reminder24h?.templateId ? String(settings.reminder24h.templateId) : null },
-      reminder2h: { enabled: !!settings.reminder2h?.enabled, templateId: settings.reminder2h?.templateId ? String(settings.reminder2h.templateId) : null },
-      confirmation: { enabled: !!settings.confirmation?.enabled, templateId: settings.confirmation?.templateId ? String(settings.confirmation.templateId) : null },
+      ...oldSettingsOf(flow),
       statusMap: settings.statusMap,
       bookingUrl: `${env.APP_URL.replace(/\/$/, '')}/book/${workspaceId}`,
     },
@@ -87,6 +87,7 @@ clinicRouter.put('/settings', manage, async (req, res) => {
   const s = await bookingSettings(workspaceId);
   s.set(body);
   await s.save();
+  await applyOldSettings(workspaceId, body);
   await audit(req, { workspaceId, action: 'rmdialer.clinic_settings_updated' });
   res.json({ ok: true });
 });
@@ -206,8 +207,9 @@ async function openClinic(req: Request) {
 
 bookingRouter.get('/:workspaceId', async (req, res) => {
   const { workspace, settings, workspaceId } = await openClinic(req);
-  const [doctors, services] = await Promise.all([Doctor.find({ workspaceId, active: true }).sort({ name: 1 }).lean(), ClinicService.find({ workspaceId, active: true, bookable: true }).sort({ name: 1 }).lean()]);
+  const [flow, doctors, services] = await Promise.all([reminderFlowOf(workspaceId), Doctor.find({ workspaceId, active: true }).sort({ name: 1 }).lean(), ClinicService.find({ workspaceId, active: true, bookable: true }).sort({ name: 1 }).lean()]);
   res.json({
+    reminders: reminderChoices(flow),
     clinic: { name: workspace.name, intro: settings.intro, address: settings.address, timezone: workspace.timezone, maxDaysAhead: settings.maxDaysAhead },
     doctors: doctors.map((d) => ({ id: String(d._id), name: d.name, specialty: d.specialty })),
     services: services.map((s) => ({ id: String(s._id), name: s.name, durationMinutes: s.durationMinutes, price: s.price, doctorIds: s.doctorIds.map(String) })),
@@ -230,6 +232,8 @@ const bookSchema = z.object({
   startAt: z.string().datetime({ offset: true }),
   email: z.string().trim().email('Enter a valid email.').max(254).optional().or(z.literal('')),
   note: z.string().trim().max(500).default(''),
+  /** Keys of the reminders the customer wants; left out = all. */
+  reminders: z.array(z.string().max(20)).max(8).optional(),
   website: z.string().max(0).optional(), // honeypot
 });
 
@@ -248,7 +252,7 @@ bookingRouter.post('/:workspaceId', async (req, res) => {
   const dup = await Appointment.exists({ workspaceId, contactId: contact._id, source: 'booking_page', status: { $in: ['requested', 'scheduled', 'confirmed'] }, startAt: { $gt: new Date() } });
   if (dup) throw new AppError(409, 'ALREADY_BOOKED', 'You already have an upcoming booking. The clinic will contact you to change it.');
   if (body.email) await Contact.updateOne({ _id: contact._id, workspaceId, email: null }, { $set: { email: body.email.toLowerCase() } });
-  const appt = await bookSlot(workspace, { contactId: contact._id, service: service.name, serviceId: String(service._id), doctorId: body.doctorId ?? null, startAt: new Date(body.startAt), durationMinutes: service.durationMinutes, notes: body.note, source: 'booking_page' }, 'Booking page');
+  const appt = await bookSlot(workspace, { contactId: contact._id, service: service.name, serviceId: String(service._id), doctorId: body.doctorId ?? null, startAt: new Date(body.startAt), durationMinutes: service.durationMinutes, notes: body.note, reminders: body.reminders, source: 'booking_page' }, 'Booking page');
   await notifyCustomer(workspace, appt, 'booked');
   const doctor = appt.doctorId ? await Doctor.findOne({ _id: appt.doctorId, workspaceId }).select('name').lean() : null;
   res.status(201).json({ booked: { service: service.name, doctor: doctor?.name ?? null, when: whenLabel(appt.startAt, tz), status: appt.status, calendarUrl: appt.status === 'requested' ? null : addToCalendarUrl(workspace, appt, settings.address) } });

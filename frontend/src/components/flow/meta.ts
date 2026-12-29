@@ -41,8 +41,8 @@ export interface NodeMeta {
   label: string;
   description: string;
   icon: LucideIcon;
-  /** Tailwind classes for the node's accent. */
-  accent: string;
+  /** Its colour, by kind of step. */
+  tone: NodeTone;
   group: 'Trigger' | 'Messages' | 'Logic & Flow' | 'Advanced';
   /** Still runs in existing flows, but is no longer offered in the palette. */
   hidden?: boolean;
@@ -51,12 +51,23 @@ export interface NodeMeta {
 
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-const SKY = 'bg-slate-50 text-slate-600 ring-slate-200';
-const VIOLET = 'bg-slate-50 text-slate-600 ring-slate-200';
-const PINK = 'bg-slate-50 text-slate-600 ring-slate-200';
-const ORANGE = 'bg-slate-50 text-slate-600 ring-slate-200';
-const TEAL = 'bg-slate-50 text-slate-600 ring-slate-200';
-const SLATE = 'bg-slate-50 text-slate-600 ring-slate-200';
+/** One colour per kind of step, the same on the canvas, in the blocks list and on the mini-map. */
+const START = 'green';
+const MESSAGE = 'blue';
+const QUESTION = 'amber';
+const LOGIC = 'ink';
+const CONTACT = 'grey';
+const END = 'red';
+export type NodeTone = 'green' | 'blue' | 'amber' | 'ink' | 'grey' | 'red';
+/** `solid`: icon chip. `bar`: strip on the card. `line`: connector and mini-map (a CSS colour). */
+export const NODE_TONE: Record<NodeTone, { solid: string; bar: string; line: string }> = {
+  green: { solid: 'bg-emerald-600 text-white', bar: 'bg-emerald-500', line: 'var(--color-emerald-500)' },
+  blue: { solid: 'bg-sky-600 text-white', bar: 'bg-sky-500', line: 'var(--color-sky-500)' },
+  amber: { solid: 'bg-amber-500 text-slate-950', bar: 'bg-amber-500', line: 'var(--color-amber-500)' },
+  ink: { solid: 'bg-slate-700 text-white', bar: 'bg-slate-700', line: 'var(--background-color-slate-700)' },
+  grey: { solid: 'bg-slate-500 text-white', bar: 'bg-slate-400', line: 'var(--color-slate-400)' },
+  red: { solid: 'bg-red-600 text-white', bar: 'bg-red-500', line: 'var(--color-red-500)' },
+};
 
 /** Palette order follows the key order inside each group. */
 export const NODE_META: Record<FlowNodeType, NodeMeta> = {
@@ -64,7 +75,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Trigger',
     description: 'What starts the flow',
     icon: Zap,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: START,
     group: 'Trigger',
     defaults: () => ({ event: 'keyword', keywords: [], match: 'exact' }),
   },
@@ -74,7 +85,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Send message',
     description: 'Free text (within 24h of their last message)',
     icon: MessageSquareText,
-    accent: SKY,
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ text: '' }),
   },
@@ -82,7 +93,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'CTA URL button',
     description: 'Message with a link button',
     icon: Link2,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ text: '', buttonText: '', url: 'https://' }),
   },
@@ -90,7 +101,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Question',
     description: 'Ask and save the answer',
     icon: MessageCircleQuestion,
-    accent: PINK,
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ question: '', saveTo: 'custom.answer', validation: 'any', retryMessage: "That doesn't look right. Please try again.", timeoutMinutes: 1440 }),
   },
@@ -98,7 +109,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Template msg',
     description: 'Approved template, works any time',
     icon: FileText,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ templateId: '', headerVariables: [], bodyVariables: [] }),
   },
@@ -106,7 +117,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'WhatsApp Flow/Form',
     description: 'WhatsApp form; waits for the submission',
     icon: ClipboardList,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ formId: '', text: '', timeoutMinutes: 1440 }),
   },
@@ -114,7 +125,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Send catalogue',
     description: 'Show your WhatsApp catalogue',
     icon: ShoppingBag,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ text: 'Have a look at our catalogue.' }),
   },
@@ -122,7 +133,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Send image',
     description: 'One uploaded image with a caption',
     icon: ImageIcon,
-    accent: SKY,
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ caption: '' }),
   },
@@ -130,7 +141,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Send PDF / document',
     description: 'Upload a PDF (or other document) once, send it with a caption',
     icon: FileText,
-    accent: SKY,
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ caption: '' }),
   },
@@ -138,7 +149,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Send Excel / file',
     description: 'Send an .xlsx, .csv or .doc file as a document',
     icon: FileSpreadsheet,
-    accent: SKY,
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ caption: '' }),
   },
@@ -146,7 +157,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Send multiple products',
     description: 'Pick 2 or more catalogue items and send them together',
     icon: PackageOpen,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ header: 'Our picks for you', text: 'Tap a product to see details and order.', catalogId: '', sections: [{ title: 'Products', productIds: [] }] }),
   },
@@ -154,7 +165,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Interactive list',
     description: 'Menu of up to 10 options, branch on the choice',
     icon: List,
-    accent: VIOLET,
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ text: '', buttonText: 'View options', rows: [{ id: uid(), title: 'Option 1' }, { id: uid(), title: 'Option 2' }], timeoutMinutes: 1440 }),
   },
@@ -162,7 +173,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Media carousel',
     description: 'Images, videos or documents, one after another',
     icon: Images,
-    accent: SKY,
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ items: [{ mediaType: 'image', link: 'https://', caption: '' }] }),
   },
@@ -170,7 +181,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Location',
     description: 'Send a map pin',
     icon: MapPin,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ latitude: null, longitude: null, name: '', address: '' }),
   },
@@ -178,7 +189,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Feedback/Rating',
     description: 'Ask for a 1 to 5 star rating',
     icon: Star,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ question: 'How would you rate your experience with us?', saveAs: 'rating', timeoutMinutes: 1440 }),
   },
@@ -186,7 +197,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Contact list',
     description: 'Share contact cards',
     icon: Contact,
-    accent: TEAL,
+    tone: MESSAGE,
     group: 'Messages',
     defaults: () => ({ contacts: [{ name: '', phone: '', organization: '' }] }),
   },
@@ -194,7 +205,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Quick reply',
     description: 'Up to 3 buttons, branch on the tap',
     icon: MousePointerClick,
-    accent: VIOLET,
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ text: '', buttons: [{ id: uid(), title: 'Yes' }, { id: uid(), title: 'No' }], timeoutMinutes: 1440 }),
   },
@@ -202,7 +213,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Address msg',
     description: 'Ask for a delivery address',
     icon: MapPinned,
-    accent: PINK,
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ text: 'Please share your delivery address.', country: 'IN', timeoutMinutes: 1440 }),
   },
@@ -210,7 +221,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'No response sequence',
     description: "Follow up when the customer doesn't reply",
     icon: TimerOff,
-    accent: SLATE,
+    tone: QUESTION,
     group: 'Messages',
     defaults: () => ({ amount: 30, unit: 'minutes' }),
   },
@@ -220,7 +231,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Condition',
     description: 'Branch on contact data or replies',
     icon: GitBranch,
-    accent: ORANGE,
+    tone: LOGIC,
     group: 'Logic & Flow',
     defaults: () => ({ match: 'all', rules: [{ field: 'last_reply', op: 'contains', value: '' }] }),
   },
@@ -228,7 +239,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Wait/Schedule',
     description: 'Pause before the next step',
     icon: Clock,
-    accent: SLATE,
+    tone: LOGIC,
     group: 'Logic & Flow',
     defaults: () => ({ amount: 1, unit: 'hours' }),
   },
@@ -236,7 +247,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Time check',
     description: 'Branch on business hours',
     icon: CalendarClock,
-    accent: ORANGE,
+    tone: LOGIC,
     group: 'Logic & Flow',
     defaults: () => ({ days: [1, 2, 3, 4, 5, 6], from: '09:00', to: '18:00' }),
   },
@@ -244,7 +255,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Add tags',
     description: 'Tag the contact',
     icon: Tags,
-    accent: TEAL,
+    tone: CONTACT,
     group: 'Logic & Flow',
     defaults: () => ({ tagIds: [] }),
   },
@@ -252,7 +263,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Loop items',
     description: 'Repeat steps for each item in a list',
     icon: Repeat,
-    accent: ORANGE,
+    tone: LOGIC,
     group: 'Logic & Flow',
     defaults: () => ({ items: '' }),
   },
@@ -260,7 +271,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Book Appt.',
     description: 'Book, move or cancel an appointment',
     icon: CalendarCheck,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: QUESTION,
     group: 'Logic & Flow',
     defaults: () => ({
       mode: 'setup',
@@ -282,7 +293,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Set stage',
     description: "Move the contact's lifecycle stage",
     icon: Layers,
-    accent: TEAL,
+    tone: CONTACT,
     group: 'Logic & Flow',
     defaults: () => ({ stage: 'contacted' }),
   },
@@ -290,7 +301,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Custom field',
     description: 'Save a value on the contact',
     icon: PencilLine,
-    accent: TEAL,
+    tone: CONTACT,
     group: 'Logic & Flow',
     defaults: () => ({ field: 'custom.field', value: '{{last_reply}}' }),
   },
@@ -298,7 +309,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Smart ticket',
     description: 'Open a ticket for your team',
     icon: Ticket,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: CONTACT,
     group: 'Logic & Flow',
     defaults: () => ({ title: 'Request from {{contact.name}}', description: '{{last_reply}}', priority: 'medium' }),
   },
@@ -306,7 +317,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'End flow',
     description: 'Finish the flow (optionally count a goal)',
     icon: Flag,
-    accent: 'bg-slate-800 text-white ring-slate-700',
+    tone: END,
     group: 'Logic & Flow',
     defaults: () => ({ goal: '' }),
   },
@@ -314,7 +325,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Update contact',
     description: 'Tags, stage, fields',
     icon: ListChecks,
-    accent: TEAL,
+    tone: CONTACT,
     group: 'Logic & Flow',
     hidden: true,
     defaults: () => ({ actions: [{ type: 'set_stage', stage: 'contacted' }] }),
@@ -325,7 +336,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'AI agent',
     description: 'Answer the last message from your knowledge base',
     icon: Bot,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: LOGIC,
     group: 'Advanced',
     defaults: () => ({ sendAnswer: true }),
   },
@@ -333,7 +344,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Transfer agent',
     description: 'Send to the team inbox, pause the bot',
     icon: UserCog,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: END,
     group: 'Advanced',
     defaults: () => ({ assigneeId: null, message: '', note: '' }),
   },
@@ -341,7 +352,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Resolve chat',
     description: 'Mark the conversation resolved and end',
     icon: CircleCheckBig,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: END,
     group: 'Advanced',
     defaults: () => ({ message: '' }),
   },
@@ -349,7 +360,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Webhook request',
     description: 'Call your API or CRM and use the response',
     icon: Webhook,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: LOGIC,
     group: 'Advanced',
     defaults: () => ({ method: 'POST', url: 'https://', headers: [], body: '{\n  "phone": "{{contact.phone}}"\n}', saveResponse: [], timeoutSeconds: 10 }),
   },
@@ -357,7 +368,7 @@ export const NODE_META: Record<FlowNodeType, NodeMeta> = {
     label: 'Google Sheets',
     description: 'Add a row to a Google Sheet',
     icon: Table2,
-    accent: 'bg-slate-50 text-slate-600 ring-slate-200',
+    tone: LOGIC,
     group: 'Advanced',
     defaults: () => ({ googleAccountId: '', sheetUrl: '', tab: 'Sheet1', values: ['{{contact.name}}', '{{contact.phone}}'] }),
   },

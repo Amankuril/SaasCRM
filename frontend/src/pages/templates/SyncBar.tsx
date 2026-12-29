@@ -76,7 +76,7 @@ export function SyncBar({ canManage, onSynced }: { canManage: boolean; onSynced:
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
         <span className="flex items-center gap-2" title={s.lastSyncedAt ? formatDate(s.lastSyncedAt, true) : undefined}>
-          {s.lastError ? <CircleAlert className="size-4 text-red-600" strokeWidth={1.5} /> : <CircleCheck className="size-4 text-brand-600" strokeWidth={1.5} />}
+          {s.lastError ? <CircleAlert className="size-4 text-red-600" strokeWidth={1.5} /> : <CircleCheck className="size-4 text-emerald-600" strokeWidth={1.5} />}
           {s.lastSyncedAt ? `Synced with Meta ${ago(s.lastSyncedAt)}` : 'Not synced with Meta yet'}
         </span>
         {s.inReview > 0 && (
@@ -101,7 +101,7 @@ export function SyncBar({ canManage, onSynced }: { canManage: boolean; onSynced:
 }
 
 const STATE = {
-  ok: { icon: CircleCheck, className: 'text-brand-600' },
+  ok: { icon: CircleCheck, className: 'text-emerald-600' },
   missing: { icon: CircleAlert, className: 'text-red-600' },
   unknown: { icon: CircleHelp, className: 'text-amber-600' },
 } as const;

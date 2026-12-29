@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
+import { Sheet,
   AlertTriangle,
   Check,
   CheckCircle2,
@@ -93,9 +93,17 @@ function Wizard({ campaign: initial }: { campaign: SheetCampaign | null }) {
   return (
     <div className="flex h-[calc(100vh-6rem)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-card">
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-200 px-6 py-4">
-        <p className="w-28 text-xs font-semibold text-slate-500">
-          STEP {stepIndex(step) + 1} OF {STEPS.length}
-        </p>
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key" aria-hidden>
+            <Sheet className="size-5" strokeWidth={1.75} />
+          </span>
+          <div>
+            <h1 className="text-base font-semibold text-ink">Google Sheets campaign</h1>
+            <p className="text-xs text-slate-500">
+              Step {stepIndex(step) + 1} of {STEPS.length}
+            </p>
+          </div>
+        </div>
         <ol className="flex flex-1 items-start justify-center overflow-x-auto">
           {STEPS.map((s, i) => {
             const done = i < stepIndex(step);
@@ -108,12 +116,12 @@ function Wizard({ campaign: initial }: { campaign: SheetCampaign | null }) {
                   <span
                     className={cn(
                       'flex size-8 items-center justify-center rounded-full border-2 text-xs font-semibold',
-                      done ? 'border-emerald-400 bg-brand-50 text-brand-600' : current ? 'border-slate-800 text-slate-900 ring-4 ring-slate-200' : 'border-slate-200 text-slate-400',
+                      done ? 'border-emerald-600 bg-emerald-600 text-white' : current ? 'border-brand-600 bg-brand-600 text-white shadow-key' : 'border-slate-200 text-slate-400',
                     )}
                   >
                     {done ? <Check className="size-4" /> : i + 1}
                   </span>
-                  <span className={cn('text-center text-[11px] whitespace-nowrap', current ? 'font-semibold text-ink' : done ? 'text-brand-600' : 'text-slate-400')}>{s.label}</span>
+                  <span className={cn('text-center text-[11px] whitespace-nowrap', current ? 'font-semibold text-ink' : done ? 'text-emerald-700' : 'text-slate-400')}>{s.label}</span>
                 </button>
               </li>
             );
@@ -643,6 +651,7 @@ function MapStep({ base, campaign, bodyRef, onBack, onDone }: { base: string; ca
     setExtras(emptyExtras(t.requirements));
   };
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () =>
       api.patch<{ campaign: SheetCampaign }>(`${base}/${campaign.id}`, {
         templateId,

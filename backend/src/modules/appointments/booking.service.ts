@@ -1,14 +1,7 @@
 import { Types } from 'mongoose';
 import { AppError } from '../../lib/errors.js';
-import { logger } from '../../lib/logger.js';
 import { publish } from '../../realtime/bus.js';
-import { Contact } from '../contacts/contact.model.js';
-import { isInServiceWindow } from '../contacts/contact.service.js';
 import { syncAppointmentLater } from '../integrations/calendar.service.js';
-import { queueOutboundMessage } from '../messages/message.service.js';
-import { MessageTemplate } from '../templates/template.model.js';
-import { sendRequirements } from '../templates/templateSend.js';
-import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { Appointment, type AppointmentDoc } from './appointment.model.js';
 import { BookingSettings, Doctor } from './clinic.model.js';
@@ -77,7 +70,7 @@ async function changed(ws: WorkspaceDoc, appt: AppointmentDoc, previous: string 
 }
 
 /** Books a free slot from the booking setup. Throws SLOT_TAKEN when someone else got it. */
-export async function bookSlot(ws: WorkspaceDoc, c: SlotChoice & { contactId: Types.ObjectId; service: string; source: 'flow' | 'whatsapp' | 'booking_page'; notes?: string }, by: string): Promise<AppointmentDoc> {
+export async function bookSlot(ws: WorkspaceDoc, c: SlotChoice & { contactId: Types.ObjectId; service: string; source: 'flow' | 'whatsapp' | 'booking_page'; notes?: string; /** Keys of the chosen reminders; undefined = all. */ reminders?: string[] }, by: string): Promise<AppointmentDoc> {
   const settings = await bookingSettings(ws._id);
   const appt = await withBookingLock(ws._id, async () => {
     const slot = await findSlot(ws, c);
@@ -92,6 +85,7 @@ export async function bookSlot(ws: WorkspaceDoc, c: SlotChoice & { contactId: Ty
       durationMinutes: c.durationMinutes,
       notes: c.notes ?? '',
       source: c.source,
+      reminders: c.reminders ? c.reminders.map((key) => ({ key })) : null,
       status: settings.requireApproval ? 'requested' : 'scheduled',
     });
   });
@@ -104,7 +98,7 @@ export async function rescheduleTo(ws: WorkspaceDoc, appt: AppointmentDoc, start
   await withBookingLock(ws._id, async () => {
     const slot = await findSlot(ws, { startAt, serviceId: appt.serviceId ? String(appt.serviceId) : null, doctorId: appt.doctorId ? String(appt.doctorId) : null, durationMinutes: appt.durationMinutes }, appt._id);
     if (!slot) throw slotTaken();
-    appt.set({ rescheduledFrom: appt.startAt, startAt, statusChangedAt: new Date(), reminder24At: null, reminder2At: null, whatsappReminderAt: null, reply: null });
+    appt.set({ rescheduledFrom: appt.startAt, startAt, statusChangedAt: new Date(), reminder24At: null, reminder2At: null, remindedAt: null, whatsappReminderAt: null, reply: null });
     if (appt.status === 'confirmed') appt.status = 'scheduled';
     await appt.save();
   });
@@ -136,32 +130,4 @@ export async function changeText(ws: WorkspaceDoc, appt: AppointmentDoc, kind: C
   return kind === 'booked' ? `Your appointment is booked: ${what}.` : `Your appointment is moved: ${what}.`;
 }
 
-/**
- * WhatsApp message about a change made outside the chat, when the business turned it on:
- * a normal message inside the 24-hour window, otherwise the approved template (not for cancellations,
- * because the template says the appointment is on). Never throws.
- */
-export async function notifyCustomer(ws: WorkspaceDoc, appt: AppointmentDoc, kind: ChangeKind): Promise<void> {
-  try {
-    const settings = await bookingSettings(ws._id);
-    if (!settings.confirmation?.enabled || appt.startAt.getTime() < Date.now()) return;
-    const contact = await Contact.findOne({ _id: appt.contactId, workspaceId: ws._id });
-    if (!contact || contact.blocked || contact.consent?.status === 'opted_out') return;
-    const key = `appt-${kind}-${appt.id as string}-${appt.startAt.getTime()}-${appt.status}`;
-    if (isInServiceWindow(contact)) {
-      const text = await changeText(ws, appt, kind);
-      const linked = kind !== 'cancelled' && appt.status !== 'requested';
-      await queueOutboundMessage(ws, null, linked ? { to: contact.phoneE164, type: 'cta_url', text, buttonText: 'Add to calendar', url: addToCalendarUrl(ws, appt, settings.address) } : { to: contact.phoneE164, type: 'text', text }, key, { source: 'chatbot' });
-      return;
-    }
-    if (kind === 'cancelled' || appt.status === 'requested' || !settings.confirmation.templateId) return;
-    const template = await MessageTemplate.findOne({ _id: settings.confirmation.templateId, workspaceId: ws._id, status: 'APPROVED' });
-    if (!template) return;
-    const doctor = appt.doctorId ? await Doctor.findOne({ _id: appt.doctorId, workspaceId: ws._id }).select('name').lean() : null;
-    const values = [contact.name || contact.profileName || 'there', appt.service, whenLabel(appt.startAt, ws.timezone), doctor?.name ?? ws.name, ws.name, settings.address || ws.name];
-    const need = sendRequirements(template.components as TemplateComponent[]);
-    await queueOutboundMessage(ws, null, { to: contact.phoneE164, type: 'template', templateId: template.id as string, bodyParams: Array.from({ length: need.body }, (_, i) => values[i] ?? ''), headerParams: need.header ? [ws.name] : undefined }, key, { source: 'chatbot' });
-  } catch (err) {
-    logger.warn({ err, appointmentId: String(appt._id) }, 'Appointment confirmation message failed');
-  }
-}
+export { notifyCustomer } from './reminderFlow.service.js';

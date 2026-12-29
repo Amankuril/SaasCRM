@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Copy, FileText, Megaphone, Pause, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { confirmThen } from '../components/confirm';
 import { Ticks } from '../components/Ticks';
 import { Button, Card, EmptyState, PageHeader, Spinner, LoadError } from '../components/ui';
 import { ConfirmDialog, SkeletonRows, StatusBadge, useToast } from '../components/feedback';
@@ -241,7 +242,7 @@ export function CampaignsPage() {
                                 <button
                                   className={action}
                                   disabled={unschedule.isPending}
-                                  onClick={() => window.confirm(`Edit "${c.name}"? It goes back to draft; schedule it again when you are done.`) && unschedule.mutate(c)}
+                                  onClick={() => confirmThen(`Edit "${c.name}"? It goes back to draft; schedule it again when you are done.`, () => unschedule.mutate(c))}
                                   title="Edit (back to draft)"
                                   aria-label={`Edit ${c.name}`}
                                 >

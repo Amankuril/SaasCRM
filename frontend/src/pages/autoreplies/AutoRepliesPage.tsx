@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FlaskConical, MessageSquare, Network, Pencil, Plus, Search, SlidersHorizontal, Trash2, X, Zap } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { Dialog } from '../../components/Dialog';
 import { SectionNav } from '../../components/SectionNav';
-import { Alert, Button, EmptyState, Input, Select, Spinner, cn, errorMessage, LoadError } from '../../components/ui';
+import { Alert, Button, EmptyState, errorMessage, Input, LoadError, Select, Spinner, Toggle } from '../../components/ui';
 import { api, type AutoReply, type FlowSummary, type MessageSource, type MessageTemplate, type TryResult, type WaForm } from '../../lib/api';
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
@@ -34,7 +36,7 @@ function AreaTabs() {
   return (
     <SectionNav
       label="Automatic replies"
-      className="-mx-4 -mt-6 mb-6 sm:-mx-6 lg:-mx-8 lg:px-8"
+      className="-mx-4 -mt-4 mb-2 sm:-mx-6"
       items={[
         { label: 'Keyword triggers', icon: Zap, active: true, onSelect: () => undefined },
         { label: 'Default actions', icon: SlidersHorizontal },
@@ -69,10 +71,12 @@ export function AutoRepliesPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['auto-replies', workspace.id] });
 
   const toggle = useMutation({
+    meta: { done: (r: AutoReply) => (r.active ? 'Turned off' : 'Turned on') },
     mutationFn: (r: AutoReply) => api.patch(`/workspaces/${workspace.id}/auto-replies/${r.id}/status`, { active: !r.active }),
     onSettled: () => void invalidate(),
   });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (r: AutoReply) => api.delete(`/workspaces/${workspace.id}/auto-replies/${r.id}`),
     onSuccess: () => void invalidate(),
   });
@@ -91,24 +95,22 @@ export function AutoRepliesPage() {
   return (
     <>
       <AreaTabs />
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Keyword triggers</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            {list.data?.total ?? 0} set up. When more than one trigger matches, an exact match (Equals) wins over Contains, and Contains wins over event triggers (first / any message).
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setTrying(true)}>
-            <FlaskConical className="size-4" /> Try a message
-          </Button>
-          {canManage && (
-            <Button onClick={() => navigate('new')}>
-              <Plus className="size-4" /> Create keyword trigger
+      <PageHeader
+        title="Keyword triggers"
+        description={<>{list.data?.total ?? 0} set up. When more than one trigger matches, an exact match (Equals) wins over Contains, and Contains wins over event triggers (first / any message).</>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setTrying(true)}>
+              <FlaskConical className="size-4" /> Try a message
             </Button>
-          )}
-        </div>
-      </div>
+            {canManage && (
+              <Button onClick={() => navigate('new')}>
+                <Plus className="size-4" /> Create keyword trigger
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {error != null && (
         <div className="mb-3">
@@ -144,7 +146,7 @@ export function AutoRepliesPage() {
           <Button variant="secondary" onClick={() => bulk.mutate('deactivate')} loading={bulk.isPending && bulk.variables === 'deactivate'}>
             Turn off
           </Button>
-          <Button variant="danger" onClick={() => window.confirm(`Delete ${selected.size} auto replies?`) && bulk.mutate('delete')} loading={bulk.isPending && bulk.variables === 'delete'}>
+          <Button variant="danger" onClick={() => confirmThen(`Delete ${selected.size} auto replies?`, () => bulk.mutate('delete'))} loading={bulk.isPending && bulk.variables === 'delete'}>
             <Trash2 className="size-4" /> Delete
           </Button>
           <button className="ml-auto text-slate-500 hover:text-ink" onClick={() => setSelected(new Set())} aria-label="Clear selection">
@@ -239,7 +241,7 @@ export function AutoRepliesPage() {
                               <Pencil className="size-4" />
                             </Link>
                             <button
-                              onClick={() => window.confirm(`Delete "${r.name}"?`) && remove.mutate(r)}
+                              onClick={() => confirmThen(`Delete "${r.name}"?`, () => remove.mutate(r))}
                               className="rounded-md p-1.5 text-red-500 hover:bg-red-50"
                               aria-label="Delete"
                               title="Delete"
@@ -269,22 +271,6 @@ export function AutoRepliesPage() {
         />
       )}
     </>
-  );
-}
-
-export function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: () => void; disabled?: boolean; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onChange}
-      className={cn('relative h-6 w-11 rounded-full transition-colors disabled:opacity-60', checked ? 'bg-brand-500' : 'bg-slate-300')}
-    >
-      <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow transition-transform', checked && 'translate-x-5')} />
-    </button>
   );
 }
 

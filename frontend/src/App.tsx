@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import { Spinner } from './components/ui';
+import { loadFlowBuilder } from './lib/lazyPage';
 import { WorkspaceLayout } from './layouts/WorkspaceLayout';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -94,6 +95,7 @@ import { GoogleCalendarPage } from './pages/integrations/GoogleCalendarPage';
 import { SheetCampaignsPage } from './pages/integrations/SheetCampaignsPage';
 import { SheetSetupPage } from './pages/integrations/SheetSetupPage';
 import { SheetDataPage } from './pages/integrations/SheetDataPage';
+import { ReminderFlowPage } from './pages/reminderflow/ReminderFlowPage';
 import { RemindersPage } from './pages/reminders/RemindersPage';
 import { ReminderTypePage } from './pages/reminders/ReminderTypePage';
 import { ReminderSetupPage } from './pages/reminders/ReminderSetupPage';
@@ -102,7 +104,7 @@ import { UpdateWatcher } from './components/UpdateWatcher';
 import { brandName } from './lib/branding';
 
 // The flow builder pulls in React Flow; load it only when opened.
-const FlowBuilderPage = lazy(() => import('./pages/FlowBuilderPage').then((m) => ({ default: m.FlowBuilderPage })));
+const FlowBuilderPage = lazy(() => loadFlowBuilder().then((m) => ({ default: m.FlowBuilderPage })));
 
 export function App() {
   const { status } = useAuth();
@@ -221,6 +223,7 @@ export function App() {
           <Route path=":sequenceId" element={<SequenceBuilderPage />} />
           <Route path=":sequenceId/contacts" element={<SequenceContactsPage />} />
         </Route>
+        <Route path="reminder-flow" element={<ReminderFlowPage />} />
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="reminders/type/:categoryKey" element={<ReminderTypePage />} />
         <Route path="reminders/:setupId" element={<ReminderSetupPage />} />

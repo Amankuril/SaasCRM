@@ -1,4 +1,4 @@
-import { ClipboardList, Headset, MessageCircleQuestion, Star, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, ClipboardList, Headset, MessageCircleQuestion, Star, type LucideIcon } from 'lucide-react';
 import type { FlowGraph } from '../../lib/api';
 
 export interface FlowTemplate {
@@ -13,6 +13,22 @@ const edge = (source: string, handle: string, target: string) => ({ id: `${sourc
 
 /** Ready-made automations offered under "Browse Templates". Each opens as an editable draft. */
 export const FLOW_TEMPLATES: FlowTemplate[] = [
+  {
+    key: 'booking',
+    name: 'Appointment booking',
+    description: 'Books a free time from your booking setup, then your reminder flow takes over.',
+    icon: CalendarCheck,
+    graph: () => ({
+      nodes: [
+        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: { event: 'keyword', keywords: ['book', 'appointment'], match: 'contains' } },
+        { id: 'book', type: 'book_appointment', position: { x: 0, y: 170 }, data: { mode: 'setup', operation: 'book', serviceId: null, askStaff: false, service: 'Appointment', durationMinutes: 30, datePrompt: 'Which day works for you?', timePrompt: 'Pick a time.', confirmation: '', daysAhead: 7, workingDays: [1, 2, 3, 4, 5, 6], slots: ['10:00', '11:00', '12:00', '15:00', '16:00', '17:00'], timeoutMinutes: 1440 } },
+        { id: 'end', type: 'exit', position: { x: -300, y: 380 }, data: { goal: 'Appointment booked' } },
+        { id: 'handoff', type: 'handoff', position: { x: 0, y: 380 }, data: { assigneeId: null, message: 'There is no free time just now. Our team will message you shortly.', note: 'Customer wanted to book but no time was free.' } },
+        { id: 'nudge', type: 'send_text', position: { x: 300, y: 380 }, data: { text: 'No problem. Send "book" any time to pick an appointment.' } },
+      ],
+      edges: [edge('trigger', 'next', 'book'), edge('book', 'booked', 'end'), edge('book', 'none', 'handoff'), edge('book', 'no_reply', 'nudge')],
+    }),
+  },
   {
     key: 'welcome',
     name: 'Welcome menu',

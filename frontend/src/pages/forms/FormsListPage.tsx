@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, Code2, Download, FileJson, FilePlus2, Pencil, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { confirmThen } from '../../components/confirm';
+import { PageHeader } from '../../components/PageHeader';
 import { Dialog } from '../../components/Dialog';
 import { Alert, Badge, Button, EmptyState, Field, Input, Select, Spinner, cn, errorMessage, fieldError, LoadError } from '../../components/ui';
 import { FORM_CATEGORIES, api, type FormCategory, type WaForm } from '../../lib/api';
@@ -34,6 +36,7 @@ export function FormsListPage() {
     },
   });
   const remove = useMutation({
+    meta: { done: 'Deleted' },
     mutationFn: (id: string) => api.delete(`/workspaces/${workspace.id}/forms/${id}`),
     onSettled: refresh,
   });
@@ -55,17 +58,19 @@ export function FormsListPage() {
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <div className="flex-1">
-          <h1 className="text-2xl leading-8 font-medium text-ink">Forms</h1>
-          <p className="text-sm text-slate-500">Open inside WhatsApp for sign-ups, bookings, leads and surveys</p>
-        </div>
-        {canManage && (
-          <Button variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()} title="Import forms made in Meta's Flow Builder and refresh statuses">
-            <RefreshCw className="size-4" /> Sync
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Forms"
+        description="Open inside WhatsApp for sign-ups, bookings, leads and surveys"
+        actions={
+          <>
+            {canManage && (
+              <Button variant="secondary" loading={sync.isPending} onClick={() => sync.mutate()} title="Import forms made in Meta's Flow Builder and refresh statuses">
+                <RefreshCw className="size-4" /> Sync
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <div className="mb-4 space-y-2">
         {error != null && <Alert>{errorMessage(error)}</Alert>}
@@ -173,7 +178,7 @@ export function FormsListPage() {
                             <Code2 className="size-4" />
                           </IconButton>
                           {canManage && (
-                            <IconButton label="Delete" danger onClick={() => window.confirm(`Delete "${f.name}"? Its submissions are kept.`) && remove.mutate(f.id)}>
+                            <IconButton label="Delete" danger onClick={() => confirmThen(`Delete "${f.name}"? Its submissions are kept.`, () => remove.mutate(f.id))}>
                               <Trash2 className="size-4" />
                             </IconButton>
                           )}

@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Copy, LayoutTemplate, Pencil, Plus, Search, TextCursorInput, Trash2, Workflow } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { Dialog } from '../../components/Dialog';
 import { ConfirmDialog, SkeletonRows, StatusBadge, useToast } from '../../components/feedback';
-import { Button, Card, EmptyState, Field, Input, Select, cn, errorMessage, LoadError } from '../../components/ui';
+import { Button, Card, cn, EmptyState, errorMessage, Field, Input, LoadError, Select, Toggle } from '../../components/ui';
 import { api, type FlowDetail, type FlowSummary } from '../../lib/api';
 import { formatDate } from '../../lib/options';
+import { loadFlowBuilder } from '../../lib/lazyPage';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { FLOW_TEMPLATES, type FlowTemplate } from './flowTemplates';
 import { FLOW_STATUS, td, th, useFlows } from './shared';
@@ -36,6 +38,11 @@ export function AutomationsTab() {
   // New automations are named up front, so the list never fills with "Untitled automation".
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<FlowSummary | null>(null);
+
+  // Fetch the builder's file now, so opening a flow never waits for (or fails on) a download.
+  useEffect(() => {
+    void loadFlowBuilder().catch(() => undefined);
+  }, []);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['flows', workspace.id] });
   const patchList = (fn: (flows: FlowSummary[]) => FlowSummary[]) =>
@@ -108,22 +115,24 @@ export function AutomationsTab() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-8 font-medium text-ink">Flow builder</h1>
-          <p className="mt-1 text-sm text-slate-500">Chatbots and automations that reply, ask, tag and hand off for you.</p>
-        </div>
-        {canManage && (
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setTemplates(true)}>
-              <LayoutTemplate className="size-4" /> Browse templates
-            </Button>
-            <Button onClick={() => setNaming(true)}>
-              <Plus className="size-4" /> New automation
-            </Button>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        title="Flow builder"
+        description="Chatbots and automations that reply, ask, tag and hand off for you."
+        actions={
+          <>
+            {canManage && (
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setTemplates(true)}>
+                  <LayoutTemplate className="size-4" /> Browse templates
+                </Button>
+                <Button onClick={() => setNaming(true)}>
+                  <Plus className="size-4" /> New automation
+                </Button>
+              </div>
+            )}
+          </>
+        }
+      />
 
       <Card className="mb-5">
         <button type="button" onClick={toggleGuide} aria-expanded={guide} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
@@ -171,19 +180,17 @@ export function AutomationsTab() {
         ) : list.error ? (
             <LoadError error={list.error} what="this list" onRetry={() => void list.refetch()} />
           ) : flows.length === 0 ? (
-          <EmptyState icon={<Workflow className="size-5" />} title="No automations yet">
-            <p>Start from a template or build your own: a customer sends a keyword, the bot asks, answers and hands over to your team.</p>
-            {canManage && (
-              <div className="mt-4 flex justify-center gap-2">
-                <Button variant="secondary" onClick={() => setTemplates(true)}>
-                  Browse templates
+          <div className="p-4 pb-6">
+            <EmptyState icon={<Workflow className="size-5" />} title="Create your first flow">
+              <p>A customer sends a word, the bot asks, answers, books and hands over to your team. Pick a ready one below and change it, or start empty.</p>
+              {canManage && (
+                <Button className="mt-4" onClick={() => setNaming(true)}>
+                  <Plus className="size-4" /> Start with an empty flow
                 </Button>
-                <Button onClick={() => setNaming(true)}>
-                  <Plus className="size-4" /> New automation
-                </Button>
-              </div>
-            )}
-          </EmptyState>
+              )}
+            </EmptyState>
+            {canManage && <TemplateCards busy={create.isPending} onPick={(template) => create.mutate({ template })} />}
+          </div>
         ) : shown.length === 0 ? (
           <EmptyState icon={<Search className="size-5" />} title="No automations match">
             Try another name or status.
@@ -214,18 +221,14 @@ export function AutomationsTab() {
                     <td className={td()}>
                       <div className="flex items-center gap-2.5">
                         {canManage && (
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={f.status === 'active'}
-                            aria-label={f.status === 'active' ? `Pause ${f.name}` : `Activate ${f.name}`}
-                            title={f.status === 'active' ? 'Pause' : f.publishedVersion ? 'Activate' : 'Publish it in the builder first'}
-                            disabled={toggle.isPending && toggle.variables?.id === f.id}
-                            onClick={() => (f.publishedVersion ? toggle.mutate(f) : (toast.info('Open the automation and publish it first.'), open(f.id)))}
-                            className={cn('relative h-5 w-9 shrink-0 rounded-full transition disabled:opacity-50', f.status === 'active' ? 'bg-brand-600' : 'bg-slate-300')}
-                          >
-                            <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow transition-transform', f.status === 'active' && 'translate-x-4')} />
-                          </button>
+                          <span title={f.publishedVersion ? undefined : 'Publish it in the builder first'}>
+                            <Toggle
+                              checked={f.status === 'active'}
+                              label={f.status === 'active' ? `Pause ${f.name}` : `Activate ${f.name}`}
+                              disabled={toggle.isPending && toggle.variables?.id === f.id}
+                              onChange={() => (f.publishedVersion ? toggle.mutate(f) : (toast.info('Open the automation and publish it first.'), open(f.id)))}
+                            />
+                          </span>
                         )}
                         <StatusBadge status={FLOW_STATUS[f.status].badge} label={FLOW_STATUS[f.status].label} />
                       </div>
@@ -268,28 +271,34 @@ export function AutomationsTab() {
         </ConfirmDialog>
       )}
       {templates && (
-        <Dialog icon={<LayoutTemplate className="size-4" />} title="Browse templates" subtitle="Start from a ready-made automation and edit it" onClose={() => setTemplates(false)} width="max-w-2xl">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {FLOW_TEMPLATES.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                disabled={create.isPending}
-                onClick={() => create.mutate({ template: t })}
-                className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 disabled:opacity-60"
-              >
-                <span className="mb-2 inline-flex rounded-lg bg-brand-50 p-2 text-brand-700">
-                  <t.icon className="size-4" />
-                </span>
-                <p className="text-sm font-semibold text-ink">{t.name}</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">{t.description}</p>
-              </button>
-            ))}
-          </div>
+        <Dialog icon={<LayoutTemplate className="size-4" />} title="Browse templates" subtitle="Start from a ready-made automation and edit it" onClose={() => setTemplates(false)} width="max-w-4xl">
+          <TemplateCards busy={create.isPending} onPick={(template) => create.mutate({ template })} />
         </Dialog>
       )}
       {naming && <NameDialog suggested={nextName()} busy={create.isPending} error={create.error} onClose={() => setNaming(false)} onCreate={(name) => create.mutate({ name })} />}
     </>
+  );
+}
+
+function TemplateCards({ busy, onPick }: { busy: boolean; onPick: (t: FlowTemplate) => void }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {FLOW_TEMPLATES.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          disabled={busy}
+          onClick={() => onPick(t)}
+          className="rounded-2xl border border-slate-200 bg-surface p-4 text-left shadow-card transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-card-lift active:translate-y-0 disabled:opacity-60"
+        >
+          <span className="mb-3 inline-flex size-9 items-center justify-center rounded-full bg-brand-600 text-white shadow-key">
+            <t.icon className="size-4" />
+          </span>
+          <p className="text-sm font-semibold text-ink">{t.name}</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">{t.description}</p>
+        </button>
+      ))}
+    </div>
   );
 }
 

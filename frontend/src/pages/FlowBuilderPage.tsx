@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addEdge,
   Background,
+  BackgroundVariant,
+  MarkerType,
   Controls,
   MiniMap,
   ReactFlow,
@@ -13,15 +15,16 @@ import {
   type Edge,
   type Node,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-import { ArrowLeft, CircleCheck, Eye, FlaskConical, Play, Power, Redo2, RotateCcw, Save, Settings2, Undo2, Upload } from 'lucide-react';
+import { ArrowLeft, ChevronRight, CircleCheck, Eye, FlaskConical, Play, Plus, Power, Redo2, RotateCcw, Save, Search, Settings2, Undo2, Upload, Workflow, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { confirmThen } from '../components/confirm';
 import { Modal } from '../components/crm';
-import { NODE_META, PALETTE_GROUPS, nodeOutputs, nodeSummary, paletteItems } from '../components/flow/meta';
+import { useToast } from '../components/feedback';
+import { NODE_META, NODE_TONE, PALETTE_GROUPS, nodeOutputs, nodeSummary, paletteItems } from '../components/flow/meta';
 import { NodeEditor } from '../components/flow/NodeEditor';
 import { BuilderContext, StepNode } from '../components/flow/StepNode';
-import { Alert, Badge, Button, EmptyState, Field, Input, Spinner, cn, errorMessage } from '../components/ui';
+import { Alert, Badge, Button, EmptyState, Field, Input, LoadError, Spinner, Toggle, cn, errorMessage } from '../components/ui';
 import { ApiError, api, type FlowDetail, type FlowExecution, type FlowGraph, type FlowIssue, type FlowNodeType, type MessageTemplate, type WaForm } from '../lib/api';
 import { useMembers, useTags } from '../lib/hooks';
 import { useWorkspace } from '../layouts/workspaceContext';
@@ -43,7 +46,12 @@ export function FlowBuilderPage() {
   if (query.error) {
     return (
       <div className="p-6">
-        <Alert>{errorMessage(query.error)}</Alert>
+        <LoadError error={query.error} what="this flow" onRetry={() => void query.refetch()} />
+        <p className="mt-3 text-center text-sm">
+          <Link to={`/w/${workspace.id}/flows`} className="font-medium text-slate-700 underline">
+            Back to all flows
+          </Link>
+        </p>
       </div>
     );
   }
@@ -72,6 +80,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
   const { workspace, can } = useWorkspace();
   const queryClient = useQueryClient();
   const rf = useReactFlow();
+  const toast = useToast();
   const editable = can('flows:manage') && workspace.status !== 'suspended';
   const initial = useMemo(() => toRf(flow.draftGraph), [flow.draftGraph]);
   const [nodes, setNodes, onNodesChange] = useNodesState(initial.nodes);
@@ -83,6 +92,7 @@ function Builder({ flow }: { flow: FlowDetail }) {
   const [tab, setTab] = useState<'build' | 'runs'>('build');
   const [modal, setModal] = useState<'test' | 'settings' | 'preview' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
 
   const tags = useTags(workspace.id);
@@ -280,8 +290,21 @@ function Builder({ flow }: { flow: FlowDetail }) {
     snapshot();
     setNodes((ns) => [...ns, { id, type, position: pos, data: NODE_META[type].defaults() }]);
     setSelected(id);
+    setAdding(false);
     markDirty();
+    // Added with a click: bring the new step into view.
+    if (!position) void rf.setCenter(pos.x + 128, pos.y + 60, { zoom: Math.max(0.7, Math.min(1, rf.getZoom())), duration: 250 });
   };
+
+  // Connectors take the colour of the step they leave; "no reply" and "failed" paths stay grey. Only for display, never saved.
+  const drawnEdges = useMemo(() => {
+    const types = new Map(nodes.map((n) => [n.id, n.type as FlowNodeType]));
+    return edges.map((e) => {
+      const quiet = ['no_reply', 'false', 'failed', 'none'].includes(e.sourceHandle ?? '');
+      const stroke = quiet ? 'var(--color-slate-400)' : NODE_TONE[NODE_META[types.get(e.source) ?? 'trigger'].tone].line;
+      return { ...e, animated: true, style: { stroke }, markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 16, height: 16 } };
+    });
+  }, [edges, nodes]);
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -291,25 +314,48 @@ function Builder({ flow }: { flow: FlowDetail }) {
 
   const selectedNode = nodes.find((n) => n.id === selected);
   const status = FLOW_STATUS[current.status];
+  const toPublish = current.hasUnpublishedChanges && current.publishedVersion > 0;
+  const saving = save.isPending
+    ? { dot: 'bg-sky-500 animate-pulse', text: 'Saving…' }
+    : dirty
+      ? save.isError
+        ? { dot: 'bg-red-500', text: 'Not saved. Press Save to try again' }
+        : { dot: 'bg-amber-500', text: 'Unsaved changes' }
+      : toPublish
+        ? { dot: 'bg-amber-500', text: 'Saved. Publish to make it live' }
+        : { dot: 'bg-emerald-500', text: 'Saved' };
 
   return (
     <BuilderContext.Provider value={ctx}>
       <div className="flex h-full min-h-0 flex-col">
-        {/* Toolbar */}
-        <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-surface px-3 py-2">
-          <Link to={`/w/${workspace.id}/flows`} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Back to flows">
+        {/* Banner: what this is, whether it is live and saved, and Save / Test / Publish. */}
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-surface px-3 py-2">
+          <Link to={`/w/${workspace.id}/flows`} className="rounded-full p-2 text-slate-600 hover:bg-slate-100 hover:text-ink" aria-label="Back to flows">
             <ArrowLeft className="size-4" />
           </Link>
-          <div className="w-56">
-            <Input
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key max-sm:hidden" aria-hidden>
+            <Workflow className="size-4" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0 flex-1 basis-40 sm:max-w-72">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1 px-2 text-xs text-slate-500 max-sm:hidden">
+              <Link to={`/w/${workspace.id}`} className="hover:text-ink hover:underline">
+                Home
+              </Link>
+              <ChevronRight className="size-3" />
+              <Link to={`/w/${workspace.id}/flows`} className="hover:text-ink hover:underline">
+                Flow builder
+              </Link>
+            </nav>
+            <input
               aria-label="Flow name"
+              title="Rename this flow"
               value={name}
               disabled={!editable}
               onChange={(e) => {
                 setName(e.target.value);
                 markDirty();
               }}
-              className="border-transparent font-semibold shadow-none hover:border-slate-300"
+              className="w-full truncate rounded-lg border border-transparent bg-transparent px-2 py-0.5 font-semibold text-ink hover:border-slate-300 focus:border-brand-600 focus:outline-none"
             />
           </div>
           <Badge tone={status.tone}>
@@ -317,66 +363,55 @@ function Builder({ flow }: { flow: FlowDetail }) {
             {current.publishedVersion > 0 && ` · v${current.publishedVersion}`}
           </Badge>
           {editable && (
-            <span
-              className={cn('text-xs', save.isError && dirty ? 'text-red-600' : current.hasUnpublishedChanges && current.publishedVersion > 0 && !dirty ? 'text-amber-700' : 'text-slate-400')}
-              aria-live="polite"
-              title={savedAt ? `Last saved ${savedAt.toLocaleTimeString()}` : undefined}
-            >
-              {save.isPending
-                ? 'Saving…'
-                : dirty
-                  ? save.isError
-                    ? 'Not saved — click Save to retry'
-                    : 'Unsaved changes'
-                  : current.hasUnpublishedChanges && current.publishedVersion > 0
-                    ? 'All changes saved · Publish to make them live'
-                    : 'All changes saved'}
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600" aria-live="polite" title={savedAt ? `Last saved ${savedAt.toLocaleTimeString()}` : undefined}>
+              <span className={cn('size-2 rounded-full', saving.dot)} aria-hidden />
+              {saving.text}
             </span>
           )}
 
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <div className="mr-2 flex rounded-lg bg-slate-100 p-0.5 text-sm">
+          <div className="no-scrollbar ml-auto flex max-w-full items-center gap-1.5 overflow-x-auto py-1 max-sm:w-full">
+            <div className="mr-1 flex shrink-0 rounded-xl bg-slate-200/60 p-0.5 text-sm">
               {(['build', 'runs'] as const).map((t) => (
-                <button key={t} onClick={() => setTab(t)} className={cn('rounded-md px-3 py-1 font-medium', tab === t ? 'bg-surface shadow-sm' : 'text-slate-500')}>
-                  {t === 'build' ? 'Builder' : `Runs${runs.data ? ` (${runs.data.executions.length})` : ''}`}
+                <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)} className={cn('rounded-lg px-3 py-1.5 font-medium whitespace-nowrap', tab === t ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-ink')}>
+                  {t === 'build' ? 'Canvas' : `Runs${runs.data ? ` (${runs.data.executions.length})` : ''}`}
                 </button>
               ))}
             </div>
-            <Button variant="secondary" onClick={() => setModal('preview')} title="Walk through the draft without sending anything">
+            <Button variant="ghost" className="shrink-0" onClick={() => setModal('preview')} title="Walk through the draft without sending anything">
               <Eye className="size-4" /> Preview
             </Button>
             {editable && (
               <>
-                <Button variant="ghost" disabled={!history.current.past.length} onClick={() => travel('undo')} title="Undo (Ctrl+Z)" aria-label="Undo">
+                <Button variant="ghost" className="shrink-0 px-2" disabled={!history.current.past.length} onClick={() => travel('undo')} title="Undo (Ctrl+Z)" aria-label="Undo">
                   <Undo2 className="size-4" />
                 </Button>
-                <Button variant="ghost" disabled={!history.current.future.length} onClick={() => travel('redo')} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+                <Button variant="ghost" className="shrink-0 px-2" disabled={!history.current.future.length} onClick={() => travel('redo')} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
                   <Redo2 className="size-4" />
                 </Button>
-                <Button variant="ghost" onClick={() => setModal('settings')} title="Flow settings">
+                <Button variant="ghost" className="shrink-0 px-2" onClick={() => setModal('settings')} title="Flow settings" aria-label="Flow settings">
                   <Settings2 className="size-4" />
                 </Button>
-                <Button variant="secondary" loading={save.isPending && !validate.isPending && !publish.isPending} onClick={() => save.mutate()}>
-                  <Save className="size-4" /> Save
-                </Button>
-                <Button variant="secondary" loading={validate.isPending} onClick={() => validate.mutate()}>
+                <Button variant="ghost" className="shrink-0" loading={validate.isPending} onClick={() => validate.mutate()} title="Look for missing settings before publishing">
                   <CircleCheck className="size-4" /> Check
                 </Button>
-                {current.status === 'active' && (
-                  <Button variant="secondary" onClick={() => setModal('test')}>
-                    <FlaskConical className="size-4" /> Test
-                  </Button>
+                {current.publishedVersion > 0 && (current.status === 'active' || !current.hasUnpublishedChanges) && (
+                  <span className="flex shrink-0 items-center gap-1.5 px-1 text-sm font-medium text-slate-600">
+                    <Power className="size-4" /> Live
+                    <Toggle
+                      label="Flow is live"
+                      checked={current.status === 'active'}
+                      disabled={toggle.isPending}
+                      onChange={(on) => (on ? toggle.mutate('activate') : confirmThen('Turn this flow off? Contacts currently inside it will exit.', () => toggle.mutate('deactivate')))}
+                    />
+                  </span>
                 )}
-                {current.status === 'active' ? (
-                  <Button variant="ghost" loading={toggle.isPending} onClick={() => window.confirm('Turn this flow off? Contacts currently inside it will exit.') && toggle.mutate('deactivate')}>
-                    <Power className="size-4" /> Turn off
-                  </Button>
-                ) : current.status === 'inactive' && !current.hasUnpublishedChanges ? (
-                  <Button variant="secondary" loading={toggle.isPending} onClick={() => toggle.mutate('activate')}>
-                    <Play className="size-4" /> Turn on
-                  </Button>
-                ) : null}
-                <Button loading={publish.isPending} onClick={() => publish.mutate()}>
+                <Button variant="secondary" className="shrink-0" loading={save.isPending && !validate.isPending && !publish.isPending} onClick={() => save.mutate(undefined, { onSuccess: () => toast.success('Saved') })}>
+                  <Save className="size-4" /> Save
+                </Button>
+                <Button variant="secondary" className="shrink-0" onClick={() => setModal('test')}>
+                  <FlaskConical className="size-4" /> Test
+                </Button>
+                <Button className="shrink-0 max-sm:order-first" loading={publish.isPending} onClick={() => publish.mutate()}>
                   <Upload className="size-4" /> Publish
                 </Button>
               </>
@@ -415,40 +450,15 @@ function Builder({ flow }: { flow: FlowDetail }) {
         ) : (
           <div className="flex min-h-0 flex-1">
             {editable && (
-              <aside className="hidden w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-surface p-3 md:block" aria-label="Steps">
-                {PALETTE_GROUPS.map((group) => (
-                  <div key={group} className="mb-4">
-                    <p className="mb-1.5 text-xs font-medium text-slate-400">{group}</p>
-                    <div className="space-y-1.5">
-                      {paletteItems(group).map((t) => {
-                          const m = NODE_META[t];
-                          return (
-                            <button
-                              key={t}
-                              draggable
-                              onDragStart={(e) => e.dataTransfer.setData('application/zeta-node', t)}
-                              onClick={() => addNode(t)}
-                              className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2 text-left text-sm hover:border-brand-500 hover:bg-brand-50/40"
-                              title={m.description}
-                            >
-                              <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md ring-1', m.accent)}>
-                                <m.icon className="size-3.5" />
-                              </span>
-                              <span className="font-medium text-slate-700">{m.label}</span>
-                            </button>
-                          );
-                      })}
-                    </div>
-                  </div>
-                ))}
-                <p className="text-xs text-slate-400">Click or drag a step onto the canvas, then connect an output (bottom dot) to the next step.</p>
+              <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-slate-200 bg-surface p-3 md:block" aria-label="Blocks">
+                <Palette onAdd={addNode} />
               </aside>
             )}
 
-            <div className="min-w-0 flex-1 bg-slate-50" onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
+            <div className="relative min-h-72 min-w-0 flex-1 bg-canvas" onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
               <ReactFlow
                 nodes={nodes}
-                edges={edges}
+                edges={drawnEdges}
                 nodeTypes={nodeTypes}
                 onNodesChange={(changes) => {
                   if (changes.some((c) => c.type === 'remove')) snapshot();
@@ -471,14 +481,27 @@ function Builder({ flow }: { flow: FlowDetail }) {
                 fitViewOptions={{ maxZoom: 1, padding: 0.3 }}
                 defaultEdgeOptions={{ style: { strokeWidth: 2 } }}
               >
-                <Background gap={20} />
+                <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} />
                 <Controls showInteractive={false} />
-                <MiniMap pannable zoomable className="!hidden lg:!block" />
+                <MiniMap pannable zoomable className="!hidden lg:!block" nodeBorderRadius={12} nodeColor={(n) => NODE_TONE[NODE_META[n.type as FlowNodeType].tone].line} />
               </ReactFlow>
+              {editable && nodes.length === 1 && !selected && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center px-4">
+                  <p className="fade-in rounded-2xl border border-slate-200 bg-surface px-4 py-3 text-center text-sm text-slate-600 shadow-card">
+                    <span className="block font-semibold text-ink">Now add the first step</span>
+                    Pick a block, then pull a line from the dot under the trigger to it.
+                  </p>
+                </div>
+              )}
+              {editable && (
+                <Button className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 md:hidden" onClick={() => setAdding(true)}>
+                  <Plus className="size-4" /> Add block
+                </Button>
+              )}
             </div>
 
             {selectedNode && (
-              <aside className="w-80 shrink-0 border-l border-slate-200 bg-surface" aria-label="Step settings">
+              <aside className="panel-in shrink-0 border-l border-slate-200 bg-surface max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:h-[75dvh] max-md:overflow-hidden max-md:rounded-t-2xl max-md:border-t max-md:shadow-xl md:w-80" aria-label="Step settings">
                 <NodeEditor
                   key={selectedNode.id}
                   node={{ id: selectedNode.id, type: selectedNode.type as FlowNodeType, position: selectedNode.position, data: selectedNode.data as Record<string, unknown> }}
@@ -507,10 +530,79 @@ function Builder({ flow }: { flow: FlowDetail }) {
         )}
       </div>
 
-      {modal === 'test' && <TestModal flowId={flow.id} onClose={() => setModal(null)} onStarted={() => { setModal(null); setTab('runs'); void runs.refetch(); }} />}
+      {adding && (
+        <Modal title="Add a block" onClose={() => setAdding(false)}>
+          <Palette onAdd={addNode} />
+        </Modal>
+      )}
+      {modal === 'test' && current.status !== 'active' && (
+        <Modal title="Test this flow" onClose={() => setModal(null)}>
+          <div className="space-y-4 text-sm text-slate-600">
+            <p>A real test sends WhatsApp messages, so the flow has to be live first: publish it, then press Test again.</p>
+            <p>To try it without sending anything, use the preview.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={() => setModal('preview')}>
+                <Eye className="size-4" /> Open preview
+              </Button>
+              <Button loading={publish.isPending} onClick={() => publish.mutate(undefined, { onSettled: () => setModal(null) })}>
+                <Upload className="size-4" /> Publish now
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {modal === 'test' && current.status === 'active' && <TestModal flowId={flow.id} onClose={() => setModal(null)} onStarted={() => { setModal(null); setTab('runs'); void runs.refetch(); }} />}
       {modal === 'preview' && <PreviewModal graph={fromRf(nodes, edges)} names={{ tag: ctx.tagName, template: ctx.templateName, form: ctx.formName }} onClose={() => setModal(null)} />}
       {modal === 'settings' && <SettingsModal flow={current} onClose={() => setModal(null)} />}
     </BuilderContext.Provider>
+  );
+}
+
+/** The blocks: drag one onto the canvas, or click it. */
+function Palette({ onAdd }: { onAdd: (type: FlowNodeType) => void }) {
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const groups = PALETTE_GROUPS.map((group) => ({ group, items: paletteItems(group).filter((t) => !needle || `${NODE_META[t].label} ${NODE_META[t].description}`.toLowerCase().includes(needle)) })).filter((g) => g.items.length);
+  return (
+    <>
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+        <Input aria-label="Search blocks" placeholder="Search blocks" value={q} onChange={(e) => setQ(e.target.value)} className={cn('pl-9', q && 'pr-8')} />
+        {q && (
+          <button type="button" onClick={() => setQ('')} aria-label="Clear search" className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-slate-500 hover:bg-slate-100">
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {groups.map(({ group, items }) => (
+        <div key={group} className="mb-4">
+          <p className="mb-1.5 text-xs font-semibold text-slate-500">{group}</p>
+          <div className="space-y-1.5">
+            {items.map((t) => {
+              const m = NODE_META[t];
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData('application/zeta-node', t)}
+                  onClick={() => onAdd(t)}
+                  title={m.description}
+                  className="flex w-full cursor-grab items-center gap-2.5 rounded-xl border border-slate-200 bg-surface px-2.5 py-2 text-left text-sm shadow-key transition hover:-translate-y-px hover:border-slate-400 hover:shadow-key-lift active:translate-y-0 active:cursor-grabbing"
+                >
+                  <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full', NODE_TONE[m.tone].solid)}>
+                    <m.icon className="size-3.5" strokeWidth={1.75} />
+                  </span>
+                  <span className="font-medium text-slate-800">{m.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {!groups.length && <p className="mb-4 text-sm text-slate-500">No block matches “{q}”.</p>}
+      <p className="text-xs text-slate-500">Click or drag a block onto the canvas, then pull a line from a dot to the next block.</p>
+    </>
   );
 }
 
@@ -677,6 +769,7 @@ function SettingsModal({ flow, onClose }: { flow: FlowDetail; onClose: () => voi
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState(flow.settings);
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: () => api.patch<{ flow: FlowDetail }>(`/workspaces/${workspace.id}/flows/${flow.id}`, { settings }),
     onSuccess: ({ flow: f }) => {
       queryClient.setQueryData(['flow', workspace.id, flow.id], { flow: f });
@@ -687,20 +780,20 @@ function SettingsModal({ flow, onClose }: { flow: FlowDetail; onClose: () => voi
     <Modal title="Flow settings" onClose={onClose}>
       <div className="space-y-4 text-sm">
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
-        <label className="flex items-start gap-2">
-          <input type="checkbox" className="mt-0.5" checked={settings.allowReentry} onChange={(e) => setSettings({ ...settings, allowReentry: e.target.checked })} />
+        <div className="flex items-start gap-3">
+          <Toggle checked={settings.allowReentry} label="Allow re-entry" onChange={(allowReentry) => setSettings({ ...settings, allowReentry })} />
           <span>
             <span className="font-medium text-slate-800">Allow re-entry</span>
             <span className="block text-slate-500">Start again for a contact who is already inside this flow.</span>
           </span>
-        </label>
-        <label className="flex items-start gap-2">
-          <input type="checkbox" className="mt-0.5" checked={settings.exitOnReply} onChange={(e) => setSettings({ ...settings, exitOnReply: e.target.checked })} />
+        </div>
+        <div className="flex items-start gap-3">
+          <Toggle checked={settings.exitOnReply} label="Exit on reply" onChange={(exitOnReply) => setSettings({ ...settings, exitOnReply })} />
           <span>
             <span className="font-medium text-slate-800">Exit when the contact replies during a wait</span>
             <span className="block text-slate-500">Useful for drip sequences: a reply stops later steps.</span>
           </span>
-        </label>
+        </div>
         <p className="text-xs text-slate-500">Settings apply immediately, without publishing.</p>
         <Button loading={save.isPending} onClick={() => save.mutate()}>
           Save settings

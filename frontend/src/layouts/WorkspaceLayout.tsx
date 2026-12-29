@@ -1,133 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  BarChart3,
-  Bell,
-  Blocks,
-  Bot,
-  CalendarClock,
-  ChevronDown,
-  ChevronRight,
-  ChevronsUpDown,
-  CircleHelp,
-  ClipboardList,
-  Code2,
-  CreditCard,
-  Contact,
-  FileText,
-  LayoutDashboard,
-  ListOrdered,
-  LogOut,
-  Megaphone,
-  Menu,
-  MessageCircle,
-  MessageSquare,
-  PhoneCall,
-  Plus,
-  ReceiptIndianRupee,
-  ScrollText,
-  Settings,
-  Sparkles,
-  Target,
-  ShieldCheck,
-  UserRound,
-  Workflow,
-  X,
-  Zap,
-  type LucideIcon,
-  Package,
-  ShoppingCart,
-} from 'lucide-react';
+import { Bell, ChevronDown, ChevronsUpDown, CreditCard, LogOut, Menu, MessageCircle, Plus, ShieldCheck, Sparkles, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
+import { Link, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AssistantPanel, openAssistant } from '../components/AssistantPanel';
 import { reducedMotion } from '../components/charts';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Logo } from '../components/Logo';
+import { ScrollRow } from '../components/ScrollRow';
 import { ThemeSwitch } from '../components/ThemeSwitch';
+import { TooltipLayer } from '../components/TooltipLayer';
 import { LoadError, Spinner, cn } from '../components/ui';
-import { ApiError, api, type AppNotification, type ConnectionPayload, type InboxCounts, type Permission, type WorkspaceContextPayload } from '../lib/api';
+import { ApiError, api, type AppNotification, type ConnectionPayload, type InboxCounts, type WorkspaceContextPayload } from '../lib/api';
 import { ROLE_INFO } from '../lib/options';
 import { useRealtime } from '../lib/realtime';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { NAV, TOP_TABS, currentTool, type NavItem } from './nav';
 import { WorkspaceContext, useWorkspace, type WorkspaceContextValue } from './workspaceContext';
-
-interface NavItem {
-  to?: string;
-  label: string;
-  icon: LucideIcon;
-  permission?: Permission;
-  soon?: boolean;
-  badge?: 'inbox';
-  /** Other sections (path under the workspace) that also highlight this item. */
-  alsoActive?: string[];
-}
-
-const NAV: { section: string; items: NavItem[] }[] = [
-  {
-    section: 'Overview',
-    items: [
-      { to: '', label: 'Dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    section: 'Conversations',
-    items: [
-      { to: 'inbox', label: 'Team inbox', icon: MessageSquare, badge: 'inbox' },
-      { to: 'audience', label: 'Audience', icon: Contact, alsoActive: ['contacts'] },
-      { to: 'calling', label: 'Calling', icon: PhoneCall, permission: 'calling:view' },
-    ],
-  },
-  {
-    section: 'Marketing',
-    items: [
-      { to: 'broadcast', label: 'Broadcasts', icon: Megaphone, alsoActive: ['campaigns'] },
-      { to: 'templates', label: 'Templates', icon: FileText },
-    ],
-  },
-  {
-    section: 'Commerce',
-    items: [
-      { to: 'catalog', label: 'Catalog', icon: Package },
-      { to: 'orders', label: 'Orders', icon: ShoppingCart },
-    ],
-  },
-  {
-    section: 'Automation',
-    items: [
-      { to: 'auto-replies', label: 'Keyword triggers', icon: Zap },
-      { to: 'flows', label: 'Flow builder', icon: Workflow },
-      { to: 'sequences', label: 'Sequences', icon: ListOrdered },
-      { to: 'ads-manager', label: 'Ads Manager', icon: Target, permission: 'ads:view' },
-      { to: 'reminders', label: 'Date reminders', icon: CalendarClock },
-      { to: 'forms', label: 'Forms', icon: ClipboardList },
-      { to: 'ai', label: 'AI agent', icon: Bot },
-      { to: 'integrations', label: 'Integrations', icon: Blocks },
-    ],
-  },
-  {
-    section: 'Insights',
-    items: [
-      { to: 'analytics', label: 'Analytics', icon: BarChart3, permission: 'conversations:view_all' },
-      { to: 'reports/message-pricing', label: 'Message pricing', icon: ReceiptIndianRupee, permission: 'conversations:view_all' },
-    ],
-  },
-  {
-    section: 'Workspace',
-    items: [
-      { to: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-      { to: 'developer', label: 'Developers', icon: Code2, permission: 'developer:manage' },
-      { to: 'billing', label: 'Billing & usage', icon: CreditCard },
-      { to: 'settings', label: 'Settings', icon: Settings },
-      { to: 'audit', label: 'Audit log', icon: ScrollText, permission: 'audit:read' },
-      { to: 'help', label: 'Help Center', icon: CircleHelp },
-    ],
-  },
-];
 
 export function WorkspaceLayout() {
   const { workspaceId } = useParams();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   // The inbox, flow builder and templates use the full height/width instead of the padded page container.
   const inboxRoute = useMatch('/w/:workspaceId/inbox');
   const builderRoute = useMatch('/w/:workspaceId/flows/:flowId');
@@ -170,13 +63,11 @@ export function WorkspaceLayout() {
   return (
     <WorkspaceContext.Provider value={value}>
       <div className="print-flow flex h-full">
-        {/* Mobile backdrop */}
-        {mobileOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
-        {/* The inbox needs the width for its own columns, so the main menu folds to icons there. */}
-        <Sidebar open={mobileOpen} onNavigate={() => setMobileOpen(false)} compact={!!inboxRoute} />
+        <Rail onMenu={() => setMenuOpen(true)} />
+        {menuOpen && <MenuDrawer onClose={() => setMenuOpen(false)} />}
 
         <div className="print-flow flex min-w-0 flex-1 flex-col">
-          <TopBar onMenu={() => setMobileOpen(true)} />
+          <TopBar />
 
           <WhatsAppMobileBanner />
           <AssistantPanel />
@@ -196,14 +87,16 @@ export function WorkspaceLayout() {
                 </ErrorBoundary>
               </div>
             ) : (
-              <div ref={contentRef} className="w-full px-4 py-6 sm:px-6 lg:px-8">
+              <div ref={contentRef} className="w-full px-4 py-4 sm:px-6">
                 <ErrorBoundary resetKey={pathname}>
                   <Outlet />
                 </ErrorBoundary>
               </div>
             )}
           </main>
+          <MobileBar onMenu={() => setMenuOpen(true)} />
         </div>
+        <TooltipLayer />
       </div>
     </WorkspaceContext.Provider>
   );
@@ -263,127 +156,137 @@ function PlanBanner() {
   return <div className={cn('border-b px-6 py-2.5 text-sm', tone)}>{text}</div>;
 }
 
-const COLLAPSED_KEY = 'zc.nav.collapsed';
+const pathOf = (workspaceId: string, item: NavItem) => `/w/${workspaceId}${item.to ? `/${item.to}` : ''}`;
 
-function Sidebar({ open, onNavigate, compact }: { open: boolean; onNavigate: () => void; compact: boolean }) {
-  const { user } = useAuth();
+/** What this person may open, and the tool that is open now. */
+function useNav() {
   const { workspace, membership } = useWorkspace();
-  const can = (p?: Permission) => !p || membership.permissions.includes(p);
   const { pathname } = useLocation();
-  const alsoActive = (item: NavItem) => (item.alsoActive ?? []).some((section) => pathname.startsWith(`/w/${workspace.id}/${section}`));
-  const isActive = (item: NavItem) => (item.to ? pathname.startsWith(`/w/${workspace.id}/${item.to}`) : pathname === `/w/${workspace.id}`) || alsoActive(item);
-  // Folded menu groups, remembered per browser. The group holding the open page always shows.
-  const [collapsed, setCollapsed] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[];
-    } catch {
-      return [];
-    }
-  });
-  const toggleGroup = (section: string) => {
-    const next = collapsed.includes(section) ? collapsed.filter((s) => s !== section) : [...collapsed, section];
-    setCollapsed(next);
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
-    } catch {
-      /* per-browser preference only */
-    }
-  };
-  // `rail`: icons only on large screens (the mobile drawer always shows labels).
-  const rail = compact && !open;
-  const hideInRail = rail ? 'lg:hidden' : '';
+  const allowed = (item: NavItem) => !item.permission || membership.permissions.includes(item.permission);
+  return { current: currentTool(pathname), href: (item: NavItem) => pathOf(workspace.id, item), allowed, groups: NAV.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length) };
+}
 
+const roundIcon = (on: boolean) =>
+  cn(
+    'relative flex size-10 shrink-0 items-center justify-center rounded-full border transition-[color,background-color,box-shadow,translate] active:translate-y-0.5 active:shadow-none',
+    on ? 'border-transparent bg-brand-600 text-white shadow-key-lift' : 'border-slate-200 bg-surface text-slate-600 shadow-key hover:-translate-y-0.5 hover:text-ink hover:shadow-key-lift',
+  );
+
+/** Slim column of round icons, one per tool. The names are in the tooltips and in the full menu. */
+function Rail({ onMenu }: { onMenu: () => void }) {
+  const { user } = useAuth();
+  const { current, href, groups } = useNav();
+  const list = useRef<HTMLElement>(null);
+  // The open tool stays in view on short screens.
+  useEffect(() => {
+    list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
   return (
-    <aside
-      data-theme="dark"
-      className={cn(
-        'no-print fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200/60 bg-side transition-[transform,width] lg:static lg:translate-x-0',
-        open ? 'translate-x-0' : '-translate-x-full',
-        rail && 'lg:w-16',
-      )}
-    >
-      <div className={cn('flex h-14 shrink-0 items-center justify-between px-4', rail && 'lg:justify-center lg:px-2')}>
-        <Logo compact={rail} />
-        <button className="rounded-md p-1 text-slate-500 hover:bg-slate-100 lg:hidden" onClick={onNavigate} aria-label="Close menu">
-          <X className="size-5" />
+    <aside className="no-print hidden w-[4.5rem] shrink-0 flex-col items-center lg:flex" data-tip-side="right">
+      <div className="flex h-16 shrink-0 items-center">
+        <button type="button" onClick={onMenu} className={roundIcon(false)} aria-label="All tools" data-tip="All tools">
+          <Menu className="size-[18px]" strokeWidth={1.75} />
         </button>
       </div>
-
-      <div className={cn('px-3 pb-2', hideInRail)}>
-        <WorkspaceSwitcher onNavigate={onNavigate} />
-      </div>
-
-      <nav className={cn('flex-1 space-y-4 overflow-y-auto px-3 pt-2 pb-6', rail && 'lg:space-y-2 lg:px-2')} aria-label="Main">
-        {NAV.map((group) => {
-          const items = group.items.filter((i) => can(i.permission));
-          if (items.length === 0) return null;
-          const foldable = group.section !== 'Overview';
-          const folded = foldable && collapsed.includes(group.section) && !items.some(isActive);
-          return (
-            <div key={group.section}>
-              {foldable ? (
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(group.section)}
-                  aria-expanded={!folded}
-                  className={cn('flex w-full items-center gap-1 rounded px-2.5 pb-1.5 text-left text-xs text-slate-500 hover:text-slate-800', hideInRail)}
-                >
-                  {group.section}
-                  <ChevronRight className={cn('ml-auto size-3.5 transition-transform', !folded && 'rotate-90')} />
-                </button>
-              ) : (
-                <p className={cn('px-2.5 pb-1.5 text-xs text-slate-500', hideInRail)}>{group.section}</p>
-              )}
-              {rail && foldable && <div className="mx-2 mb-2 hidden border-t border-slate-200 lg:block" />}
-              <ul className={cn('space-y-0.5', folded && (rail ? 'max-lg:hidden' : 'hidden'))}>
-                {items.map((item) => (
-                  <li key={item.label}>
-                    {item.soon ? (
-                      <span className="flex cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-slate-400" title="Coming in a later phase">
-                        <item.icon className="size-4" />
-                        {item.label}
-                        <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">Soon</span>
-                      </span>
-                    ) : (
-                      <NavLink
-                        to={`/w/${workspace.id}${item.to ? `/${item.to}` : ''}`}
-                        end={!item.to}
-                        onClick={onNavigate}
-                        title={rail ? item.label : undefined}
-                        className={({ isActive }) =>
-                          cn(
-                            'group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors',
-                            rail && 'lg:justify-center lg:px-0',
-                            isActive || alsoActive(item)
-                              ? 'bg-surface font-medium text-white shadow-card [&>svg]:text-brand-600'
-                              : 'text-slate-600 hover:bg-slate-200/50 hover:text-ink [&>svg]:text-slate-400',
-                          )
-                        }
-                      >
-                        <item.icon className="size-4 shrink-0" strokeWidth={1.5} />
-                        <span className={cn('truncate', hideInRail)}>{item.label}</span>
-                        {item.badge === 'inbox' && <InboxBadge rail={rail} />}
-                      </NavLink>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-
-        {user?.isPlatformAdmin && (
-          <div>
-            <p className={cn('px-2.5 pb-1.5 text-xs text-slate-500', hideInRail)}>Platform</p>
-            <Link to="/admin" title={rail ? 'Super Admin' : undefined} className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-slate-600 hover:bg-slate-200/50 hover:text-ink', rail && 'lg:justify-center lg:px-0')}>
-              <ShieldCheck className="size-4 text-slate-400" strokeWidth={1.5} />
-              <span className={hideInRail}>Super Admin</span>
-            </Link>
+      <nav ref={list} aria-label="Tools" className="no-scrollbar flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto pt-1 pb-5">
+        {groups.map((group, i) => (
+          <div key={group.section} className="flex flex-col items-center gap-2">
+            {i > 0 && <span className="h-px w-6 bg-slate-300" aria-hidden />}
+            {group.items.map((item) => {
+              const on = current === item;
+              return (
+                <Link key={item.to} to={href(item)} aria-label={item.label} aria-current={on ? 'page' : undefined} data-tip={item.label} className={roundIcon(on)}>
+                  <item.icon className="size-[18px]" strokeWidth={1.75} />
+                  {item.badge === 'inbox' && <InboxBadge corner />}
+                </Link>
+              );
+            })}
           </div>
+        ))}
+        {user?.isPlatformAdmin && (
+          <Link to="/admin" aria-label="Super Admin" data-tip="Super Admin" className={roundIcon(false)}>
+            <ShieldCheck className="size-[18px]" strokeWidth={1.75} />
+          </Link>
         )}
       </nav>
-
     </aside>
+  );
+}
+
+/** Every tool with its name and purpose. Opens from the rail, and from the bottom bar on phones. */
+function MenuDrawer({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  const { current, href, groups } = useNav();
+  useEscape(true, onClose);
+  return (
+    <div className="no-print fixed inset-0 z-50">
+      <div className="fade-in absolute inset-0 bg-black/40" onClick={onClose} />
+      <aside role="dialog" aria-modal="true" aria-label="All tools" className="drawer-in absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col bg-surface shadow-xl">
+        <div className="flex h-16 shrink-0 items-center justify-between px-4">
+          <Logo />
+          <button className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={onClose} aria-label="Close menu">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="px-3 pb-2 sm:hidden">
+          <WorkspaceSwitcher onNavigate={onClose} />
+        </div>
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 pt-1 pb-6" aria-label="All tools">
+          {groups.map((group) => (
+            <div key={group.section}>
+              <p className="px-3 pb-1 text-xs font-medium text-slate-500">{group.section}</p>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => {
+                  const on = current === item;
+                  return (
+                    <li key={item.to}>
+                      <Link to={href(item)} onClick={onClose} aria-current={on ? 'page' : undefined} className={cn('flex min-h-10 items-center gap-3 rounded-full px-3 text-sm transition-colors', on ? 'bg-brand-600 font-medium text-white shadow-key' : 'text-slate-700 hover:bg-slate-100 hover:text-ink')}>
+                        <item.icon className="size-[18px] shrink-0" strokeWidth={1.75} />
+                        <span className="truncate">{item.label}</span>
+                        {item.badge === 'inbox' && <InboxBadge />}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          {user?.isPlatformAdmin && (
+            <Link to="/admin" className="flex min-h-10 items-center gap-3 rounded-full px-3 text-sm text-slate-700 hover:bg-slate-100 hover:text-ink">
+              <ShieldCheck className="size-[18px]" strokeWidth={1.75} /> Super Admin
+            </Link>
+          )}
+        </nav>
+      </aside>
+    </div>
+  );
+}
+
+/** Phones: the daily tools under the thumb, everything else behind "More". */
+function MobileBar({ onMenu }: { onMenu: () => void }) {
+  const { current, href, allowed } = useNav();
+  const tabs = TOP_TABS.filter((t) => allowed(t.item)).slice(0, 4);
+  const cell = (on: boolean) => cn('flex min-w-0 flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium', on ? 'text-ink' : 'text-slate-500');
+  const bubble = (on: boolean) => cn('relative flex h-8 w-12 items-center justify-center rounded-full transition-colors', on && 'bg-brand-600 text-white shadow-key');
+  const elsewhere = !tabs.some((t) => t.item === current);
+  return (
+    <nav aria-label="Main" className="no-print flex shrink-0 border-t border-slate-200 bg-surface px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      {tabs.map(({ item, label }) => (
+        <Link key={item.to} to={href(item)} aria-current={item === current ? 'page' : undefined} className={cell(item === current)}>
+          <span className={bubble(item === current)}>
+            <item.icon className="size-5" strokeWidth={1.75} />
+            {item.badge === 'inbox' && <InboxBadge corner />}
+          </span>
+          {label}
+        </Link>
+      ))}
+      <button type="button" onClick={onMenu} className={cell(elsewhere)}>
+        <span className={bubble(elsewhere)}>
+          <Menu className="size-5" strokeWidth={1.75} />
+        </span>
+        More
+      </button>
+    </nav>
   );
 }
 
@@ -397,9 +300,10 @@ function useEscape(open: boolean, close: () => void) {
   }, [open, close]);
 }
 
-/** App-wide header: business name, WhatsApp number status, notifications and the profile menu. */
-function TopBar({ onMenu }: { onMenu: () => void }) {
+/** App-wide header: business, the daily tools as pills, WhatsApp number status, notifications and the profile menu. */
+function TopBar() {
   const { workspace, can } = useWorkspace();
+  const { current, href, allowed } = useNav();
   const whatsapp = useQuery({
     queryKey: ['whatsapp', workspace.id],
     queryFn: () => api.get<ConnectionPayload>(`/workspaces/${workspace.id}/whatsapp/connection`),
@@ -408,36 +312,46 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const conn = whatsapp.data?.connection;
   const state = whatsapp.isPending ? 'loading' : !conn ? 'none' : conn.status === 'error' ? 'error' : 'ok';
   const STATE = {
-    loading: { dot: 'bg-slate-300', text: 'Checking WhatsApp…', className: 'border-slate-200 text-slate-500' },
+    loading: { dot: 'bg-slate-300', text: 'Checking WhatsApp…', className: 'border-slate-200 bg-surface text-slate-500' },
     none: { dot: 'bg-amber-500', text: can('provider:manage') ? 'Connect WhatsApp' : 'WhatsApp not connected', className: 'border-amber-200 bg-amber-50 text-amber-800' },
     error: { dot: 'bg-red-500', text: can('provider:manage') ? 'WhatsApp disconnected · Reconnect' : 'WhatsApp disconnected', className: 'border-red-200 bg-red-50 text-red-700' },
-    ok: { dot: 'bg-emerald-500', text: conn?.displayPhoneNumber ?? 'WhatsApp connected', className: 'border-slate-200 text-slate-700 hover:bg-slate-50' },
+    ok: { dot: 'bg-emerald-500', text: conn?.displayPhoneNumber ?? 'WhatsApp connected', className: 'border-slate-200 bg-surface text-slate-700 hover:text-ink' },
   }[state];
 
   return (
-    <header className="no-print z-20 flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-surface px-3 sm:gap-3 sm:px-5">
-      <button className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={onMenu} aria-label="Open menu">
-        <Menu className="size-5" />
-      </button>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{workspace.name}</p>
-        {conn?.verifiedName && conn.verifiedName !== workspace.name && <p className="hidden truncate text-xs text-slate-500 sm:block">WhatsApp name: {conn.verifiedName}</p>}
+    <header className="no-print z-20 flex h-14 shrink-0 items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:pr-5 sm:pl-4 lg:pl-1">
+      <div className="hidden w-52 shrink-0 sm:block xl:w-56">
+        <WorkspaceSwitcher onNavigate={() => undefined} />
       </div>
+      <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink sm:hidden">{workspace.name}</p>
+      <ScrollRow as="nav" aria-label="Main" fade="from-canvas" wrapperClassName="hidden flex-1 lg:block" className="flex gap-1 py-1">
+        {TOP_TABS.filter((t) => allowed(t.item)).map(({ item, label }) => (
+          <Link
+            key={item.to}
+            to={href(item)}
+            aria-current={item === current ? 'page' : undefined}
+            className={cn('flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors xl:px-4', item === current ? 'bg-brand-600 text-white shadow-key' : 'text-slate-600 hover:bg-surface hover:text-ink')}
+          >
+            {label}
+          </Link>
+        ))}
+      </ScrollRow>
+      <span className="hidden flex-1 sm:block lg:hidden" />
 
       <Link
         to={`/w/${workspace.id}/whatsapp`}
         className={cn('inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium', STATE.className)}
         title={state === 'ok' ? `WhatsApp number connected${conn?.qualityRating ? ` · quality ${conn.qualityRating.toLowerCase()}` : ''}` : (conn?.lastError ?? STATE.text)}
       >
-        <span className={cn('size-2 rounded-full', STATE.dot, state === 'ok' && 'ring-2 ring-brand-100')} />
-        <MessageCircle className="size-3.5 sm:hidden" />
-        <span className="hidden sm:inline">{STATE.text}</span>
+        <span className={cn('size-2 rounded-full', STATE.dot, state === 'ok' && 'ring-2 ring-emerald-100')} />
+        <MessageCircle className={cn('size-3.5', state === 'ok' ? '2xl:hidden' : 'sm:hidden')} />
+        <span className={cn('hidden', state === 'ok' ? '2xl:inline' : 'sm:inline')}>{STATE.text}</span>
       </Link>
 
-      <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-violet-700 hover:bg-violet-50 sm:border sm:border-violet-200 sm:px-3 sm:py-1.5 sm:text-xs" aria-label="Ask the help assistant">
+      <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs" aria-label="Ask the help assistant">
         <Sparkles className="size-5 sm:size-3.5" /> <span className="hidden sm:inline">Ask</span>
       </button>
-      <div className="hidden sm:block">
+      <div className="hidden 2xl:block">
         <ThemeSwitch />
       </div>
       <NotificationBell />
@@ -509,14 +423,14 @@ function NotificationBell() {
 
   return (
     <div className="relative">
-      <button onClick={toggle} className="relative rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800" aria-label={unseen ? `Notifications, ${unseen} new` : 'Notifications'} aria-expanded={open}>
+      <button onClick={toggle} className="relative rounded-full p-2 text-slate-600 hover:bg-surface hover:text-ink" aria-label={unseen ? `Notifications, ${unseen} new` : 'Notifications'} aria-expanded={open}>
         <Bell className="size-5" />
         {unseen > 0 && <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] leading-4 font-semibold text-white">{unseen}</span>}
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-xl">
+          <div className="sheet-in absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-xl">
             <p className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-ink">Notifications</p>
             {query.isPending ? (
               <p className="px-4 py-6 text-center text-sm text-slate-500">Loading…</p>
@@ -564,15 +478,15 @@ function ProfileMenu() {
   const item = 'flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50';
   return (
     <div className="relative">
-      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-1 hover:bg-slate-100 sm:pr-2" aria-label="Profile menu" aria-expanded={open}>
-        <span className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">{initials(user?.name ?? '')}</span>
-        <span className="hidden max-w-32 truncate text-sm font-medium text-slate-700 md:block">{user?.name}</span>
-        <ChevronDown className="hidden size-4 text-slate-400 md:block" />
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-1 hover:bg-surface 2xl:pr-2" aria-label="Profile menu" aria-expanded={open}>
+        <span className="flex size-8 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">{initials(user?.name ?? '')}</span>
+        <span className="hidden max-w-32 truncate text-sm font-medium text-slate-700 2xl:block">{user?.name}</span>
+        <ChevronDown className="hidden size-4 text-slate-400 2xl:block" />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-surface py-1 shadow-xl" onClick={() => setOpen(false)}>
+          <div className="sheet-in absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-surface py-1 shadow-xl" onClick={() => setOpen(false)}>
             <div className="border-b border-slate-100 px-4 py-3">
               <p className="truncate text-sm font-semibold text-ink">{user?.name}</p>
               <p className="truncate text-xs text-slate-500">{user?.email}</p>
@@ -589,7 +503,7 @@ function ProfileMenu() {
                 <ShieldCheck className="size-4 text-slate-400" /> Super Admin
               </Link>
             )}
-            <div className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 sm:hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 2xl:hidden" onClick={(e) => e.stopPropagation()}>
               Theme <ThemeSwitch />
             </div>
             <div className="my-1 border-t border-slate-100" />
@@ -613,13 +527,13 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
     <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-surface px-2.5 py-2 text-left transition-colors hover:border-slate-300"
+        className="flex h-10 w-full items-center gap-2 rounded-full border border-slate-200 bg-surface pr-2.5 pl-1.5 text-left shadow-key transition-[box-shadow] hover:shadow-key-lift"
         aria-expanded={open}
       >
         {workspace.logoUrl ? (
-          <img src={workspace.logoUrl} alt="" className="size-7 shrink-0 rounded-md bg-white object-contain" />
+          <img src={workspace.logoUrl} alt="" className="size-7 shrink-0 rounded-full bg-white object-contain" />
         ) : (
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-xs font-medium text-white">{initials(workspace.name)}</span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-medium text-white">{initials(workspace.name)}</span>
         )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{workspace.name}</span>
         <ChevronsUpDown className="size-4 text-slate-400" />
@@ -627,8 +541,8 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
 
       {open && (
         <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute inset-x-0 z-20 mt-1 rounded-lg border border-slate-200 bg-surface py-1 shadow-lg">
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div className="sheet-in absolute inset-x-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-surface py-1 shadow-lg">
             {workspaces.map((ws) => (
               <button
                 key={ws.id}
@@ -654,7 +568,8 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-function InboxBadge({ rail = false }: { rail?: boolean }) {
+/** `corner`: on top of a round icon. */
+function InboxBadge({ corner = false }: { corner?: boolean }) {
   const { workspace } = useWorkspace();
   const counts = useQuery({
     queryKey: ['conversation-counts', workspace.id],
@@ -664,13 +579,7 @@ function InboxBadge({ rail = false }: { rail?: boolean }) {
   const n = counts.data?.unread.chats ?? 0;
   if (n <= 0) return null;
   return (
-    <span
-      aria-label={`${n} unread`}
-      className={cn(
-        'ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white tabular-nums',
-        rail && 'lg:absolute lg:top-0.5 lg:right-1 lg:ml-0 lg:h-4 lg:min-w-4 lg:px-1 lg:text-[10px]',
-      )}
-    >
+    <span aria-label={`${n} unread`} className={cn('flex items-center justify-center rounded-full bg-red-600 font-semibold text-white tabular-nums', corner ? 'absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[10px]' : 'ml-auto h-5 min-w-5 px-1.5 text-[11px]')}>
       {n > 99 ? '99+' : n}
     </span>
   );

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { Target } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
-import { Alert, LoadError, Spinner } from '../../components/ui';
+import { Alert, Card, EmptyState, LinkButton, LoadError, PageHeader, Spinner } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
@@ -26,11 +26,23 @@ export function WhenConnected({ children }: { children: ReactNode }) {
   const c = home.data.connection;
   if (c?.status === 'connected') return children;
   return (
-    <Alert tone={c?.status === 'error' ? 'error' : 'info'}>
-      {c?.status === 'error' ? 'Google refused the login. Connect again to continue.' : c ? 'Choose your Google Ads account to see your campaigns and leads.' : 'Connect Google Ads to see your campaigns and leads here.'}{' '}
-      <Link to={`/w/${workspace.id}/ads-manager/google/setup`} className="font-medium underline">
-        Open Setup
-      </Link>
-    </Alert>
+    <>
+      <PageHeader title="Google Ads" description="Your Google campaigns, what they cost, and the leads from their forms." />
+      {c?.status === 'error' && (
+        <div className="mb-4">
+          <Alert>Google refused the login. Connect again to continue.</Alert>
+        </div>
+      )}
+      <Card>
+        <EmptyState icon={<Target className="size-5" />} title={c && c.status !== 'error' ? 'Choose your Google Ads account' : 'Connect Google Ads'}>
+          Your campaigns and leads show up here after that.
+        </EmptyState>
+        <div className="-mt-4 flex justify-center pb-8">
+          <LinkButton variant="primary" to={`/w/${workspace.id}/ads-manager/google/setup`}>
+            Open setup
+          </LinkButton>
+        </div>
+      </Card>
+    </>
   );
 }

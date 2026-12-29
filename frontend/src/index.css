@@ -1,48 +1,53 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/inter';
+@import '@xyflow/react/dist/style.css';
 @import './theme.css';
 
 /*
  * Visual system
- * Neutral graphite surfaces, one green accent, message ticks as the signature detail.
+ * Greys carry the page, black marks what is selected or the main action, and bright colours only
+ * show a state (on, info, pending, error).
  * Every page takes its greys, radii, weights and shadows from here.
  */
 @theme {
-  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --background-color-off: var(--color-off);
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /*
-   * Neutral ramp (QA palette, Dec 2026). `slate-*` keeps its name so every page follows this one
-   * definition. Muted text (500) never goes lighter than #475467; borders are #E4E7EC.
+   * Neutral ramp from the owner's palette. `slate-*` keeps its name so every page follows this one
+   * definition: 200 borders, 500 secondary text, 800 main text, 950 black.
    */
-  --color-slate-50: #f9fafb;
-  --color-slate-100: #f2f4f7;
-  --color-slate-200: #e4e7ec;
-  --color-slate-300: #d0d5dd;
-  --color-slate-400: #667085;
-  --color-slate-500: #475467;
-  --color-slate-600: #344054;
-  --color-slate-700: #2b3445;
-  --color-slate-800: #1d2939;
-  --color-slate-900: #0f172a;
-  --color-slate-950: #0c111d;
-  --color-ink: #0f172a;
+  --color-slate-50: #f6f7f9;
+  --color-slate-100: #ebedf1;
+  --color-slate-200: #d4d8df;
+  --color-slate-300: #c2c6ce;
+  --color-slate-400: #767578;
+  --color-slate-500: #706f70;
+  --color-slate-600: #59585a;
+  --color-slate-700: #454446;
+  --color-slate-800: #353536;
+  --color-slate-900: #1d1d1e;
+  --color-slate-950: #080808;
+  --color-ink: #080808;
+  /* A switch that is off. */
+  --color-off: #acadb1;
 
   /*
    * Surfaces. `surface`: cards, inputs, menus (pure white). `canvas`: the page behind them.
    * Admin → Branding can switch to warm or soft at runtime.
    */
   --color-surface: #ffffff;
-  --color-canvas: #f4f6fb;
-  /* The navigation, dark in every theme. */
-  --color-side: #0f172a;
+  --color-canvas: #ebedf1;
+  /* The Super Admin menu, dark in every theme. */
+  --color-side: #080808;
   /* Our own messages in a chat preview, and the wallpaper behind them. */
   --color-bubble: #d9fdd3;
   --color-wallpaper: #efeae2;
 
   /* Status colours, one meaning each. */
-  --color-info: #3b82f6;
+  --color-info: #6e8fd8;
   --color-warning: #f59e0b;
-  --color-danger: #ef4444;
+  --color-danger: #e5484d;
   --color-success: #12b76a;
 
   /* Body copy is 14px (text-sm); the smallest text is 13px, never 12. */
@@ -50,16 +55,16 @@
   --text-xs--line-height: 1.125rem;
 
   /* Brand accent (600 carries white text). `--brand` comes from Admin → Branding. */
-  --color-brand-50: color-mix(in oklab, var(--brand, #0a7d55) 8%, white);
-  --color-brand-100: color-mix(in oklab, var(--brand, #0a7d55) 16%, white);
-  --color-brand-200: color-mix(in oklab, var(--brand, #0a7d55) 30%, white);
-  --color-brand-300: color-mix(in oklab, var(--brand, #0a7d55) 50%, white);
-  --color-brand-400: color-mix(in oklab, var(--brand, #0a7d55) 72%, white);
-  --color-brand-500: var(--brand-accent, #12b76a);
-  --color-brand-600: var(--brand, #0a7d55);
-  --color-brand-700: color-mix(in oklab, var(--brand, #0a7d55) 84%, black);
-  --color-brand-800: color-mix(in oklab, var(--brand, #0a7d55) 68%, black);
-  --color-brand-900: color-mix(in oklab, var(--brand, #0a7d55) 52%, black);
+  --color-brand-50: color-mix(in oklab, var(--brand, #080808) 8%, white);
+  --color-brand-100: color-mix(in oklab, var(--brand, #080808) 16%, white);
+  --color-brand-200: color-mix(in oklab, var(--brand, #080808) 30%, white);
+  --color-brand-300: color-mix(in oklab, var(--brand, #080808) 50%, white);
+  --color-brand-400: color-mix(in oklab, var(--brand, #080808) 72%, white);
+  --color-brand-500: var(--brand-accent, #353536);
+  --color-brand-600: var(--brand, #080808);
+  --color-brand-700: color-mix(in oklab, var(--brand, #080808) 84%, black);
+  --color-brand-800: color-mix(in oklab, var(--brand, #080808) 68%, black);
+  --color-brand-900: color-mix(in oklab, var(--brand, #080808) 52%, black);
 
   /* The read tick. */
   --color-read: #1f8fd6;
@@ -75,7 +80,10 @@
   --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.06);
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.04);
   --shadow-card: var(--card-shadow);
+  --shadow-card-lift: var(--card-shadow-lift);
   --shadow-lift: var(--card-shadow-lift);
+  --shadow-key: var(--key-shadow);
+  --shadow-key-lift: var(--key-shadow-lift);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.08);
   --shadow-xl: 0 12px 32px rgb(0 0 0 / 0.1);
@@ -111,6 +119,13 @@ body {
   button:disabled,
   select:disabled {
     cursor: not-allowed;
+  }
+  input:is([type='checkbox'], [type='radio']) {
+    accent-color: var(--color-brand-600);
+  }
+  /* Every press shows, also on buttons that do not use the Button component. */
+  :where(button, [role='button'], summary):active:not(:disabled) {
+    translate: 0 1px;
   }
   /* One visible keyboard focus everywhere; inputs draw their own ring. */
   :is(a, button, summary, [role='tab'], [role='button'], [tabindex]):focus-visible {
@@ -169,13 +184,91 @@ body {
 .rise-in {
   animation: rise-in 0.2s var(--ease-out);
 }
+/* Flow canvas: the library's own parts follow the app theme. */
+.react-flow {
+  --xy-background-color: var(--color-canvas);
+  --xy-background-pattern-color: var(--color-slate-400);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--color-emerald-500);
+  --xy-connectionline-stroke-width: 2.5;
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-canvas) 65%, transparent);
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-slate-100);
+  --xy-controls-button-color: var(--color-slate-600);
+  --xy-controls-button-color-hover: var(--color-ink);
+  --xy-controls-button-border-color: var(--color-slate-200);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__controls,
+.react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.875rem;
+  box-shadow: var(--card-shadow);
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 3.5;
+}
+
+/* The reminder flow's drawing: dotted like the flow canvas, lines that move toward the next message. */
+.flow-dots {
+  background-image: radial-gradient(var(--color-slate-300) 1.4px, transparent 1.4px);
+  background-size: 22px 22px;
+}
+@keyframes flow-wire {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.flow-wire {
+  animation: flow-wire 1s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *:not(.animate-spin),
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Panels that open beside the page, and menus that open under a button. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.panel-in {
+  animation: panel-in 0.22s var(--ease-out);
+}
+.drawer-in {
+  animation: drawer-in 0.22s var(--ease-out);
+}
+.sheet-in {
+  animation: sheet-in 0.2s var(--ease-out);
+}
+.fade-in {
+  animation: fade-in 0.18s var(--ease-out);
 }
 
 /* Print (Analytics → PDF): only the page itself, always in light colours. */

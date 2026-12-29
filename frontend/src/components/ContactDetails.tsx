@@ -28,6 +28,7 @@ export function ContactDetails({ contact, compact = false }: { contact: Contact;
   }, [contact]);
 
   const save = useMutation({
+    meta: { done: 'Saved' },
     mutationFn: (body: Record<string, unknown>) => api.patch<{ contact: Contact }>(`/workspaces/${workspace.id}/contacts/${contact.id}`, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['contacts', workspace.id] });

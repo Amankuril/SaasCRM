@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from './Dialog';
 import { Badge, Button, cn, errorMessage } from './ui';
 
@@ -18,12 +18,16 @@ interface ToastApi {
 const ToastContext = createContext<ToastApi | null>(null);
 
 const TOAST_STYLE: Record<ToastTone, { icon: typeof Info; className: string }> = {
-  success: { icon: CheckCircle2, className: 'text-brand-600' },
+  success: { icon: CheckCircle2, className: 'text-emerald-600' },
   error: { icon: XCircle, className: 'text-red-600' },
   info: { icon: Info, className: 'text-sky-600' },
 };
 
 /** Short success/error messages in the corner of the screen. */
+let announceTo: ((message: string) => void) | null = null;
+/** A success message from outside React (the mutation cache in main.tsx). */
+export const announce = (message: string) => announceTo?.(message);
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
@@ -36,6 +40,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     },
     [dismiss],
   );
+  useEffect(() => {
+    announceTo = (message) => push('success', message);
+    return () => {
+      announceTo = null;
+    };
+  }, [push]);
   const value = useMemo<ToastApi>(
     () => ({
       success: (m) => push('success', m),
@@ -162,6 +172,14 @@ const STATUS_TONE: Record<string, Tone> = {
   suspended: 'red',
   disconnected: 'red',
   error: 'red',
+  sent: 'blue',
+  received: 'gray',
+  delivered: 'green',
+  read: 'green',
+  requested: 'amber',
+  queued: 'amber',
+  submitted: 'blue',
+  arrived: 'green',
   draft: 'gray',
   cancelled: 'gray',
   canceled: 'gray',

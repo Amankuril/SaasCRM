@@ -104,8 +104,8 @@ function CallerForm({ caller, onClose }: { caller: Caller | null; onClose: () =>
     void qc.invalidateQueries({ queryKey: ['rm-settings', workspace.id] });
     onClose();
   };
-  const save = useMutation({ mutationFn: () => (caller ? api.put(`${base}/${caller.id}`, { ...f, userId: f.userId || null }) : api.post(base, { ...f, userId: f.userId || null })), onSuccess: done });
-  const remove = useMutation({ mutationFn: () => api.delete(`${base}/${caller!.id}`), onSuccess: done });
+  const save = useMutation({ meta: { done: 'Saved' }, mutationFn: () => (caller ? api.put(`${base}/${caller.id}`, { ...f, userId: f.userId || null }) : api.post(base, { ...f, userId: f.userId || null })), onSuccess: done });
+  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: () => api.delete(`${base}/${caller!.id}`), onSuccess: done });
   const inline = ['name', 'phone', 'userId'].some((k) => fieldError(save.error, k));
   if (removing)
     return (

@@ -120,7 +120,7 @@ export function AuditLogPage() {
               role="tab"
               aria-selected={category === c.key}
               onClick={() => setCategory(c.key)}
-              className={cn('h-8 rounded-lg px-3 text-sm', category === c.key ? 'bg-surface font-medium text-ink ring-1 ring-slate-300' : 'text-slate-600 hover:bg-slate-200/50')}
+              className={cn('h-8 rounded-full px-3 text-sm', category === c.key ? 'bg-brand-600 font-medium text-white shadow-key' : 'text-slate-600 hover:bg-surface')}
             >
               {c.label}
             </button>

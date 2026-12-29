@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Pause, Play, Trash2 } from 'lucide-react';
+import { Pause, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader';
 import { ConfirmDialog, SkeletonRows, StatusBadge, useToast } from '../../components/feedback';
 import { Alert, Button, LoadError, Tabs, errorMessage } from '../../components/ui';
 import { ApiError, api, type ReminderAccess, type ReminderCategory, type ReminderSetup } from '../../lib/api';
@@ -9,7 +10,6 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { ReminderContacts } from './ReminderContacts';
 import { ReminderForm } from './ReminderForm';
 import { ReminderLogTab } from './ReminderLogTab';
-import { CategoryIcon } from './shared';
 
 export interface SetupPayload {
   setup: ReminderSetup;
@@ -78,39 +78,32 @@ export function ReminderSetupPage() {
 
   return (
     <>
-      <Link to={`/w/${workspace.id}/reminders/type/${category.key}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink">
-        <ArrowLeft className="size-4" strokeWidth={1.5} /> {category.key === 'custom' ? 'Your own event types' : category.name}
-      </Link>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 items-center gap-4">
-          <CategoryIcon category={setup.category} className="size-11" />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-2xl leading-8 font-medium text-ink">{setup.name}</h1>
-              <StatusBadge status={setup.status} label={setup.status === 'active' ? 'Live' : undefined} />
-            </div>
-            <p className="text-sm text-slate-500">
-              {setup.eventLabel ?? category.name}, {setup.counts.contacts} contact{setup.counts.contacts === 1 ? '' : 's'}
-            </p>
-          </div>
-        </div>
-        {canManage && (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" aria-label="Delete reminder" title="Delete reminder" onClick={() => setDeleting(true)}>
-              <Trash2 className="size-4" strokeWidth={1.5} />
-            </Button>
-            {setup.status === 'active' ? (
-              <Button variant="secondary" loading={pause.isPending} onClick={() => pause.mutate()}>
-                <Pause className="size-4" strokeWidth={1.5} /> Pause
-              </Button>
-            ) : (
-              <Button loading={activate.isPending} disabled={!access.unlocked} onClick={() => (tab === 'setup' ? activate.mutate() : setParams({}))}>
-                <Play className="size-4" strokeWidth={1.5} /> {tab === 'setup' ? (setup.status === 'paused' ? 'Resume' : 'Activate') : 'Review and activate'}
-              </Button>
+      <PageHeader
+        title={setup.name}
+        crumbs={[{ label: category.key === 'custom' ? 'Your own event types' : category.name, to: `/w/${workspace.id}/reminders/type/${category.key}` }]}
+        description={`${setup.eventLabel ?? category.name}, ${setup.counts.contacts} contact${setup.counts.contacts === 1 ? '' : 's'}`}
+        actions={
+          <>
+            <StatusBadge status={setup.status} label={setup.status === 'active' ? 'Live' : undefined} />
+            {canManage && (
+              <>
+                <Button variant="ghost" aria-label="Delete reminder" title="Delete reminder" onClick={() => setDeleting(true)}>
+                  <Trash2 className="size-4" strokeWidth={1.5} />
+                </Button>
+                {setup.status === 'active' ? (
+                  <Button variant="secondary" loading={pause.isPending} onClick={() => pause.mutate()}>
+                    <Pause className="size-4" strokeWidth={1.5} /> Pause
+                  </Button>
+                ) : (
+                  <Button loading={activate.isPending} disabled={!access.unlocked} onClick={() => (tab === 'setup' ? activate.mutate() : setParams({}))}>
+                    <Play className="size-4" strokeWidth={1.5} /> {tab === 'setup' ? (setup.status === 'paused' ? 'Resume' : 'Activate') : 'Review and activate'}
+                  </Button>
+                )}
+              </>
             )}
-          </div>
-        )}
-      </div>
+          </>
+        }
+      />
 
       <Tabs
         label="Reminder"

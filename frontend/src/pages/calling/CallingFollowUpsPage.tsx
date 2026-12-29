@@ -22,7 +22,7 @@ export function CallingFollowUpsPage() {
   const [open, setOpen] = useState<string | null>(null);
   const statuses = useRmSettings().data?.integration.statuses;
   const list = useQuery({ queryKey: ['rm-followups', workspace.id, bucket, q], queryFn: () => api.get<{ counts: Record<Bucket, number>; items: Row[] }>(`${rmBase(workspace.id)}/followups?bucket=${bucket}&q=${encodeURIComponent(q)}`), placeholderData: keepPreviousData, refetchInterval: 60_000 });
-  const done = useMutation({ mutationFn: (p: { id: string; done: boolean }) => api.patch(`${rmBase(workspace.id)}/followups/${p.id}`, { done: p.done }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['rm-followups', workspace.id] }) });
+  const done = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; done: boolean }) => api.patch(`${rmBase(workspace.id)}/followups/${p.id}`, { done: p.done }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['rm-followups', workspace.id] }) });
   const call = useClickToCall();
   const c = list.data?.counts;
   return (
