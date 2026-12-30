@@ -4,9 +4,9 @@ import { AppError, conflict } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { mailer } from '../../services/mailer.js';
 import { appName } from '../admin/admin.service.js';
-import { Workspace } from '../workspaces/workspace.model.js';
+import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { Plan, Subscription, type PlanDoc } from './billing.model.js';
-import { addCycle, getEntitlements, recordInvoice } from './billing.service.js';
+import { addCycle, getEntitlements, planPrice, plansOf, recordInvoice, secondPanelDiscount } from './billing.service.js';
 import { ownerEmails } from './billing.jobs.js';
 import { ensurePlans } from './plans.js';
 import { billingProvider, type BillingCycle, type OneTimePayment } from './provider.js';
@@ -18,7 +18,6 @@ export const MAX_RECHARGE = 1_00_000_00;
 const ABANDONED_MS = 3 * 86_400_000;
 
 const isDuplicate = (err: unknown) => (err as { code?: number }).code === 11000;
-export const planPrice = (plan: PlanDoc, cycle: BillingCycle) => (cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly);
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
 
 export async function getWallet(workspaceId: Types.ObjectId) {
@@ -124,9 +123,9 @@ async function charge(workspaceId: Types.ObjectId, amount: number, description: 
  * Renews a wallet-paid plan when its period has ended. Safe to call at the same time from
  * several requests: the charge is keyed by the period it pays for.
  */
-export async function renewFromWallet(sub: { _id: Types.ObjectId; workspaceId: Types.ObjectId; planCode: string; cycle: string; status: string; currentPeriodEnd: Date }, plan: PlanDoc, now: Date) {
+export async function renewFromWallet(sub: { _id: Types.ObjectId; workspaceId: Types.ObjectId; planCode: string; cycle: string; status: string; currentPeriodEnd: Date; discountPct?: number | null }, plan: PlanDoc, now: Date) {
   const cycle = sub.cycle as BillingCycle;
-  const price = planPrice(plan, cycle);
+  const price = planPrice(plan, cycle, sub.discountPct ?? 0);
   const txn = await charge(sub.workspaceId, price, `${plan.name} plan renewal (${cycle})`, `renew:${String(sub._id)}:${sub.currentPeriodEnd.toISOString()}`, null);
   if (!txn) return null;
   // A paused plan starts again from the day it is paid; otherwise the periods follow each other.
@@ -134,10 +133,12 @@ export async function renewFromWallet(sub: { _id: Types.ObjectId; workspaceId: T
   return { start, end: addCycle(start, cycle), paymentId: `wallet_${txn.id as string}`, amount: price };
 }
 
-export async function payPlanFromWallet(workspaceId: Types.ObjectId, userId: Types.ObjectId, planCode: string, cycle: BillingCycle) {
+export async function payPlanFromWallet(workspace: WorkspaceDoc, userId: Types.ObjectId, planCode: string, cycle: BillingCycle) {
+  const workspaceId = workspace._id;
   await ensurePlans();
-  const plan = await Plan.findOne({ code: planCode, isPublic: true });
-  const amount = plan ? planPrice(plan, cycle) : 0;
+  const plan = await Plan.findOne({ code: planCode, isPublic: true, ...plansOf(workspace.panel) });
+  const discountPct = await secondPanelDiscount(workspace);
+  const amount = plan ? planPrice(plan, cycle, discountPct) : 0;
   if (!plan || !(amount > 0)) throw new AppError(400, 'VALIDATION_ERROR', 'Some fields are invalid.', { planCode: ['Choose a plan.'] });
   const { subscription: sub } = await getEntitlements(workspaceId);
   if (sub.status === 'active' && sub.planCode === plan.code && sub.cycle === cycle && !sub.cancelAtPeriodEnd) throw conflict('ALREADY_ON_PLAN', `You are already on the ${plan.name} plan.`);
@@ -168,6 +169,7 @@ export async function payPlanFromWallet(workspaceId: Types.ObjectId, userId: Typ
       $set: {
         planCode: plan.code,
         cycle,
+        discountPct,
         provider: 'wallet',
         providerSubscriptionId: null,
         status: 'active',
@@ -178,7 +180,7 @@ export async function payPlanFromWallet(workspaceId: Types.ObjectId, userId: Typ
         endedAt: null,
         cancelAtPeriodEnd: false,
         lastPaymentAt: start,
-        pending: { planCode: null, cycle: null, providerSubscriptionId: null, checkoutUrl: null, createdAt: null },
+        pending: { planCode: null, cycle: null, discountPct: 0, providerSubscriptionId: null, checkoutUrl: null, createdAt: null },
       },
     },
     { new: true },

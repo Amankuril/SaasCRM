@@ -14,7 +14,8 @@ import { adminWorkspaceRouter } from './adminWorkspace.routes.js';
 import { adminPagesRouter } from './sitePages.js';
 import { FEATURE_KEYS, LIMIT_KEYS, Plan, SUBSCRIPTION_STATUSES, Subscription, type FeatureKey, type LimitKey } from '../billing/billing.model.js';
 import { toPublicPlan, toPublicSubscription } from '../billing/billing.routes.js';
-import { adminUpdateSubscription, getSubscription } from '../billing/billing.service.js';
+import { adminUpdateSubscription, getSubscription, planPrice } from '../billing/billing.service.js';
+import type { BillingCycle } from '../billing/provider.js';
 import { ensurePlans } from '../billing/plans.js';
 import { WebhookDelivery, WebhookEndpoint } from '../developer/developer.model.js';
 import { FlowExecution } from '../flows/flow.model.js';
@@ -23,9 +24,12 @@ import { ProviderConnection } from '../whatsapp/connection.model.js';
 import { WebhookEvent } from '../whatsapp/webhookEvent.model.js';
 import { User } from '../auth/user.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
-import { WORKSPACE_STATUSES, Workspace, toPublicWorkspace } from '../workspaces/workspace.model.js';
+import { PANELS, WORKSPACE_STATUSES, Workspace, toPublicWorkspace } from '../workspaces/workspace.model.js';
 
 const listSchema = z.object({
+  /** Only businesses still waiting for their first payment. */
+  unpaid: z.enum(['true']).optional(),
+  panel: z.enum(PANELS).optional(),
   status: z.enum(WORKSPACE_STATUSES).optional(),
   q: z.string().trim().max(100).optional(),
 });
@@ -51,7 +55,7 @@ adminRouter.get('/stats', async (_req, res) => {
   // Billing overview (deliberate cross-tenant aggregate for the platform owner).
   await ensurePlans();
   const [subRows, plans] = await Promise.all([
-    Subscription.aggregate<{ _id: { status: string; plan: string; cycle: string }; n: number }>([{ $group: { _id: { status: '$status', plan: '$planCode', cycle: '$cycle' }, n: { $sum: 1 } } }]).option({ skipTenantScope: true }),
+    Subscription.aggregate<{ _id: { status: string; plan: string; cycle: BillingCycle; off: number | null }; n: number }>([{ $group: { _id: { status: '$status', plan: '$planCode', cycle: '$cycle', off: '$discountPct' }, n: { $sum: 1 } } }]).option({ skipTenantScope: true }),
     Plan.find().lean(),
   ]);
   const price = new Map(plans.map((p) => [p.code, p]));
@@ -60,13 +64,13 @@ adminRouter.get('/stats', async (_req, res) => {
   for (const r of subRows) {
     subscriptions[r._id.status] = (subscriptions[r._id.status] ?? 0) + r.n;
     const p = price.get(r._id.plan);
-    if (p && (r._id.status === 'active' || r._id.status === 'past_due')) mrr += r.n * (r._id.cycle === 'yearly' ? p.priceYearly / 12 : p.priceMonthly);
+    if (p && (r._id.status === 'active' || r._id.status === 'past_due')) mrr += (r.n * planPrice(p, r._id.cycle, r._id.off ?? 0)) / (r._id.cycle === 'yearly' ? 12 : 1);
   }
   res.json({ users, workspaces, subscriptions, mrr: Math.round(mrr), currency: 'INR' });
 });
 
 adminRouter.get('/workspaces', async (req, res) => {
-  const { status, q } = parse(listSchema, req.query);
+  const { status, q, unpaid, panel } = parse(listSchema, req.query);
   // Search matches the business name/slug or any member's email/name.
   let byPeople: unknown[] = [];
   if (q) {
@@ -75,6 +79,9 @@ adminRouter.get('/workspaces', async (req, res) => {
   }
   const filter = {
     ...(status ? { status } : {}),
+    // Businesses from before panels have no panel stored.
+    ...(panel ? { panel: panel === 'general' ? { $in: ['general', null] } : panel } : {}),
+    ...(unpaid ? { $and: [{ _id: { $in: await Subscription.distinct('workspaceId', { status: 'unpaid' }).setOptions({ skipTenantScope: true }) } }] } : {}),
     ...(q ? { $or: [{ name: { $regex: escapeRegex(q), $options: 'i' } }, { slug: { $regex: escapeRegex(q), $options: 'i' } }, { _id: { $in: byPeople } }] } : {}),
   };
   const workspaces = await Workspace.find(filter).sort({ createdAt: -1 }).limit(200);

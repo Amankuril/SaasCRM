@@ -9,6 +9,7 @@ import { publish } from '../../realtime/bus.js';
 import { User } from '../auth/user.model.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
+import { Patient } from '../practice/practice.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, Appointment, type AppointmentDoc } from './appointment.model.js';
@@ -47,6 +48,8 @@ const appointmentInput = z
     assigneeId: objectIdString.nullable().default(null),
     doctorId: objectIdString.nullable().default(null),
     serviceId: objectIdString.nullable().default(null),
+    /** Clinic panel: the patient; the phone number comes from their record. */
+    patientId: objectIdString.optional(),
     status: z.enum(['scheduled', 'confirmed', 'requested']).default('scheduled'),
     source: z.enum(['manual', 'calling', 'whatsapp']).default('manual'),
     /** Reminders for this appointment, each with its own template if wanted; null = as set in the reminder flow. */
@@ -54,7 +57,7 @@ const appointmentInput = z
     /** Book even though the staff member is busy then. */
     allowOverlap: z.boolean().default(false),
   })
-  .refine((v) => !!v.contactId || !!v.phone, { message: 'Choose a customer or enter a phone number.', path: ['phone'] });
+  .refine((v) => !!v.contactId || !!v.phone || !!v.patientId, { message: 'Choose a customer or enter a phone number.', path: ['phone'] });
 
 const updateSchema = z.object({
   service: z.string().trim().min(1).max(120),
@@ -131,6 +134,21 @@ async function checkFree(workspaceId: Types.ObjectId, a: { startAt: Date; durati
   throw conflict('STAFF_BUSY', a.doctorId ? 'This staff member already has an appointment at that time.' : 'Another appointment is already booked at that time.');
 }
 
+/**
+ * Clinic panel: one patient per doctor and time, always. "Anyone free" is settled here, inside
+ * the booking lock, so two bookings cannot count on the same free doctor.
+ */
+async function clinicDoctor(workspaceId: Types.ObjectId, a: { startAt: Date; durationMinutes: number; doctorId: Types.ObjectId | string | null; serviceId: Types.ObjectId | string | null }, ignore?: Types.ObjectId): Promise<Types.ObjectId | null> {
+  let candidates: (Types.ObjectId | null)[] = [a.doctorId ? new Types.ObjectId(a.doctorId) : null];
+  if (!a.doctorId) {
+    const [doctors, service] = await Promise.all([Doctor.find({ workspaceId, active: true }).sort({ name: 1 }).select('_id').lean(), a.serviceId ? ClinicService.findOne({ _id: a.serviceId, workspaceId }).select('doctorIds').lean() : null]);
+    const can = service?.doctorIds?.length ? doctors.filter((d) => service.doctorIds.some((x) => x.equals(d._id))) : doctors;
+    if (can.length) candidates = can.map((d) => d._id);
+  }
+  for (const doctorId of candidates) if (!(await isTaken(workspaceId, { ...a, doctorId }, ignore))) return doctorId;
+  throw conflict('SLOT_TAKEN', a.doctorId ? 'This doctor already has an appointment at that time. Choose another time.' : 'No doctor is free at that time. Choose another time.');
+}
+
 async function checkAssignee(workspaceId: Types.ObjectId, assigneeId: string | null | undefined) {
   if (assigneeId && !(await WorkspaceMember.exists({ workspaceId, userId: assigneeId }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { assigneeId: ['Choose a teammate.'] });
 }
@@ -185,8 +203,12 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
   const workspaceId = req.workspace!._id;
   await checkAssignee(workspaceId, input.assigneeId);
   await checkClinic(workspaceId, input);
+  const clinic = req.workspace!.panel === 'clinic';
+  const patient = clinic && input.patientId ? await Patient.findOne({ _id: input.patientId, workspaceId }).select('contactId').lean() : null;
+  if (input.patientId && !patient) throw notFound('Patient not found.');
   let contactId: Types.ObjectId;
-  if (input.contactId) {
+  if (patient) contactId = patient.contactId;
+  else if (input.contactId) {
     const contact = await Contact.findOne({ _id: input.contactId, workspaceId }).select('_id').lean();
     if (!contact) throw notFound('Contact not found.');
     contactId = contact._id;
@@ -198,7 +220,9 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     contactId = contact._id;
   }
   const appointment = await withBookingLock(workspaceId, async () => {
-    await checkFree(workspaceId, { startAt: new Date(input.startAt), durationMinutes: input.durationMinutes, doctorId: input.doctorId }, input.allowOverlap);
+    const at = { startAt: new Date(input.startAt), durationMinutes: input.durationMinutes };
+    const doctorId = clinic ? await clinicDoctor(workspaceId, { ...at, doctorId: input.doctorId, serviceId: input.serviceId }) : input.doctorId;
+    if (!clinic) await checkFree(workspaceId, { ...at, doctorId }, input.allowOverlap);
     return Appointment.create({
     workspaceId,
     contactId,
@@ -207,8 +231,9 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     durationMinutes: input.durationMinutes,
     notes: input.notes,
     assigneeId: input.assigneeId,
-    doctorId: input.doctorId,
+    doctorId,
     serviceId: input.serviceId,
+    ...(patient ? { patientId: patient._id } : {}),
     status: input.status,
     source: input.source,
     createdBy: req.user!._id,
@@ -240,10 +265,12 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   // A new time means a new reminder.
   if (startAt) appointment.whatsappReminderAt = null;
   const moved = appointment.startAt.getTime() !== before.startAt;
-  const takesTime = moved || String(appointment.doctorId ?? '') !== before.doctorId || appointment.durationMinutes > before.durationMinutes || (previous === 'cancelled' && appointment.status !== 'cancelled');
+  const takesTime = moved || String(appointment.doctorId ?? '') !== before.doctorId || appointment.durationMinutes > before.durationMinutes || (previous === 'cancelled' && appointment.status !== 'cancelled') || (req.workspace!.panel === 'clinic' && !BUSY.includes(previous));
   if (takesTime && BUSY.includes(appointment.status)) {
     await withBookingLock(req.workspace!._id, async () => {
-      await checkFree(req.workspace!._id, { startAt: appointment.startAt, durationMinutes: appointment.durationMinutes, doctorId: appointment.doctorId ?? null }, !!allowOverlap, appointment._id);
+      const slot = { startAt: appointment.startAt, durationMinutes: appointment.durationMinutes, doctorId: appointment.doctorId ?? null };
+      if (req.workspace!.panel === 'clinic') appointment.doctorId = await clinicDoctor(req.workspace!._id, { ...slot, serviceId: appointment.serviceId ?? null }, appointment._id);
+      else await checkFree(req.workspace!._id, slot, !!allowOverlap, appointment._id);
       await appointment.save();
     });
   } else await appointment.save();

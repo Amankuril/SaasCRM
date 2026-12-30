@@ -29,6 +29,8 @@ const appointmentSchema = new Schema(
     whatsappReminderAt: { type: Date, default: null },
     doctorId: { type: Schema.Types.ObjectId, ref: 'Doctor', default: null },
     serviceId: { type: Schema.Types.ObjectId, ref: 'ClinicService', default: null },
+    /** Clinic panel: which family member the visit is for, once known. */
+    patientId: { type: Schema.Types.ObjectId, ref: 'Patient', default: null },
     branch: { type: String, trim: true, maxlength: 100, default: '' },
     /** Clinic reminders (24 hours and 2 hours before), each sent once. */
     reminder24At: { type: Date, default: null },
@@ -46,6 +48,7 @@ const appointmentSchema = new Schema(
 appointmentSchema.plugin(tenantScoped);
 appointmentSchema.index({ workspaceId: 1, startAt: 1 });
 appointmentSchema.index({ workspaceId: 1, contactId: 1 });
+appointmentSchema.index({ workspaceId: 1, patientId: 1 }, { partialFilterExpression: { patientId: { $type: 'objectId' } } });
 appointmentSchema.index({ workspaceId: 1, googleEventId: 1 }, { partialFilterExpression: { googleEventId: { $type: 'string' } } });
 appointmentSchema.index({ status: 1, startAt: 1, whatsappReminderAt: 1 });
 appointmentSchema.index({ workspaceId: 1, doctorId: 1, startAt: 1 });

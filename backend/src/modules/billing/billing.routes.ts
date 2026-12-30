@@ -12,7 +12,7 @@ import { Flow } from '../flows/flow.model.js';
 import { Form } from '../forms/form.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { ACCESS_STATUSES, Invoice, LIMIT_KEYS, Plan, type PlanDoc, type SubscriptionDoc, type SubscriptionStatus } from './billing.model.js';
-import { addCycle, applyProviderEvent, getEntitlements, getPlan, usageFor } from './billing.service.js';
+import { addCycle, applyProviderEvent, getEntitlements, getPlan, planPrice, plansOf, secondPanelDiscount, usageFor } from './billing.service.js';
 import { ensurePlans } from './plans.js';
 import { metaPaymentStatus } from './metaPayment.js';
 import { Wallet, WalletTransaction, type WalletTransactionDoc } from './wallet.model.js';
@@ -27,6 +27,7 @@ export function toPublicPlan(p: PlanDoc) {
   const auto = autoPlans();
   return {
     code: p.code,
+    panel: p.panel ?? 'general',
     name: p.name,
     description: p.description,
     currency: p.currency,
@@ -47,6 +48,7 @@ export function toPublicSubscription(s: SubscriptionDoc) {
     status: s.status,
     access: ACCESS_STATUSES.has(s.status as SubscriptionStatus),
     cycle: s.cycle,
+    discountPct: s.discountPct ?? 0,
     currentPeriodStart: s.currentPeriodStart,
     currentPeriodEnd: s.currentPeriodEnd,
     trialEndsAt: s.trialEndsAt,
@@ -54,7 +56,7 @@ export function toPublicSubscription(s: SubscriptionDoc) {
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
     endedAt: s.endedAt,
     provider: s.provider,
-    pending: s.pending?.planCode ? { planCode: s.pending.planCode, cycle: s.pending.cycle, checkoutUrl: s.pending.checkoutUrl, providerSubscriptionId: s.pending.providerSubscriptionId, createdAt: s.pending.createdAt } : null,
+    pending: s.pending?.planCode ? { planCode: s.pending.planCode, cycle: s.pending.cycle, checkoutUrl: s.pending.checkoutUrl, providerSubscriptionId: s.pending.providerSubscriptionId, discountPct: s.pending.discountPct ?? 0, createdAt: s.pending.createdAt } : null,
     lastPaymentAt: s.lastPaymentAt,
   };
 }
@@ -80,10 +82,11 @@ billingRouter.get('/', requirePermission('workspace:read'), async (req, res) => 
   const workspaceId = req.workspace!._id;
   const e = await getEntitlements(workspaceId);
   await ensurePlans();
-  const [plans, invoices, usage] = await Promise.all([
-    Plan.find({ isPublic: true }).sort({ sortOrder: 1 }),
+  const [plans, invoices, usage, discountPct] = await Promise.all([
+    Plan.find({ isPublic: true, ...plansOf(req.workspace!.panel) }).sort({ sortOrder: 1 }),
     Invoice.find({ workspaceId }).sort({ createdAt: -1 }).limit(24).lean(),
     usageSummary(workspaceId, e.subscription.currentPeriodStart),
+    secondPanelDiscount(req.workspace!),
   ]);
   res.json({
     subscription: toPublicSubscription(e.subscription),
@@ -91,6 +94,8 @@ billingRouter.get('/', requirePermission('workspace:read'), async (req, res) => 
     usage,
     limitKeys: LIMIT_KEYS,
     plans: plans.map(toPublicPlan),
+    // Percent off when a plan is bought now (second industry panel).
+    discountPct,
     provider: billingProvider().name,
     // Public key for Razorpay Checkout (test keys start with rzp_test_).
     razorpayKeyId: billingProvider().name === 'razorpay' ? (env.RAZORPAY_KEY_ID ?? null) : null,
@@ -116,15 +121,16 @@ billingRouter.post('/checkout', requirePermission('billing:manage'), async (req,
   const { planCode, cycle } = parse(checkoutSchema, req.body);
   const workspaceId = req.workspace!._id;
   await ensurePlans();
-  const plan = await Plan.findOne({ code: planCode, isPublic: true });
+  const plan = await Plan.findOne({ code: planCode, isPublic: true, ...plansOf(req.workspace!.panel) });
   if (!plan) throw new AppError(400, 'VALIDATION_ERROR', 'Some fields are invalid.', { planCode: ['Choose a plan.'] });
   const { subscription: sub } = await getEntitlements(workspaceId);
   if (sub.status === 'active' && sub.planCode === plan.code && sub.cycle === cycle && !sub.cancelAtPeriodEnd) {
     throw conflict('ALREADY_ON_PLAN', `You are already on the ${plan.name} plan.`);
   }
 
-  const session = await billingProvider().createCheckout({ workspaceId: workspaceId.toString(), plan, cycle, email: req.user!.email });
-  sub.set({ pending: { planCode: plan.code, cycle, providerSubscriptionId: session.providerSubscriptionId, checkoutUrl: session.checkoutUrl, createdAt: new Date() } });
+  const discountPct = await secondPanelDiscount(req.workspace!);
+  const session = await billingProvider().createCheckout({ workspaceId: workspaceId.toString(), plan, cycle, amount: planPrice(plan, cycle, discountPct), email: req.user!.email });
+  sub.set({ pending: { planCode: plan.code, cycle, discountPct, providerSubscriptionId: session.providerSubscriptionId, checkoutUrl: session.checkoutUrl, createdAt: new Date() } });
   await sub.save();
   await audit(req, { workspaceId, action: 'billing.checkout_started', metadata: { plan: plan.code, cycle, provider: billingProvider().name } });
   res.json({ checkoutUrl: session.checkoutUrl, providerSubscriptionId: session.providerSubscriptionId, provider: billingProvider().name });
@@ -143,7 +149,7 @@ billingRouter.post('/cancel', requirePermission('billing:manage'), async (req, r
 
 billingRouter.post('/checkout/discard', requirePermission('billing:manage'), async (req, res) => {
   const { subscription: sub } = await getEntitlements(req.workspace!._id);
-  sub.set({ pending: { planCode: null, cycle: null, providerSubscriptionId: null, checkoutUrl: null, createdAt: null } });
+  sub.set({ pending: { planCode: null, cycle: null, discountPct: 0, providerSubscriptionId: null, checkoutUrl: null, createdAt: null } });
   await sub.save();
   res.json({ subscription: toPublicSubscription(sub) });
 });
@@ -198,11 +204,11 @@ billingRouter.post('/sandbox/complete', requirePermission('billing:manage'), asy
       type: 'charged',
       periodStart: now,
       periodEnd: addCycle(now, cycle),
-      payment: { id: `sandbox_pay_${providerSubscriptionId}`, amount: cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly, currency: plan.currency, invoiceId: null, failureReason: null },
+      payment: { id: `sandbox_pay_${providerSubscriptionId}`, amount: planPrice(plan, cycle, sub.pending.discountPct ?? 0), currency: plan.currency, invoiceId: null, failureReason: null },
     });
   } else {
     // A declined first payment leaves the current plan untouched.
-    sub.set({ pending: { planCode: null, cycle: null, providerSubscriptionId: null, checkoutUrl: null, createdAt: null } });
+    sub.set({ pending: { planCode: null, cycle: null, discountPct: 0, providerSubscriptionId: null, checkoutUrl: null, createdAt: null } });
     await sub.save();
   }
   const fresh = await getEntitlements(workspaceId);
@@ -301,7 +307,7 @@ billingRouter.post('/wallet/sandbox/complete', requirePermission('billing:manage
 billingRouter.post('/wallet/pay-plan', requirePermission('billing:manage'), async (req, res) => {
   const { planCode, cycle } = parse(checkoutSchema, req.body);
   const workspaceId = req.workspace!._id;
-  const sub = await payPlanFromWallet(workspaceId, req.user!._id, planCode, cycle);
+  const sub = await payPlanFromWallet(req.workspace!, req.user!._id, planCode, cycle);
   await audit(req, { workspaceId, action: 'billing.plan_paid_from_wallet', metadata: { plan: planCode, cycle } });
   res.json({ subscription: toPublicSubscription(sub) });
 });

@@ -1,3 +1,5 @@
+import { PANEL_INFO } from '../../config/panels';
+import type { Panel as AppPanel } from '../../lib/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Copy, CreditCard, Download, LogIn, PenLine, RotateCcw, Save, Trash2, UserPlus, UserX } from 'lucide-react';
 import { useState } from 'react';
@@ -13,7 +15,7 @@ import { money } from '../BillingPage';
 import { LogList, type LogItem } from './ActivityTab';
 
 interface Detail {
-  workspace: { id: string; name: string; slug: string; timezone: string; country: string; industry: string | null; currency: string; status: WorkspaceStatus; suspendedReason: string | null; pricingMarkupPct: number; createdAt: string; updatedAt: string };
+  workspace: { id: string; name: string; slug: string; timezone: string; country: string; panel: AppPanel; industry: string | null; currency: string; status: WorkspaceStatus; suspendedReason: string | null; pricingMarkupPct: number; createdAt: string; updatedAt: string };
   members: { id: string; userId: string; name: string; email: string | null; userStatus: string | null; lastLoginAt: string | null; role: Role; joinedAt: string }[];
   subscription: { planCode: string; status: SubscriptionStatus; access: boolean; cycle: string; currentPeriodStart: string; currentPeriodEnd: string; trialEndsAt: string | null; graceEndsAt: string | null; cancelAtPeriodEnd: boolean; provider: string; providerSubscriptionId: string | null; lastPaymentAt: string | null };
   plan: { code: string; name: string; limits: Record<LimitKey, number | null>; features: Record<FeatureKey, boolean> };
@@ -150,7 +152,7 @@ export function AdminWorkspacePage() {
           )}
         </div>
       )}
-      {planOpen && d && <SubscriptionModal ws={{ id: d.workspace.id, name: d.workspace.name, subscription: { ...d.subscription } }} onClose={() => setPlanOpen(false)} />}
+      {planOpen && d && <SubscriptionModal ws={{ id: d.workspace.id, name: d.workspace.name, panel: d.workspace.panel, subscription: { ...d.subscription } }} onClose={() => setPlanOpen(false)} />}
     </div>
   );
 }
@@ -244,7 +246,8 @@ function SubscriptionCard({ d, onChange }: { d: Detail; onChange: () => void }) 
     <Panel flush title="Subscription" actions={<AButton size="sm" variant="subtle" icon={PenLine} onClick={onChange}>Change</AButton>}>
       <DetailList
         rows={[
-          ['Plan', <span className="capitalize">{d.plan.name} · {s.cycle}</span>],
+          ['Panel', PANEL_INFO[d.workspace.panel ?? 'general'].label],
+          ['Plan', s.status === 'unpaid' ? 'None yet' : <span className="capitalize">{d.plan.name} · {s.cycle}</span>],
           ['Status', <Badge tone={SUB_TONE[s.status]}>{s.status.replace('_', ' ')}</Badge>],
           ['Full access', s.access ? 'Yes' : 'No, sending paused'],
           ['Current period', `${formatDate(s.currentPeriodStart)} → ${formatDate(s.currentPeriodEnd)}`],

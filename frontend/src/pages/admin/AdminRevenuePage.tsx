@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PANEL_INFO } from '../../config/panels';
+import type { Panel as AppPanel } from '../../lib/api';
 import { Download, Plus, Receipt, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -284,19 +286,20 @@ function PaymentsPanel() {
 }
 
 /** Creates a plan (e.g. a custom deal) as a copy of an existing plan's limits and features. */
-export function NewPlanButton({ plans }: { plans: { code: string; name: string }[] }) {
+export function NewPlanButton({ plans }: { plans: { code: string; name: string; panel: AppPanel }[] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ code: '', name: '', description: '', priceMonthly: '', priceYearly: '', copyFrom: plans.find((p) => p.code !== 'trial')?.code ?? plans[0]?.code ?? '', isPublic: false });
   const create = useMutation({
-    mutationFn: () => api.post('/admin/plans', { ...form, priceMonthly: Math.round(Number(form.priceMonthly || 0) * 100), priceYearly: Math.round(Number(form.priceYearly || 0) * 100) }),
+    mutationFn: () => api.post('/admin/plans', { ...form, panel, priceMonthly: Math.round(Number(form.priceMonthly || 0) * 100), priceYearly: Math.round(Number(form.priceYearly || 0) * 100) }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin'] });
       toast.success(`Plan "${form.name}" created. Edit it to adjust limits and features.`);
       setOpen(false);
     },
   });
+  const panel = plans.find((p) => p.code === form.copyFrom)?.panel ?? 'general';
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
   return (
     <>
@@ -313,6 +316,15 @@ export function NewPlanButton({ plans }: { plans: { code: string; name: string }
             }}
           >
             {create.error != null && <Alert>{errorMessage(create.error)}</Alert>}
+            <Field label="For" htmlFor="np-panel" hint="Only workspaces of this panel can get the plan.">
+              <Select id="np-panel" value={panel} onChange={(e) => set({ copyFrom: plans.find((p) => p.panel === e.target.value && p.code !== 'trial')?.code ?? form.copyFrom })}>
+                {Object.entries(PANEL_INFO).map(([k, i]) => (
+                  <option key={k} value={k}>
+                    {i.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Name" htmlFor="np-name" error={fieldError(create.error, 'name')}>
                 <Input id="np-name" autoFocus maxLength={60} value={form.name} onChange={(e) => set({ name: e.target.value, code: form.code || e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) })} />
@@ -334,7 +346,7 @@ export function NewPlanButton({ plans }: { plans: { code: string; name: string }
             </div>
             <Field label="Copy limits and features from" htmlFor="np-copy">
               <Select id="np-copy" value={form.copyFrom} onChange={(e) => set({ copyFrom: e.target.value })}>
-                {plans.map((p) => (
+                {plans.filter((p) => p.panel === panel).map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.name}
                   </option>

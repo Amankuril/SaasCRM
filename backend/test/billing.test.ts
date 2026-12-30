@@ -301,7 +301,7 @@ describe('analytics and admin', () => {
     const ctx = await setup();
     const a = await admin();
     const plans = await api().get('/api/admin/plans').set(auth(a)).expect(200);
-    expect(plans.body.plans.map((p: { code: string }) => p.code)).toEqual(['trial', 'starter', 'growth', 'pro']);
+    expect(plans.body.plans.map((p: { code: string }) => p.code)).toEqual(['trial', 'starter', 'growth', 'pro', 'edu_starter', 'edu_growth', 'edu_pro', 'clinic_starter', 'clinic_growth', 'clinic_pro']);
     await api().patch('/api/admin/plans/starter').set(auth(a)).send({ priceMonthly: 79_900, limits: { seats: 3 }, providerPlanIds: { monthly: 'plan_ABC' } }).expect(200);
     expect(await Plan.findOne({ code: 'starter' }).lean()).toMatchObject({ priceMonthly: 79_900, limits: { seats: 3 }, providerPlanIds: { monthly: 'plan_ABC' } });
     await api().patch('/api/admin/plans/starter').set(auth(ctx.owner)).send({ priceMonthly: 1 }).expect(403);

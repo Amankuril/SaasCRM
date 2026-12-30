@@ -1,3 +1,4 @@
+import { canChat } from '../../config/panels';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -138,7 +139,7 @@ export function NodeEditor({
               <Select id="ho-a" value={d.assigneeId ?? ''} onChange={(e) => set({ assigneeId: e.target.value || null })}>
                 <option value="">Team queue (unassigned)</option>
                 {deps.members
-                  ?.filter((m) => m.role !== 'analyst')
+                  ?.filter((m) => canChat(m.role))
                   .map((m) => (
                     <option key={m.userId} value={m.userId}>
                       {m.name}

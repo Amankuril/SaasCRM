@@ -45,9 +45,10 @@ export async function dueNotices(sub: SubscriptionDoc, now = new Date()): Promis
     notices.push({ key: `renewal_7d:${day(sub.currentPeriodEnd)}`, subject: `Your ${app} plan renews soon`, text: `Your yearly ${plan.name} plan renews on ${day(sub.currentPeriodEnd)}. Manage billing: ${billingUrl}` });
   }
   if (sub.status === 'active' && sub.provider === 'wallet' && !sub.cancelAtPeriodEnd && left(sub.currentPeriodEnd) <= 5) {
-    const { getWallet, planPrice } = await import('./wallet.service.js');
+    const { getWallet } = await import('./wallet.service.js');
+    const { planPrice } = await import('./billing.service.js');
     const wallet = await getWallet(sub.workspaceId as unknown as Types.ObjectId);
-    const price = planPrice(plan, sub.cycle as 'monthly' | 'yearly');
+    const price = planPrice(plan, sub.cycle as 'monthly' | 'yearly', sub.discountPct ?? 0);
     if (wallet.balance < price) notices.push({ key: `wallet_low:${day(sub.currentPeriodEnd)}`, subject: `Add money to your ${app} wallet`, text: `Your ${plan.name} plan renews on ${day(sub.currentPeriodEnd)} from your wallet, but the balance is too low. Add money here: ${billingUrl}` });
   }
   if (sub.status === 'active' && sub.cancelAtPeriodEnd && left(sub.currentPeriodEnd) <= 3) {

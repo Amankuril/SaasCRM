@@ -19,7 +19,8 @@ export type RealtimeEvent =
   | { type: 'appointments.changed' }
   | { type: 'templates.changed' }
   | { type: 'reminders.changed' }
-  | { type: 'orders.changed' };
+  | { type: 'orders.changed' }
+  | { type: 'panel.changed' };
 
 /** Internal only (never sent to browsers): a device was logged out, so its connection must close. */
 type InternalEvent = { type: 'session.closed'; sessionId: string };

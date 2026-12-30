@@ -1,3 +1,4 @@
+import { canChat } from '../config/panels';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -76,7 +77,7 @@ export function ContactDetails({ contact, compact = false }: { contact: Contact;
             <Select id={`owner-${contact.id}`} disabled={!editable} value={contact.ownerId ?? ''} onChange={(e) => save.mutate({ ownerId: e.target.value || null })}>
               <option value="">No owner</option>
               {members.data
-                .filter((m) => m.role !== 'analyst')
+                .filter((m) => canChat(m.role))
                 .map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.name}

@@ -6,6 +6,7 @@ import { isInServiceWindow } from '../contacts/contact.service.js';
 import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
+import { leadFollowsAppointment } from '../practice/leadStage.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import { appointmentEvent, bookingLink, setLeadStatus } from '../rmdialer/rm.automation.js';
 import { Appointment, type AppointmentDoc } from './appointment.model.js';
@@ -25,6 +26,7 @@ export function whenLabel(at: Date, tz: string): string {
 export async function onAppointmentChanged(workspaceId: Types.ObjectId, appt: AppointmentDoc, previous: string | null, by: string | null): Promise<void> {
   try {
     if (previous === appt.status) return;
+    await leadFollowsAppointment(workspaceId, appt.contactId, appt.status, previous === null);
     const settings = await bookingSettings(workspaceId);
     const map = settings.statusMap ?? { booked: '', completed: '', noShow: '', cancelled: '' };
     const contact = await Contact.findOne({ _id: appt.contactId, workspaceId });

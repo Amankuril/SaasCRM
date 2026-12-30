@@ -21,11 +21,14 @@ const doctorSchema = new Schema(
     /** Own hours; null = the clinic's hours. */
     hours: { type: hoursSchema, default: null },
     active: { type: Boolean, default: true },
+    /** Clinic panel: the team member who signs in as this doctor. */
+    userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true },
 );
 doctorSchema.plugin(tenantScoped);
 doctorSchema.index({ workspaceId: 1, name: 1 });
+doctorSchema.index({ workspaceId: 1, userId: 1 });
 
 const serviceSchema = new Schema(
   {

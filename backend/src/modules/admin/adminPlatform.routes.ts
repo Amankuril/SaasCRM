@@ -24,6 +24,8 @@ function publicSettings(s: Awaited<ReturnType<typeof platformSettings>>) {
   return {
     announcement: { active: s.announcement?.active ?? false, text: s.announcement?.text ?? '', tone: s.announcement?.tone ?? 'info' },
     signupsEnabled: s.signupsEnabled,
+    freeTrialEnabled: s.freeTrialEnabled ?? true,
+    secondPanelDiscountPct: s.secondPanelDiscountPct ?? 20,
     maxDevices: s.maxDevices,
     maintenanceMode: s.maintenanceMode,
     maintenanceMessage: s.maintenanceMessage,
@@ -41,6 +43,8 @@ const settingsSchema = z
   .object({
     announcement: z.object({ active: z.boolean(), text: z.string().trim().max(500), tone: z.enum(['info', 'warning', 'critical']) }).partial(),
     signupsEnabled: z.boolean(),
+    freeTrialEnabled: z.boolean(),
+    secondPanelDiscountPct: z.number().int().min(0).max(90),
     maxDevices: z.number().int().min(2, 'Allow at least 2 devices.').max(20),
     maintenanceMode: z.boolean(),
     maintenanceMessage: z.string().trim().max(300),

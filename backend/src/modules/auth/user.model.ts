@@ -14,6 +14,8 @@ const userSchema = new Schema(
     status: { type: String, enum: ['active', 'disabled'], default: 'active' },
     isPlatformAdmin: { type: Boolean, default: false },
     emailVerifiedAt: { type: Date, default: null },
+    // The free trial is given once per person, to their first business.
+    trialUsedAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
     // Null until the person picks something: each browser then keeps its own.
     appearance: {

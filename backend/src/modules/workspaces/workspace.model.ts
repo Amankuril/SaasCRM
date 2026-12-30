@@ -1,5 +1,9 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 
+/** Industry panel. general: the app without industry modules (every workspace from before panels existed). */
+export const PANELS = ['general', 'education', 'clinic'] as const;
+export type Panel = (typeof PANELS)[number];
+
 export const WORKSPACE_STATUSES = ['setup', 'active', 'suspended'] as const;
 
 /** The tenant itself. Tenant-owned collections reference it through `workspaceId`. */
@@ -9,6 +13,8 @@ const workspaceSchema = new Schema(
     slug: { type: String, required: true, unique: true, lowercase: true },
     timezone: { type: String, required: true, default: 'Asia/Kolkata' },
     country: { type: String, required: true, uppercase: true, minlength: 2, maxlength: 2, default: 'IN' },
+    // Chosen when the workspace is created; each panel is its own workspace, so data never mixes.
+    panel: { type: String, enum: PANELS, default: 'general', immutable: true },
     industry: { type: String, trim: true, maxlength: 60, default: null },
     currency: { type: String, required: true, uppercase: true, minlength: 3, maxlength: 3, default: 'INR' },
     logoUrl: { type: String, default: null },
@@ -36,6 +42,7 @@ export function toPublicWorkspace(ws: WorkspaceDoc) {
     slug: ws.slug,
     timezone: ws.timezone,
     country: ws.country,
+    panel: (ws.panel ?? 'general') as Panel,
     industry: ws.industry,
     currency: ws.currency,
     status: ws.status,

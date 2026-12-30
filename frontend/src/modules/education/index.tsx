@@ -1,0 +1,42 @@
+import { Suspense, lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router';
+import { Spinner } from '../../components/ui';
+import type { Permission } from '../../lib/api';
+import { loadPage } from '../../lib/lazyPage';
+import { useWorkspace } from '../../layouts/workspaceContext';
+import { NotFoundPage } from '../../pages/NotFoundPage';
+
+export { EducationToday } from './Today';
+
+const AdmissionsPage = lazy(() => loadPage(() => import('./AdmissionsPage')).then((m) => ({ default: m.AdmissionsPage })));
+const StudentsPage = lazy(() => loadPage(() => import('./StudentsPage')).then((m) => ({ default: m.StudentsPage })));
+const StudentPage = lazy(() => loadPage(() => import('./StudentPage')).then((m) => ({ default: m.StudentPage })));
+const BatchesPage = lazy(() => loadPage(() => import('./BatchesPage')).then((m) => ({ default: m.BatchesPage })));
+const AttendancePage = lazy(() => loadPage(() => import('./AttendancePage')).then((m) => ({ default: m.AttendancePage })));
+const TestsPage = lazy(() => loadPage(() => import('./TestsPage')).then((m) => ({ default: m.TestsPage })));
+const ReportsPage = lazy(() => loadPage(() => import('./ReportsPage')).then((m) => ({ default: m.ReportsPage })));
+
+const PAGES: { path: string; needs: Permission; Page: React.ComponentType }[] = [
+  { path: 'admissions', needs: 'students:manage', Page: AdmissionsPage },
+  { path: 'students', needs: 'students:view', Page: StudentsPage },
+  { path: 'students/:studentId', needs: 'students:view', Page: StudentPage },
+  { path: 'batches', needs: 'students:view', Page: BatchesPage },
+  { path: 'attendance', needs: 'attendance:mark', Page: AttendancePage },
+  { path: 'tests', needs: 'attendance:mark', Page: TestsPage },
+  { path: 'reports', needs: 'batches:manage', Page: ReportsPage },
+];
+
+export function EducationPages() {
+  const { can, workspace } = useWorkspace();
+  return (
+    <Suspense fallback={<Spinner />}>
+      <Routes>
+        <Route index element={<Navigate to={`/w/${workspace.id}`} replace />} />
+        {PAGES.map(({ path, needs, Page }) => (
+          <Route key={path} path={path} element={can(needs) ? <Page /> : <NotFoundPage message="Your role does not include this page." />} />
+        ))}
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
+  );
+}

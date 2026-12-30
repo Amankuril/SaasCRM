@@ -1,3 +1,4 @@
+import { can, type Role } from '../roles.js';
 import { Types } from 'mongoose';
 import { AiAgent } from '../ai/ai.model.js';
 import { Form } from '../forms/form.model.js';
@@ -169,7 +170,7 @@ async function checkReferences(workspaceId: Types.ObjectId, graph: Graph, add: (
     }
     if (node.type === 'handoff' && typeof d.assigneeId === 'string' && d.assigneeId) {
       const member = Types.ObjectId.isValid(d.assigneeId) ? await WorkspaceMember.findOne({ workspaceId, userId: d.assigneeId }).lean() : null;
-      if (!member || member.role === 'analyst') add(node.id, 'Hand off to a teammate who can reply.');
+      if (!member || !can(member.role as Role, 'messages:send')) add(node.id, 'Hand off to a teammate who can reply.');
     }
   }
 }

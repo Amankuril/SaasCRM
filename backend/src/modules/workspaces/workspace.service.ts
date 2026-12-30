@@ -3,13 +3,16 @@ import type { Types } from 'mongoose';
 import { permissionsFor, type Role } from '../roles.js';
 import type { UserDoc } from '../auth/user.model.js';
 import { WorkspaceMember, type MemberDoc } from './member.model.js';
-import { Workspace, toPublicWorkspace, type WorkspaceDoc } from './workspace.model.js';
+import { Subscription } from '../billing/billing.model.js';
+import { getPlan, startSubscription } from '../billing/billing.service.js';
+import { type Panel, Workspace, toPublicWorkspace, type WorkspaceDoc } from './workspace.model.js';
 
 export interface CreateWorkspaceInput {
   name: string;
   timezone: string;
   country: string;
   currency: string;
+  panel?: Panel;
   industry?: string | null;
 }
 
@@ -18,16 +21,24 @@ export async function listUserWorkspaces(userId: Types.ObjectId) {
   // Deliberate cross-tenant read: this user's own memberships across workspaces.
   const memberships = await WorkspaceMember.find({ userId }).setOptions({ skipTenantScope: true }).lean();
   const workspaces = await Workspace.find({ _id: { $in: memberships.map((m) => m.workspaceId) } }).sort({ name: 1 });
-  const roleByWorkspace = new Map(memberships.map((m) => [m.workspaceId.toString(), m.role as Role]));
-  return workspaces.map((ws) => ({ ...toPublicWorkspace(ws), role: roleByWorkspace.get(ws.id as string)! }));
+  const byWorkspace = new Map(memberships.map((m) => [m.workspaceId.toString(), m]));
+  const subs = new Map((await Subscription.find({ workspaceId: { $in: workspaces.map((w) => w._id) } }).select('workspaceId planCode status').lean()).map((s) => [s.workspaceId.toString(), s]));
+  const names = new Map(await Promise.all([...new Set([...subs.values()].map((s) => s.planCode))].map(async (code) => [code, (await getPlan(code)).name] as const)));
+  return workspaces.map((ws) => {
+    const m = byWorkspace.get(ws.id as string)!;
+    const sub = subs.get(ws.id as string);
+    return { ...toPublicWorkspace(ws), role: m.role as Role, lastUsedAt: m.lastUsedAt ?? null, plan: sub ? { name: names.get(sub.planCode) ?? sub.planCode, status: sub.status } : null };
+  });
 }
 
 export async function createWorkspace(user: UserDoc, input: CreateWorkspaceInput): Promise<WorkspaceDoc> {
   const workspace = await Workspace.create({ ...input, slug: await uniqueSlug(input.name), createdBy: user._id });
   try {
     await WorkspaceMember.create({ workspaceId: workspace._id, userId: user._id, role: 'owner' });
+    await startSubscription(workspace._id, user._id);
   } catch (err) {
     // No transaction (works on standalone MongoDB too): undo the workspace if the owner row fails.
+    await WorkspaceMember.deleteOne({ workspaceId: workspace._id, userId: user._id });
     await Workspace.deleteOne({ _id: workspace._id });
     throw err;
   }

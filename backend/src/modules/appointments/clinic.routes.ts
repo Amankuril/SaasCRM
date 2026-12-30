@@ -4,11 +4,13 @@ import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { AppError, badRequest, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
-import { requirePermission } from '../../middleware/workspace.js';
+import { requirePanel, requirePermission } from '../../middleware/workspace.js';
+import { publish } from '../../realtime/bus.js';
 import { audit } from '../audit/audit.service.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
+import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import { Appointment } from './appointment.model.js';
 import { BlockedSlot, ClinicService, Doctor } from './clinic.model.js';
@@ -54,7 +56,7 @@ clinicRouter.get('/', read, async (req, res) => {
       statusMap: settings.statusMap,
       bookingUrl: `${env.APP_URL.replace(/\/$/, '')}/book/${workspaceId}`,
     },
-    doctors: doctors.map((d) => ({ id: String(d._id), name: d.name, specialty: d.specialty, branch: d.branch, hours: d.hours ?? null, active: d.active })),
+    doctors: doctors.map((d) => ({ id: String(d._id), name: d.name, specialty: d.specialty, branch: d.branch, hours: d.hours ?? null, active: d.active, ...(req.workspace!.panel === 'clinic' ? { userId: d.userId ? String(d.userId) : null } : {}) })),
     services: services.map((s) => ({ id: String(s._id), name: s.name, durationMinutes: s.durationMinutes, price: s.price, doctorIds: s.doctorIds.map(String), bookable: s.bookable, active: s.active })),
     blocked: blocked.map((b) => ({ id: String(b._id), doctorId: b.doctorId ? String(b.doctorId) : null, from: b.from, to: b.to, reason: b.reason })),
   });
@@ -93,6 +95,7 @@ clinicRouter.put('/settings', manage, async (req, res) => {
 });
 
 const doctorSchema = z.object({ name: z.string().trim().min(1, 'Enter a name.').max(100), specialty: z.string().trim().max(100).default(''), branch: z.string().trim().max(100).default(''), hours: hoursSchema.nullable().default(null), active: z.boolean().default(true) });
+const linkSchema = z.object({ userId: id.nullable() });
 const serviceSchema = z.object({ name: z.string().trim().min(1, 'Enter a name.').max(120), durationMinutes: z.number().int().min(5).max(600).default(30), price: z.number().min(0).nullable().default(null), doctorIds: z.array(id).max(100).default([]), bookable: z.boolean().default(true), active: z.boolean().default(true) });
 const blockSchema = z.object({ doctorId: id.nullable().default(null), from: z.string().datetime({ offset: true }), to: z.string().datetime({ offset: true }), reason: z.string().trim().max(200).default('') }).refine((b) => new Date(b.to) > new Date(b.from), { message: 'End must be after the start.', path: ['to'] });
 
@@ -120,6 +123,19 @@ for (const [path, Model, schema] of [
     res.status(204).end();
   });
 }
+
+/** Clinic panel: which team member signs in as this doctor. They then see this doctor's patients. */
+clinicRouter.put('/doctors/:id/login', requirePanel('clinic'), requirePermission('members:manage'), async (req, res) => {
+  const { userId } = parse(linkSchema, req.body);
+  const workspaceId = req.workspace!._id;
+  if (userId && !(await WorkspaceMember.exists({ workspaceId, userId, role: { $in: ['doctor', 'owner'] } }))) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { userId: ['Choose a team member with the Doctor role.'] });
+  const doctorId = objectId(req.params.id, 'Doctor');
+  const r = await Doctor.updateOne({ _id: doctorId, workspaceId }, { $set: { userId } });
+  if (!r.matchedCount) throw notFound('Doctor not found.');
+  await audit(req, { workspaceId, action: 'clinic.doctor_login_changed', targetType: 'doctor', targetId: String(doctorId), metadata: { userId } });
+  publish(String(workspaceId), { type: 'panel.changed' });
+  res.json({ ok: true });
+});
 
 clinicRouter.get('/slots', read, async (req, res) => {
   const q = parse(z.object({ date: dateSchema, serviceId: id.optional(), doctorId: id.optional(), durationMinutes: z.coerce.number().int().min(5).max(600).optional() }), req.query);

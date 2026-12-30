@@ -50,7 +50,7 @@ export interface OneTimePayment {
 
 export interface BillingProvider {
   readonly name: 'razorpay' | 'sandbox';
-  createCheckout(args: { workspaceId: string; plan: PlanDoc; cycle: BillingCycle; email: string }): Promise<CheckoutSession>;
+  createCheckout(args: { workspaceId: string; plan: PlanDoc; cycle: BillingCycle; email: string; /** After any discount; default: the plan's price. */ amount?: number }): Promise<CheckoutSession>;
   cancel(providerSubscriptionId: string, atPeriodEnd: boolean): Promise<void>;
   /** One-time purchase (feature unlocks). */
   createOrder?(args: { amount: number; currency: string; receipt: string; notes: Record<string, string> }): Promise<OneTimeOrder>;
@@ -104,8 +104,8 @@ export class RazorpayProvider implements BillingProvider {
     return json;
   }
 
-  async createCheckout({ workspaceId, plan, cycle }: { workspaceId: string; plan: PlanDoc; cycle: BillingCycle }): Promise<CheckoutSession> {
-    const planId = await this.planIdFor(plan, cycle);
+  async createCheckout({ workspaceId, plan, cycle, amount }: { workspaceId: string; plan: PlanDoc; cycle: BillingCycle; amount?: number }): Promise<CheckoutSession> {
+    const planId = await this.planIdFor(plan, cycle, amount);
     const sub = await this.call<{ id: string; short_url: string }>('/subscriptions', {
       plan_id: planId,
       // Renews until cancelled (Razorpay needs a finite count).
@@ -120,10 +120,13 @@ export class RazorpayProvider implements BillingProvider {
    * The Razorpay plan for this price. Created on first use, and again after a
    * price change (Razorpay plans are immutable). Ids pasted by an admin are used as they are.
    */
-  private async planIdFor(plan: PlanDoc, cycle: BillingCycle): Promise<string> {
-    const amount = cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly;
-    const existing = plan.providerPlanIds?.[cycle];
-    const madeFor = plan.providerPlanAmounts?.[cycle] ?? null;
+  private async planIdFor(plan: PlanDoc, cycle: BillingCycle, price?: number): Promise<string> {
+    const full = cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly;
+    const amount = price ?? full;
+    const discounted = amount !== full;
+    const discountKey = `${cycle}_${amount}`;
+    const existing = discounted ? (plan.discountedPlanIds as Record<string, string> | undefined)?.[discountKey] : plan.providerPlanIds?.[cycle];
+    const madeFor = discounted ? amount : (plan.providerPlanAmounts?.[cycle] ?? null);
     if (existing && (madeFor === null || madeFor === amount)) return existing;
     if (!(amount > 0)) throw new AppError(409, 'PLAN_NOT_PURCHASABLE', `The ${plan.name} plan is not available for ${cycle} billing yet.`);
     const created = await this.call<{ id: string }>('/plans', {
@@ -132,8 +135,12 @@ export class RazorpayProvider implements BillingProvider {
       item: { name: `${plan.name} (${cycle})`, amount, currency: plan.currency, description: plan.description.slice(0, 250) },
       notes: { plan_code: plan.code, cycle },
     });
-    plan.set(`providerPlanIds.${cycle}`, created.id);
-    plan.set(`providerPlanAmounts.${cycle}`, amount);
+    if (discounted) {
+      plan.set('discountedPlanIds', { ...((plan.discountedPlanIds ?? {}) as Record<string, string>), [discountKey]: created.id });
+    } else {
+      plan.set(`providerPlanIds.${cycle}`, created.id);
+      plan.set(`providerPlanAmounts.${cycle}`, amount);
+    }
     await plan.save();
     return created.id;
   }

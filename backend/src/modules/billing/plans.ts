@@ -1,8 +1,10 @@
 import { logger } from '../../lib/logger.js';
+import type { Panel } from '../workspaces/workspace.model.js';
 import { Plan, type FeatureKey, type LimitKey } from './billing.model.js';
 
 interface PlanSeed {
   code: string;
+  panel?: Panel;
   name: string;
   description: string;
   priceMonthly: number;
@@ -17,6 +19,19 @@ interface PlanSeed {
 
 export const TRIAL_PLAN = 'trial';
 
+/** Starter, Growth and Pro of an industry panel. Prices are in rupees; a year costs ten months. */
+function panelPlans(panel: Panel, prefix: string, [starter, growth, pro]: [number, number, number], records: string): PlanSeed[] {
+  const plan = (tier: string, name: string, description: string, rupees: number, sortOrder: number, limits: PlanSeed['limits'], features: PlanSeed['features']): PlanSeed => ({
+    code: `${prefix}_${tier}`, panel, name, description, priceMonthly: rupees * 100, priceYearly: rupees * 1000, limits, features, trialDays: 0, graceDays: 7, isPublic: true, sortOrder,
+  });
+  const at = panel === 'education' ? 10 : 20;
+  return [
+    plan('starter', 'Starter', `Leads, follow-ups, WhatsApp inbox and basic ${records}.`, starter, at, { contacts: 2_000, seats: 3, monthlyMessages: 5_000, activeFlows: 3, forms: 2, aiRepliesPerMonth: 0, apiRequestsPerMinute: 0, sequenceContactsPerMonth: 2_000 }, { campaigns: true, flows: true, forms: true, ai: false, api: false, fees: false }),
+    plan('growth', 'Growth', 'Everything in Starter, with billing, payment links and more automations.', growth, at + 1, { contacts: 10_000, seats: 10, monthlyMessages: 25_000, activeFlows: 15, forms: 10, aiRepliesPerMonth: 2_000, apiRequestsPerMinute: 120, sequenceContactsPerMonth: 10_000 }, { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true }),
+    plan('pro', 'Pro', 'Everything in Growth, with higher limits and a bigger team.', pro, at + 2, { contacts: 100_000, seats: 25, monthlyMessages: 100_000, activeFlows: null, forms: null, aiRepliesPerMonth: 10_000, apiRequestsPerMinute: 300, sequenceContactsPerMonth: 30_000 }, { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true }),
+  ];
+}
+
 /**
  * Starting catalog, inserted once. Prices are in paise and are placeholders:
  * platform admins edit plans in the Admin panel afterwards.
@@ -30,7 +45,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 0,
     priceYearly: 0,
     limits: { contacts: 1_000, seats: 5, monthlyMessages: 1_000, activeFlows: 10, forms: 5, aiRepliesPerMonth: 200, apiRequestsPerMinute: 60, sequenceContactsPerMonth: 1_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: true, api: true },
+    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true },
     trialDays: 14,
     graceDays: 0,
     isPublic: false,
@@ -43,7 +58,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 99_900,
     priceYearly: 999_000,
     limits: { contacts: 2_000, seats: 2, monthlyMessages: 5_000, activeFlows: 3, forms: 2, aiRepliesPerMonth: 0, apiRequestsPerMinute: 0, sequenceContactsPerMonth: 2_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: false, api: false },
+    features: { campaigns: true, flows: true, forms: true, ai: false, api: false, fees: true },
     trialDays: 0,
     graceDays: 7,
     isPublic: true,
@@ -56,7 +71,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 249_900,
     priceYearly: 2_499_000,
     limits: { contacts: 10_000, seats: 5, monthlyMessages: 25_000, activeFlows: 15, forms: 10, aiRepliesPerMonth: 2_000, apiRequestsPerMinute: 120, sequenceContactsPerMonth: 10_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: true, api: true },
+    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true },
     trialDays: 0,
     graceDays: 7,
     isPublic: true,
@@ -69,12 +84,14 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 599_900,
     priceYearly: 5_999_000,
     limits: { contacts: 100_000, seats: 15, monthlyMessages: 100_000, activeFlows: null, forms: null, aiRepliesPerMonth: 10_000, apiRequestsPerMinute: 300, sequenceContactsPerMonth: 30_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: true, api: true },
+    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true },
     trialDays: 0,
     graceDays: 7,
     isPublic: true,
     sortOrder: 3,
   },
+  ...panelPlans('education', 'edu', [1_999, 3_999, 7_999], 'students and admissions'),
+  ...panelPlans('clinic', 'clinic', [1_499, 3_499, 6_999], 'patients and appointments'),
 ];
 
 const CODES = DEFAULT_PLANS.map((p) => p.code);

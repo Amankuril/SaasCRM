@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bell, ChevronDown, ChevronsUpDown, CreditCard, LogOut, Menu, MessageCircle, Plus, ShieldCheck, Sparkles, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AssistantPanel, openAssistant } from '../components/AssistantPanel';
 import { reducedMotion } from '../components/charts';
@@ -15,7 +15,8 @@ import { ApiError, api, type AppNotification, type ConnectionPayload, type Inbox
 import { ROLE_INFO } from '../lib/options';
 import { useRealtime } from '../lib/realtime';
 import { NotFoundPage } from '../pages/NotFoundPage';
-import { NAV, TOP_TABS, currentTool, type NavItem } from './nav';
+import { PANEL_INFO, isLimitedRole } from '../config/panels';
+import { TOP_TABS, currentTool, inMenu, menuOf, type NavItem } from './nav';
 import { WorkspaceContext, useWorkspace, type WorkspaceContextValue } from './workspaceContext';
 
 export function WorkspaceLayout() {
@@ -52,6 +53,15 @@ export function WorkspaceLayout() {
     [query.data],
   );
 
+  // The panel's own colour, unless this person picked another one in Settings.
+  const panel = query.data?.workspace.panel;
+  useEffect(() => {
+    if (!panel || panel === 'general') return;
+    const d = document.documentElement.dataset;
+    d.panel = panel;
+    return () => void delete d.panel;
+  }, [panel]);
+
   if (query.isPending) return <Spinner />;
   if (query.error) {
     if (query.error instanceof ApiError && query.error.status === 404) return <NotFoundPage message="This workspace doesn't exist or you are not a member of it." />;
@@ -59,6 +69,12 @@ export function WorkspaceLayout() {
       <LoadError error={query.error} what="this workspace" onRetry={() => void query.refetch()} />
     );
   }
+
+  // A panel without a free trial opens after the first payment.
+  const limited = isLimitedRole(value!.membership.role);
+  const locked = value!.subscription.status === 'unpaid' && !value!.supportAccess;
+  const section = pathname.split('/')[3] ?? '';
+  if (locked && value!.can('billing:manage') && !['billing', 'settings', 'help', 'team'].includes(section)) return <Navigate to={`/w/${workspaceId}/billing`} replace />;
 
   return (
     <WorkspaceContext.Provider value={value}>
@@ -69,8 +85,8 @@ export function WorkspaceLayout() {
         <div className="print-flow flex min-w-0 flex-1 flex-col">
           <TopBar />
 
-          <WhatsAppMobileBanner />
-          <AssistantPanel />
+          {!limited && <WhatsAppMobileBanner />}
+          {!limited && <AssistantPanel />}
           <main ref={mainRef} className={cn('flex-1', fullBleed ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto')}>
             <SupportBanner />
             <AnnouncementBanner />
@@ -80,16 +96,18 @@ export function WorkspaceLayout() {
                 This workspace is suspended and read-only. Contact support to restore access.
               </div>
             )}
-            {fullBleed ? (
+            {locked && !value!.can('billing:manage') ? (
+              <p className="px-4 py-16 text-center text-sm text-slate-600">This panel is not active yet. Ask the owner to choose a plan.</p>
+            ) : fullBleed ? (
               <div ref={contentRef} className="min-h-0 flex-1">
                 <ErrorBoundary resetKey={pathname}>
-                  <Outlet />
+                  <Outlet key={workspaceId} />
                 </ErrorBoundary>
               </div>
             ) : (
               <div ref={contentRef} className="w-full px-4 py-4 sm:px-6">
                 <ErrorBoundary resetKey={pathname}>
-                  <Outlet />
+                  <Outlet key={workspaceId} />
                 </ErrorBoundary>
               </div>
             )}
@@ -136,17 +154,20 @@ function AnnouncementBanner() {
 
 /** App-wide notice for trials ending, failed payments and read-only plans. */
 function PlanBanner() {
-  const { workspace, subscription: s, can } = useWorkspace();
-  const billing = <Link to={`/w/${workspace.id}/billing`} className="font-semibold underline">{can('billing:manage') ? 'Choose a plan' : 'Billing'}</Link>;
+  const { workspace, subscription: s, can, membership } = useWorkspace();
+  const billing = isLimitedRole(membership.role) ? 'Ask the owner about the plan.' : <Link to={`/w/${workspace.id}/billing`} className="font-semibold underline">{can('billing:manage') ? 'Choose a plan' : 'Billing'}</Link>;
   const daysLeft = (d: string | null) => (d ? Math.max(0, Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000)) : 0);
   let tone = '';
   let text: ReactNode = null;
   if (s.status === 'trialing' && daysLeft(s.trialEndsAt) <= 5) {
     tone = 'border-amber-200 bg-amber-50 text-amber-800';
-    text = <>Your free trial ends in {daysLeft(s.trialEndsAt)} day(s). {billing} to keep sending.</>;
+    text = <>Your free trial ends in {daysLeft(s.trialEndsAt)} day(s). {billing}{!isLimitedRole(membership.role) && ' to keep sending.'}</>;
   } else if (s.status === 'past_due') {
     tone = 'border-amber-200 bg-amber-50 text-amber-800';
     text = <>Your last payment failed. Everything keeps working until {new Date(s.graceEndsAt!).toLocaleDateString()}. {billing}</>;
+  } else if (s.status === 'unpaid') {
+    tone = 'border-amber-200 bg-amber-50 text-amber-800';
+    text = can('billing:manage') ? <>This panel opens as soon as you choose a plan and pay. {billing}</> : null;
   } else if (!s.access) {
     tone = 'border-red-200 bg-red-50 text-red-700';
     const why = s.status === 'expired' ? 'Your free trial has ended' : s.status === 'suspended' ? 'Your subscription payment is overdue' : 'Your subscription has ended';
@@ -162,8 +183,8 @@ const pathOf = (workspaceId: string, item: NavItem) => `/w/${workspaceId}${item.
 function useNav() {
   const { workspace, membership } = useWorkspace();
   const { pathname } = useLocation();
-  const allowed = (item: NavItem) => !item.permission || membership.permissions.includes(item.permission);
-  return { current: currentTool(pathname), href: (item: NavItem) => pathOf(workspace.id, item), allowed, groups: NAV.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length) };
+  const allowed = (item: NavItem) => inMenu(item, membership.role, membership.permissions);
+  return { current: currentTool(pathname, workspace.panel), tabs: TOP_TABS[workspace.panel].filter((t) => allowed(t.item)), href: (item: NavItem) => pathOf(workspace.id, item), groups: menuOf(workspace.panel).map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length) };
 }
 
 const roundIcon = (on: boolean) =>
@@ -264,8 +285,8 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
 
 /** Phones: the daily tools under the thumb, everything else behind "More". */
 function MobileBar({ onMenu }: { onMenu: () => void }) {
-  const { current, href, allowed } = useNav();
-  const tabs = TOP_TABS.filter((t) => allowed(t.item)).slice(0, 4);
+  const { current, href, tabs: all } = useNav();
+  const tabs = all.slice(0, 4);
   const cell = (on: boolean) => cn('flex min-w-0 flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium', on ? 'text-ink' : 'text-slate-500');
   const bubble = (on: boolean) => cn('relative flex h-8 w-12 items-center justify-center rounded-full transition-colors', on && 'bg-brand-600 text-white shadow-key');
   const elsewhere = !tabs.some((t) => t.item === current);
@@ -302,12 +323,14 @@ function useEscape(open: boolean, close: () => void) {
 
 /** App-wide header: business, the daily tools as pills, WhatsApp number status, notifications and the profile menu. */
 function TopBar() {
-  const { workspace, can } = useWorkspace();
-  const { current, href, allowed } = useNav();
+  const { workspace, can, membership } = useWorkspace();
+  const { current, href, tabs } = useNav();
+  const limited = isLimitedRole(membership.role);
   const whatsapp = useQuery({
     queryKey: ['whatsapp', workspace.id],
     queryFn: () => api.get<ConnectionPayload>(`/workspaces/${workspace.id}/whatsapp/connection`),
     staleTime: 60_000,
+    enabled: !limited,
   });
   const conn = whatsapp.data?.connection;
   const state = whatsapp.isPending ? 'loading' : !conn ? 'none' : conn.status === 'error' ? 'error' : 'ok';
@@ -325,7 +348,7 @@ function TopBar() {
       </div>
       <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink sm:hidden">{workspace.name}</p>
       <ScrollRow as="nav" aria-label="Main" fade="from-canvas" wrapperClassName="hidden flex-1 lg:block" className="flex gap-1 py-1">
-        {TOP_TABS.filter((t) => allowed(t.item)).map(({ item, label }) => (
+        {tabs.map(({ item, label }) => (
           <Link
             key={item.to}
             to={href(item)}
@@ -338,7 +361,7 @@ function TopBar() {
       </ScrollRow>
       <span className="hidden flex-1 sm:block lg:hidden" />
 
-      <Link
+      {!limited && <Link
         to={`/w/${workspace.id}/whatsapp`}
         className={cn('inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium', STATE.className)}
         title={state === 'ok' ? `WhatsApp number connected${conn?.qualityRating ? ` · quality ${conn.qualityRating.toLowerCase()}` : ''}` : (conn?.lastError ?? STATE.text)}
@@ -346,15 +369,15 @@ function TopBar() {
         <span className={cn('size-2 rounded-full', STATE.dot, state === 'ok' && 'ring-2 ring-emerald-100')} />
         <MessageCircle className={cn('size-3.5', state === 'ok' ? '2xl:hidden' : 'sm:hidden')} />
         <span className={cn('hidden', state === 'ok' ? '2xl:inline' : 'sm:inline')}>{STATE.text}</span>
-      </Link>
+      </Link>}
 
-      <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs" aria-label="Ask the help assistant">
+      {!limited && <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs" aria-label="Ask the help assistant">
         <Sparkles className="size-5 sm:size-3.5" /> <span className="hidden sm:inline">Ask</span>
-      </button>
+      </button>}
       <div className="hidden 2xl:block">
         <ThemeSwitch />
       </div>
-      <NotificationBell />
+      {!limited && <NotificationBell />}
       <ProfileMenu />
     </header>
   );
@@ -495,9 +518,11 @@ function ProfileMenu() {
             <Link to={`/w/${workspace.id}/settings`} className={item}>
               <UserRound className="size-4 text-slate-400" /> Profile &amp; settings
             </Link>
-            <Link to={`/w/${workspace.id}/billing`} className={item}>
-              <CreditCard className="size-4 text-slate-400" /> Billing &amp; usage
-            </Link>
+            {!isLimitedRole(membership.role) && (
+              <Link to={`/w/${workspace.id}/billing`} className={item}>
+                <CreditCard className="size-4 text-slate-400" /> Billing &amp; usage
+              </Link>
+            )}
             {user?.isPlatformAdmin && (
               <Link to="/admin" className={item}>
                 <ShieldCheck className="size-4 text-slate-400" /> Super Admin
@@ -519,7 +544,7 @@ function ProfileMenu() {
 
 function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
   const { workspaces } = useAuth();
-  const { workspace } = useWorkspace();
+  const { workspace, membership } = useWorkspace();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -535,14 +560,17 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
         ) : (
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-medium text-white">{initials(workspace.name)}</span>
         )}
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{workspace.name}</span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-sm font-medium text-slate-800">{workspace.name}</span>
+          {workspace.panel !== 'general' && <span className="block truncate text-[11px] text-slate-500">{PANEL_INFO[workspace.panel].label}</span>}
+        </span>
         <ChevronsUpDown className="size-4 text-slate-400" />
       </button>
 
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="sheet-in absolute inset-x-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-surface py-1 shadow-lg">
+          <div className="sheet-in absolute left-0 z-40 mt-1.5 w-full min-w-72 overflow-hidden rounded-xl border border-slate-200 bg-surface py-1 shadow-lg">
             {workspaces.map((ws) => (
               <button
                 key={ws.id}
@@ -553,14 +581,21 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
                 }}
                 className={cn('flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50', ws.id === workspace.id && 'font-medium text-brand-700')}
               >
-                <span className="truncate">{ws.name}</span>
-                <span className="ml-2 text-xs text-slate-400">{ROLE_INFO[ws.role].label}</span>
+                <span className="min-w-0">
+                  <span className="block truncate">{ws.name}</span>
+                  <span className="block truncate text-xs font-normal text-slate-500">
+                    {PANEL_INFO[ws.panel].label}
+                    {ws.plan && ` · ${ws.plan.status === 'unpaid' ? 'Not paid yet' : ws.plan.name}`}
+                  </span>
+                </span>
+                <span className="ml-2 shrink-0 text-xs text-slate-400">{ROLE_INFO[ws.role].label}</span>
               </button>
             ))}
-            <div className="my-1 border-t border-slate-100" />
-            <Link to="/onboarding" className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
-              <Plus className="size-4" /> Create workspace
-            </Link>
+            {membership.role === 'owner' && (
+              <Link to="/onboarding" className="mt-1 flex items-center gap-2 border-t border-slate-100 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
+                <Plus className="size-4" /> Add a new panel
+              </Link>
+            )}
           </div>
         </>
       )}

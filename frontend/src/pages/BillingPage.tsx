@@ -17,6 +17,7 @@ import { brandName } from '../lib/branding';
 export const money = (paise: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(paise / 100);
 
 const STATUS: Record<SubscriptionStatus, { label: string; tone: 'green' | 'amber' | 'red' | 'gray' | 'blue' }> = {
+  unpaid: { label: 'Waiting for payment', tone: 'amber' },
   trialing: { label: 'On trial', tone: 'blue' },
   active: { label: 'Active', tone: 'green' },
   past_due: { label: 'Payment failed', tone: 'amber' },
@@ -36,10 +37,16 @@ const LIMITS: { key: Exclude<LimitKey, 'apiRequestsPerMinute'>; label: string; r
   { key: 'sequenceContactsPerMonth', label: 'Sequence contacts this period', rule: 'Each contact that joins a sequence (a contact in two sequences counts twice). Test runs are free. Resets each billing period.' },
 ];
 
-const FEATURE_LABEL: Record<string, string> = { campaigns: 'Broadcasts', flows: 'Flow builder', forms: 'WhatsApp Forms', ai: 'AI agent', api: 'API & webhooks' };
+const FEATURE_LABEL: Record<string, string> = { campaigns: 'Broadcasts', flows: 'Flow builder', forms: 'WhatsApp Forms', ai: 'AI agent', api: 'API & webhooks', fees: 'Fees & bills' };
+/** Price in paise after a discount, rounded as on the server. */
+const less = (price: number, pct: number) => Math.round((price * (100 - pct)) / 100);
 const fmt = (n: number | null) => (n === null ? 'Unlimited' : n.toLocaleString('en-IN'));
 
+/** The plan we steer people to, in every panel. */
+const isGrowth = (code: string) => code === 'growth' || code.endsWith('_growth');
+
 export function BillingPage() {
+  const { user, reload } = useAuth();
   const { workspace, can } = useWorkspace();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -50,10 +57,11 @@ export function BillingPage() {
     void queryClient.invalidateQueries({ queryKey: ['wallet', workspace.id] });
     void queryClient.invalidateQueries({ queryKey: ['billing', workspace.id] });
     void queryClient.invalidateQueries({ queryKey: ['workspace', workspace.id] });
+    // The panel switcher shows each panel's plan.
+    void reload().catch(() => undefined);
   };
   const manage = can('billing:manage') && workspace.status !== 'suspended';
   const toast = useToast();
-  const { user } = useAuth();
 
   const confirm = useMutation({
     mutationFn: (result: RazorpayResult) => api.post(`/workspaces/${workspace.id}/billing/razorpay/confirm`, result),
@@ -113,6 +121,8 @@ export function BillingPage() {
   const { subscription: sub, plan, usage, plans, invoices, provider } = query.data;
   const sandboxCheckout = params.get('checkout');
   const actionError = checkout.error ?? payFromWallet.error ?? confirm.error ?? cancel.error ?? discard.error;
+  const { discountPct } = query.data;
+  const unpaid = sub.status === 'unpaid';
   const isPaid = sub.status === 'active' && sub.provider !== 'none';
 
   return (
@@ -149,20 +159,22 @@ export function BillingPage() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-medium text-slate-500">Current plan</p>
-              <p className="mt-1 text-xl font-semibold text-ink">{plan.name}</p>
+              <p className="mt-1 text-xl font-semibold text-ink">{unpaid ? 'No plan yet' : plan.name}</p>
             </div>
             <Badge tone={STATUS[sub.status].tone}>{STATUS[sub.status].label}</Badge>
           </div>
           <dl className="space-y-1 text-sm text-slate-600">
             {sub.status === 'trialing' && sub.trialEndsAt && <Row label="Trial ends" value={formatDate(sub.trialEndsAt, true)} />}
-            {sub.status !== 'trialing' && sub.planCode !== 'trial' && <Row label="Price" value={`${money(sub.cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly, plan.currency)} / ${sub.cycle === 'yearly' ? 'year' : 'month'}`} />}
+            {sub.status !== 'trialing' && sub.planCode !== 'trial' && <Row label="Price" value={`${money(less(sub.cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly, sub.discountPct), plan.currency)} / ${sub.cycle === 'yearly' ? 'year' : 'month'}`} />}
+            {sub.discountPct > 0 && <Row label="Second panel discount" value={`${sub.discountPct}%`} />}
             {sub.status === 'active' && <Row label={sub.cancelAtPeriodEnd ? 'Ends on' : 'Renews on'} value={formatDate(sub.currentPeriodEnd)} />}
             {sub.status === 'past_due' && sub.graceEndsAt && <Row label="Access until" value={formatDate(sub.graceEndsAt, true)} />}
             {sub.provider === 'wallet' && <Row label="Paid from" value={`${brandName()} wallet`} />}
             {sub.endedAt && !sub.access && <Row label="Ended" value={formatDate(sub.endedAt)} />}
-            <Row label="Usage period" value={`${formatDate(sub.currentPeriodStart)} – ${formatDate(sub.currentPeriodEnd)}`} />
+            {!unpaid && <Row label="Usage period" value={`${formatDate(sub.currentPeriodStart)} – ${formatDate(sub.currentPeriodEnd)}`} />}
           </dl>
-          {!sub.access && <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">Sending, broadcasts and automations are paused. Contacts, history and exports stay available. Choose a plan to resume.</p>}
+          {unpaid && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Choose a plan below. This panel opens as soon as the payment goes through.</p>}
+          {!sub.access && !unpaid && <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">Sending, broadcasts and automations are paused. Contacts, history and exports stay available. Choose a plan to resume.</p>}
           {sub.pending && (
             <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               <p>
@@ -196,7 +208,7 @@ export function BillingPage() {
           )}
         </Card>
 
-        <Card className="p-5 lg:col-span-2">
+        <Card className={cn('p-5 lg:col-span-2', unpaid && 'hidden')}>
           <h2 className="mb-4 text-sm font-semibold text-ink">Usage</h2>
           <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             {LIMITS.map((l) => (
@@ -210,7 +222,8 @@ export function BillingPage() {
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      {/* Unpaid: the plans come first; WhatsApp costs matter once the panel is open. */}
+      <div className={cn('mt-6 grid gap-6 lg:grid-cols-3', unpaid && 'hidden')}>
         <MetaPaymentCard />
         <WalletCard manage={manage} razorpayKeyId={query.data.razorpayKeyId} onChange={() => void queryClient.invalidateQueries({ queryKey: ['billing', workspace.id] })} />
       </div>
@@ -225,20 +238,27 @@ export function BillingPage() {
           ))}
         </div>
       </div>
+      {discountPct > 0 && (
+        <div className="mb-4">
+          <Alert tone="success">You already have another panel, so every plan here is {discountPct}% off.</Alert>
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         {plans.map((p, idx) => {
           const current = sub.planCode === p.code && sub.access && sub.status !== 'trialing' && sub.cycle === cycle && !sub.cancelAtPeriodEnd;
-          const price = cycle === 'yearly' ? p.priceYearly : p.priceMonthly;
+          const full = cycle === 'yearly' ? p.priceYearly : p.priceMonthly;
+          const price = less(full, discountPct);
           const buyable = provider === 'sandbox' || p.purchasable[cycle];
           // Growth is the one we steer people to: badge and the only filled button.
-          const popular = p.code === 'growth' || (!plans.some((x) => x.code === 'growth') && plans.length === 3 && idx === 1);
+          const popular = isGrowth(p.code) || (!plans.some((x) => isGrowth(x.code)) && plans.length === 3 && idx === 1);
           return (
             <Card key={p.code} className={cn('relative flex flex-col p-5', popular && 'border-brand-600 ring-1 ring-brand-600', sub.planCode === p.code && 'ring-2 ring-brand-500')}>
               {popular && <span className="absolute -top-2.5 right-4 rounded-full bg-brand-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">Most popular</span>}
               <p className="text-base font-semibold text-ink">{p.name}</p>
               <p className="mt-1 min-h-10 text-xs text-slate-500">{p.description}</p>
               <p className="mt-3">
-                <span className="text-2xl font-semibold text-ink">{money(cycle === 'yearly' ? p.priceYearly : p.priceMonthly, p.currency)}</span>
+                {discountPct > 0 && <s className="mr-2 text-sm text-slate-500">{money(full, p.currency)}</s>}
+                <span className="text-2xl font-semibold text-ink">{money(price, p.currency)}</span>
                 <span className="text-sm text-slate-500"> / {cycle === 'yearly' ? 'year' : 'month'}</span>
               </p>
               <p className="text-[11px] text-slate-400">+ GST as applicable</p>
@@ -247,7 +267,10 @@ export function BillingPage() {
                 <li>{fmt(p.limits.contacts)} contacts</li>
                 <li>{fmt(p.limits.seats)} team members</li>
                 <li>{fmt(p.limits.activeFlows)} live flows</li>
-                {Object.entries(p.features).map(([k, on]) => (
+                {Object.entries(p.features)
+                  // Fees and bills exist only in Education and Clinic.
+                  .filter(([k]) => k !== 'fees' || p.panel !== 'general')
+                  .map(([k, on]) => (
                   <li key={k} className={cn('flex items-center gap-1.5', !on && 'text-slate-400')}>
                     {on ? <Check className="size-3.5 text-emerald-600" /> : <X className="size-3.5" />} {FEATURE_LABEL[k]}
                     {k === 'ai' && on && p.limits.aiRepliesPerMonth !== null && <span className="text-xs text-slate-500">({fmt(p.limits.aiRepliesPerMonth)} replies)</span>}
@@ -319,7 +342,7 @@ export function BillingPage() {
           planName={plans.find((p) => p.code === sub.pending!.planCode)?.name ?? sub.pending.planCode}
           amount={(() => {
             const p = plans.find((x) => x.code === sub.pending!.planCode);
-            return p ? money(sub.pending.cycle === 'yearly' ? p.priceYearly : p.priceMonthly, p.currency) : '';
+            return p ? money(less(sub.pending.cycle === 'yearly' ? p.priceYearly : p.priceMonthly, sub.pending.discountPct), p.currency) : '';
           })()}
           onClose={() => setParams({})}
           onDone={() => {

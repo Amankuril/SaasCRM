@@ -8,6 +8,8 @@ const memberSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     role: { type: String, enum: ROLES, required: true },
     invitedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    // When this person last opened the workspace: decides which panel opens after login.
+    lastUsedAt: { type: Date, default: null },
     joinedAt: { type: Date, default: () => new Date() },
   },
   { timestamps: true },

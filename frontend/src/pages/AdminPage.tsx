@@ -5,8 +5,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AButton, ALink, ActionMenu, AdminHeader, Panel, Segmented, Switch, useConfirm } from '../components/admin';
 import { Modal, initials } from '../components/crm';
 import { Alert, Badge, EmptyState, Field, Input, Select, Spinner, cn, errorMessage, LoadError } from '../components/ui';
-import { api, type FeatureKey, type LimitKey, type PlanInfo, type SubscriptionStatus, type Workspace, type WorkspaceStatus } from '../lib/api';
+import { api, type FeatureKey, type LimitKey, type Panel as AppPanel, type PlanInfo, type SubscriptionStatus, type Workspace, type WorkspaceStatus } from '../lib/api';
 import { formatDate } from '../lib/options';
+import { PANEL_INFO } from '../config/panels';
 import { NewPlanButton } from './admin/AdminRevenuePage';
 import { money } from './BillingPage';
 import { ActivityTab, LogList, type LogItem } from './admin/ActivityTab';
@@ -51,7 +52,7 @@ interface OpsRow {
 }
 
 export const STATUS_TONE = { setup: 'amber', active: 'green', suspended: 'red' } as const;
-export const SUB_TONE: Record<SubscriptionStatus, 'blue' | 'green' | 'amber' | 'red' | 'gray'> = { trialing: 'blue', active: 'green', past_due: 'amber', suspended: 'red', cancelled: 'gray', expired: 'red' };
+export const SUB_TONE: Record<SubscriptionStatus, 'blue' | 'green' | 'amber' | 'red' | 'gray'> = { unpaid: 'amber', trialing: 'blue', active: 'green', past_due: 'amber', suspended: 'red', cancelled: 'gray', expired: 'red' };
 
 function useStats() {
   return useQuery({ queryKey: ['admin', 'stats'], queryFn: () => api.get<Stats>('/admin/stats') });
@@ -60,11 +61,12 @@ function useStats() {
 function StatsRow() {
   const s = useStats().data;
   return (
-    <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+    <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <StatCard label="Users" value={s?.users} />
       <StatCard label="Businesses" value={s ? Object.values(s.workspaces).reduce((a, b) => a + b, 0) : undefined} />
       <StatCard label="Paying" value={s ? (s.subscriptions.active ?? 0) + (s.subscriptions.past_due ?? 0) : undefined} />
       <StatCard label="On trial" value={s?.subscriptions.trialing ?? (s ? 0 : undefined)} />
+      <StatCard label="Not paid yet" value={s?.subscriptions.unpaid ?? (s ? 0 : undefined)} />
       <StatCard label="MRR (est.)" value={s ? money(s.mrr, s.currency) : undefined} accent />
     </div>
   );
@@ -175,14 +177,17 @@ function TenantsTab() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [params] = useSearchParams();
-  const [status, setStatus] = useState<'' | WorkspaceStatus>((params.get('status') as WorkspaceStatus | null) ?? '');
+  const [status, setStatus] = useState<'' | 'unpaid' | WorkspaceStatus>((params.get('status') as WorkspaceStatus | null) ?? '');
+  const [panel, setPanel] = useState<'' | AppPanel>('');
   const [q, setQ] = useState('');
   const [managing, setManaging] = useState<AdminWorkspace | null>(null);
   const list = useQuery({
-    queryKey: ['admin', 'workspaces', status, q],
+    queryKey: ['admin', 'workspaces', status, panel, q],
     queryFn: () => {
       const p = new URLSearchParams();
-      if (status) p.set('status', status);
+      if (status === 'unpaid') p.set('unpaid', 'true');
+      else if (status) p.set('status', status);
+      if (panel) p.set('panel', panel);
       if (q.trim()) p.set('q', q.trim());
       return api.get<{ workspaces: AdminWorkspace[] }>(`/admin/workspaces?${p}`);
     },
@@ -208,7 +213,15 @@ function TenantsTab() {
     <Panel flush>
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3">
         <SearchInput value={q} onChange={setQ} placeholder="Search business, owner email or name…" />
-        <Segmented<'' | WorkspaceStatus>
+        <Select className="w-44" aria-label="Panel" value={panel} onChange={(e) => setPanel(e.target.value as typeof panel)}>
+          <option value="">All panels</option>
+          {Object.entries(PANEL_INFO).map(([k, i]) => (
+            <option key={k} value={k}>
+              {i.label}
+            </option>
+          ))}
+        </Select>
+        <Segmented<'' | 'unpaid' | WorkspaceStatus>
           value={status}
           onChange={setStatus}
           options={[
@@ -216,6 +229,7 @@ function TenantsTab() {
             { value: 'active', label: 'Active' },
             { value: 'setup', label: 'Setup' },
             { value: 'suspended', label: 'Suspended' },
+            { value: 'unpaid', label: 'Not paid yet' },
           ]}
         />
         {list.data && <span className="ml-auto text-xs text-slate-500">{list.data.workspaces.length} shown</span>}
@@ -253,7 +267,7 @@ function TenantsTab() {
                       <span className="min-w-0">
                         <span className="block truncate font-medium text-slate-900 group-hover:underline">{ws.name}</span>
                         <span className="block truncate text-xs text-slate-500">
-                          {ws.industry ?? 'No industry'} · {ws.country} · {ws.memberCount} member{ws.memberCount === 1 ? '' : 's'}
+                          {ws.panel === 'general' ? (ws.industry ?? 'No industry') : PANEL_INFO[ws.panel].label} · {ws.country} · {ws.memberCount} member{ws.memberCount === 1 ? '' : 's'}
                         </span>
                       </span>
                     </Link>
@@ -263,11 +277,11 @@ function TenantsTab() {
                     {ws.subscription ? (
                       <div className="flex flex-col items-start gap-1">
                         <span className="flex items-center gap-2">
-                          <span className="font-medium text-slate-800 capitalize">{ws.subscription.planCode}</span>
-                          <Badge tone={SUB_TONE[ws.subscription.status]}>{ws.subscription.status.replace('_', ' ')}</Badge>
+                          <span className="font-medium text-slate-800 capitalize">{ws.subscription.status === 'unpaid' ? 'No plan' : ws.subscription.planCode.replace('_', ' ')}</span>
+                          <Badge tone={SUB_TONE[ws.subscription.status]}>{ws.subscription.status === 'unpaid' ? 'not paid yet' : ws.subscription.status.replace('_', ' ')}</Badge>
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          {ws.subscription.status === 'trialing' && ws.subscription.trialEndsAt ? `Trial ends ${formatDate(ws.subscription.trialEndsAt)}` : `Renews ${formatDate(ws.subscription.currentPeriodEnd)}`}
+                          {ws.subscription.status === 'trialing' && ws.subscription.trialEndsAt ? `Trial ends ${formatDate(ws.subscription.trialEndsAt)}` : ws.subscription.status === 'unpaid' ? 'Opens after the first payment' : `Renews ${formatDate(ws.subscription.currentPeriodEnd)}`}
                         </span>
                       </div>
                     ) : (
@@ -337,7 +351,7 @@ export function ModalFooter({ children, note }: { children: ReactNode; note?: Re
   );
 }
 
-export function SubscriptionModal({ ws, onClose }: { ws: Pick<AdminWorkspace, 'id' | 'name' | 'subscription'>; onClose: () => void }) {
+export function SubscriptionModal({ ws, onClose }: { ws: Pick<AdminWorkspace, 'id' | 'name' | 'panel' | 'subscription'>; onClose: () => void }) {
   const queryClient = useQueryClient();
   const plans = useQuery({ queryKey: ['admin', 'plans'], queryFn: () => api.get<{ plans: AdminPlan[] }>('/admin/plans') });
   const [planCode, setPlanCode] = useState('');
@@ -373,7 +387,7 @@ export function SubscriptionModal({ ws, onClose }: { ws: Pick<AdminWorkspace, 'i
         <Field label="Plan" htmlFor="sm-plan">
           <Select id="sm-plan" value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
             <option value="">Keep current</option>
-            {plans.data?.plans.map((p) => (
+            {plans.data?.plans.filter((p) => p.panel === ws.panel || p.code === 'trial').map((p) => (
               <option key={p.code} value={p.code}>
                 {p.name}
               </option>
@@ -435,13 +449,14 @@ const LIMIT_ICON: Record<LimitKey, LucideIcon> = {
   apiRequestsPerMinute: Gauge,
   sequenceContactsPerMonth: ListOrdered,
 };
-export const FEATURES: FeatureKey[] = ['campaigns', 'flows', 'forms', 'ai', 'api'];
+export const FEATURES: FeatureKey[] = ['campaigns', 'flows', 'forms', 'ai', 'api', 'fees'];
 export const FEATURE_INFO: Record<FeatureKey, { label: string; icon: LucideIcon }> = {
   campaigns: { label: 'Broadcasts', icon: Megaphone },
   flows: { label: 'Flow builder', icon: Workflow },
   forms: { label: 'WhatsApp forms', icon: ClipboardList },
   ai: { label: 'AI agent', icon: Bot },
   api: { label: 'API & webhooks', icon: Code2 },
+  fees: { label: 'Fees & bills', icon: CreditCard },
 };
 
 function PlansTab() {
@@ -450,8 +465,9 @@ function PlansTab() {
   if (plans.isPending) return <Spinner />;
   if (plans.error) return <Alert>{errorMessage(plans.error)}</Alert>;
   const list = plans.data.plans;
-  // "Most popular": the public paid plan with the most businesses on it.
-  const popular = [...list].filter((p) => p.isPublic && p.priceMonthly > 0 && p.subscribers > 0).sort((a, b) => b.subscribers - a.subscribers)[0]?.code;
+  // "Most popular": the public paid plan of the panel with the most businesses on it.
+  const popularOf = (panel: AppPanel) => list.filter((p) => p.panel === panel && p.isPublic && p.priceMonthly > 0 && p.subscribers > 0).sort((a, b) => b.subscribers - a.subscribers)[0]?.code;
+  const popular = { general: popularOf('general'), education: popularOf('education'), clinic: popularOf('clinic') };
   const total = list.reduce((n, p) => n + p.subscribers, 0);
 
   return (
@@ -470,11 +486,17 @@ function PlansTab() {
           <strong className="font-semibold text-ink tabular-nums">{total}</strong> businesses subscribed
         </span>
       </div>
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        {list.map((p) => (
-          <PlanCard key={p.code} plan={p} popular={p.code === popular} share={total ? p.subscribers / total : 0} onEdit={() => setEditing(p)} />
-        ))}
-      </div>
+      {(Object.keys(PANEL_INFO) as AppPanel[]).map((panel) => (
+        <section key={panel} className="mb-8">
+          <h2 className="text-base font-semibold text-ink">{PANEL_INFO[panel].label}</h2>
+          <p className="mt-0.5 mb-4 text-sm text-slate-500">{panel === 'general' ? 'Sold to businesses that chose “Other business”. The free trial is used by every panel.' : `Sold only to ${PANEL_INFO[panel].short} workspaces.`}</p>
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+            {list.filter((p) => p.panel === panel).map((p) => (
+              <PlanCard key={p.code} plan={p} popular={p.code === popular[panel]} share={total ? p.subscribers / total : 0} onEdit={() => setEditing(p)} />
+            ))}
+          </div>
+        </section>
+      ))}
       <p className="mt-5 text-xs text-slate-500">Razorpay plans are created automatically the first time a plan is bought, and again after a price change. Paste a plan id only if you want to use one you made in the Razorpay dashboard.</p>
       {editing && <PlanModal plan={editing} onClose={() => setEditing(null)} />}
     </>

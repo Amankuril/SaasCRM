@@ -39,6 +39,10 @@ const platformSettingsSchema = new Schema(
       tone: { type: String, enum: ['info', 'warning', 'critical'], default: 'info' },
     },
     // Off: /signup refuses new accounts (invites still work).
+    // Off: a new business must choose and pay for a plan first. Trials already running are not touched.
+    freeTrialEnabled: { type: Boolean, default: true },
+    // Taken off the plan of the second industry panel (Education + Clinic) of the same owner.
+    secondPanelDiscountPct: { type: Number, default: 20, min: 0, max: 90 },
     signupsEnabled: { type: Boolean, default: true },
     // How many devices one business user can be logged in on at the same time.
     maxDevices: { type: Number, default: 2, min: 2, max: 20 },

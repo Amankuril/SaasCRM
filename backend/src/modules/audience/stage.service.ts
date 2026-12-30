@@ -2,7 +2,10 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { badRequest } from '../../lib/errors.js';
 import { Contact } from '../contacts/contact.model.js';
-import { PipelineStage, type StageDoc } from './stage.model.js';
+import { Workspace, type Panel } from '../workspaces/workspace.model.js';
+import { PipelineStage, STAGE_COLORS, type StageDoc } from './stage.model.js';
+
+type StageColor = (typeof STAGE_COLORS)[number];
 
 /** Contacts start in "new"; it can be renamed but not deleted. */
 export const ENTRY_STAGE = 'new';
@@ -20,6 +23,28 @@ const DEFAULTS = [
   { key: 'no_budget', name: 'No budget', color: 'violet' },
 ] as const;
 
+const PANEL_DEFAULTS: Record<Panel, readonly { key: string; name: string; color: StageColor }[]> = {
+  general: DEFAULTS,
+  education: [
+    { key: 'new', name: 'New', color: 'green' },
+    { key: 'contacted', name: 'Contacted', color: 'blue' },
+    { key: 'counselling', name: 'Counselling', color: 'indigo' },
+    { key: 'demo', name: 'Demo', color: 'amber' },
+    { key: 'negotiation', name: 'Negotiation', color: 'orange' },
+    { key: 'admitted', name: 'Admitted', color: 'teal' },
+    { key: 'lost', name: 'Lost', color: 'gray' },
+  ],
+  clinic: [
+    { key: 'new', name: 'New', color: 'green' },
+    { key: 'contacted', name: 'Contacted', color: 'blue' },
+    { key: 'booked', name: 'Booked', color: 'indigo' },
+    { key: 'visited', name: 'Visited', color: 'amber' },
+    { key: 'treatment_plan', name: 'Treatment plan', color: 'orange' },
+    { key: 'converted', name: 'Converted', color: 'teal' },
+    { key: 'lost', name: 'Lost', color: 'gray' },
+  ],
+};
+
 // Stages from before stages were customisable, kept when contacts still use them.
 const LEGACY_NAMES: Record<string, string> = { contacted: 'Contacted', qualified: 'Qualified', follow_up: 'Follow-up', converted: 'Converted', lost: 'Lost' };
 
@@ -29,9 +54,11 @@ export async function listStages(workspaceId: Types.ObjectId): Promise<StageDoc[
   if (stages.length) return stages;
 
   const used = (await Contact.distinct('lifecycleStage', { workspaceId })) as string[];
+  const workspace = await Workspace.findById(workspaceId).select('panel').lean();
+  const defaults = PANEL_DEFAULTS[(workspace?.panel ?? 'general') as Panel];
   const seed = [
-    ...DEFAULTS,
-    ...used.filter((k) => !DEFAULTS.some((d) => d.key === k)).map((key) => ({ key, name: LEGACY_NAMES[key] ?? key.replace(/_/g, ' '), color: 'gray' as const })),
+    ...defaults,
+    ...used.filter((k) => !defaults.some((d) => d.key === k)).map((key) => ({ key, name: LEGACY_NAMES[key] ?? key.replace(/_/g, ' '), color: 'gray' as const })),
   ];
   try {
     await PipelineStage.insertMany(

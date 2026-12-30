@@ -197,8 +197,10 @@ export const api = {
 
 // ---- Shared API types ----
 
-export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst';
-export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst'];
+export type Panel = 'general' | 'education' | 'clinic';
+export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant';
+/** Every role; a workspace offers only those of its panel (PANEL_ROLES). */
+export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant'];
 
 export type Permission =
   | 'workspace:read'
@@ -228,7 +230,18 @@ export type Permission =
   | 'calling:view'
   | 'calling:manage'
   | 'catalog:manage'
-  | 'orders:manage';
+  | 'orders:manage'
+  | 'fees:view'
+  | 'fees:link'
+  | 'fees:manage'
+  | 'students:view'
+  | 'students:manage'
+  | 'batches:manage'
+  | 'attendance:mark'
+  | 'patients:view'
+  | 'patients:manage'
+  | 'clinical:view'
+  | 'clinical:edit';
 
 export interface User {
   id: string;
@@ -250,6 +263,8 @@ export interface Workspace {
   slug: string;
   timezone: string;
   country: string;
+  /** Industry panel; fixed when the workspace is created. */
+  panel: Panel;
   industry: string | null;
   currency: string;
   status: WorkspaceStatus;
@@ -261,6 +276,8 @@ export interface Workspace {
 
 export interface WorkspaceSummary extends Workspace {
   role: Role;
+  lastUsedAt?: string | null;
+  plan?: { name: string; status: SubscriptionStatus } | null;
 }
 
 export interface WorkspaceContextPayload {
@@ -271,9 +288,9 @@ export interface WorkspaceContextPayload {
   supportAccess?: boolean;
 }
 
-export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'expired';
+export type SubscriptionStatus = 'unpaid' | 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'expired';
 export type LimitKey = 'contacts' | 'seats' | 'monthlyMessages' | 'activeFlows' | 'forms' | 'aiRepliesPerMonth' | 'apiRequestsPerMinute' | 'sequenceContactsPerMonth';
-export type FeatureKey = 'campaigns' | 'flows' | 'forms' | 'ai' | 'api';
+export type FeatureKey = 'campaigns' | 'flows' | 'forms' | 'ai' | 'api' | 'fees';
 
 export interface SubscriptionSummary {
   planCode: string;
@@ -993,6 +1010,7 @@ export interface DeveloperCatalog {
 
 export interface PlanInfo {
   code: string;
+  panel: Panel;
   name: string;
   description: string;
   currency: string;
@@ -1011,6 +1029,7 @@ export interface SubscriptionInfo {
   status: SubscriptionStatus;
   access: boolean;
   cycle: 'monthly' | 'yearly';
+  discountPct: number;
   currentPeriodStart: string;
   currentPeriodEnd: string;
   trialEndsAt: string | null;
@@ -1018,7 +1037,7 @@ export interface SubscriptionInfo {
   cancelAtPeriodEnd: boolean;
   endedAt: string | null;
   provider: 'razorpay' | 'sandbox' | 'manual' | 'wallet' | 'none';
-  pending: { planCode: string; cycle: string; checkoutUrl: string; providerSubscriptionId: string; createdAt: string } | null;
+  pending: { planCode: string; cycle: string; checkoutUrl: string; providerSubscriptionId: string; discountPct: number; createdAt: string } | null;
   lastPaymentAt: string | null;
 }
 
@@ -1062,6 +1081,8 @@ export interface BillingOverview {
   plan: PlanInfo;
   usage: Record<Exclude<LimitKey, 'apiRequestsPerMinute'>, number> & { apiRequests: number };
   plans: PlanInfo[];
+  /** Percent off a plan bought now: the second industry panel of the same owner. */
+  discountPct: number;
   provider: 'razorpay' | 'sandbox';
   razorpayKeyId: string | null;
   invoices: InvoiceInfo[];

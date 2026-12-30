@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../lib/api';
 import { COUNTRIES, CURRENCIES, INDUSTRIES, browserTimeZone, timeZones } from '../lib/options';
 import { Alert, Button, Field, Input, Select, errorMessage, fieldError } from './ui';
@@ -23,11 +23,17 @@ export function WorkspaceForm({
   initial,
   submitLabel,
   disabled = false,
+  showIndustry = true,
+  children,
   onSubmit,
 }: {
   initial: WorkspaceFormValues;
   submitLabel: string;
   disabled?: boolean;
+  /** Off when the panel already says the industry. */
+  showIndustry?: boolean;
+  /** Shown between the fields and the button. */
+  children?: ReactNode;
   onSubmit: (values: WorkspaceFormValues) => Promise<void>;
 }) {
   const [values, setValues] = useState(initial);
@@ -57,14 +63,14 @@ export function WorkspaceForm({
       <Field label="Business name" htmlFor="ws-name" error={fieldError(error, 'name')}>
         <Input id="ws-name" required disabled={disabled} value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Sharma Dental Clinic" />
       </Field>
-      <Field label="Industry" htmlFor="ws-industry" error={fieldError(error, 'industry')}>
+      {showIndustry && <Field label="Industry" htmlFor="ws-industry" error={fieldError(error, 'industry')}>
         <Select id="ws-industry" disabled={disabled} value={values.industry} onChange={(e) => set('industry', e.target.value)}>
           <option value="">Select an industry</option>
           {INDUSTRIES.map((i) => (
             <option key={i}>{i}</option>
           ))}
         </Select>
-      </Field>
+      </Field>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Country" htmlFor="ws-country" error={fieldError(error, 'country')}>
           <Select
@@ -98,6 +104,7 @@ export function WorkspaceForm({
           ))}
         </Select>
       </Field>
+      {children}
       {!disabled && (
         <Button type="submit" loading={saving}>
           {submitLabel}

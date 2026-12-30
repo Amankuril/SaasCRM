@@ -11,7 +11,8 @@ type RealtimeEvent =
   | { type: 'appointments.changed' }
   | { type: 'templates.changed' }
   | { type: 'reminders.changed' }
-  | { type: 'orders.changed' };
+  | { type: 'orders.changed' }
+  | { type: 'panel.changed' };
 
 /**
  * Live updates for the current workspace. The server only sends "something
@@ -31,7 +32,7 @@ export function useRealtime(workspaceId: string) {
     // Signals sent while we were disconnected are lost: refetch everything once on
     // reconnect, and poll while the socket is down so the inbox never goes stale.
     const refreshAll = () => {
-      for (const key of ['conversations', 'conversation-counts', 'conversation', 'timeline', 'messages', 'contacts', 'templates', 'template-sync', 'reminders']) {
+      for (const key of ['conversations', 'conversation-counts', 'conversation', 'timeline', 'messages', 'contacts', 'templates', 'template-sync', 'reminders', 'education', 'clinic-panel', 'fees']) {
         void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
       }
     };
@@ -69,7 +70,7 @@ export function useRealtime(workspaceId: string) {
       if (event.type === 'contacts.changed') {
         void queryClient.invalidateQueries({ queryKey: ['contacts', workspaceId] });
         void queryClient.invalidateQueries({ queryKey: ['tags', workspaceId] });
-        void queryClient.invalidateQueries({ queryKey: ['audience', workspaceId] });
+        for (const key of ['audience', 'education', 'clinic-panel']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
         return;
       }
       if (event.type === 'tasks.changed') {
@@ -77,7 +78,7 @@ export function useRealtime(workspaceId: string) {
         return;
       }
       if (event.type === 'appointments.changed') {
-        void queryClient.invalidateQueries({ queryKey: ['appointments', workspaceId] });
+        for (const key of ['appointments', 'education', 'clinic-panel']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
         return;
       }
       // Approvals reach every template picker (broadcasts, flows, inbox…) at once.
@@ -88,6 +89,10 @@ export function useRealtime(workspaceId: string) {
       }
       if (event.type === 'orders.changed') {
         for (const key of ['orders', 'order', 'products', 'notifications']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
+        return;
+      }
+      if (event.type === 'panel.changed') {
+        for (const key of ['education', 'clinic-panel', 'fees']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
         return;
       }
       if (event.type === 'reminders.changed') {

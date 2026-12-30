@@ -6,8 +6,10 @@ import { conflict } from '../../lib/errors.js';
 import { parse } from '../../lib/validate.js';
 import { FEATURE_KEYS, Invoice, LIMIT_KEYS, Plan, Subscription } from '../billing/billing.model.js';
 import { toPublicPlan } from '../billing/billing.routes.js';
+import { planPrice } from '../billing/billing.service.js';
+import type { BillingCycle } from '../billing/provider.js';
 import { ensurePlans } from '../billing/plans.js';
-import { Workspace } from '../workspaces/workspace.model.js';
+import { PANELS, Workspace } from '../workspaces/workspace.model.js';
 import { adminLog } from './admin.service.js';
 import { escapeRegex } from './adminUsers.routes.js';
 
@@ -29,7 +31,7 @@ adminRevenueRouter.get('/revenue', async (req, res) => {
 
   const [plans, subRows, daily, byPlan, previous, failed, churned, trialsStarted, renewals] = await Promise.all([
     Plan.find().lean(),
-    Subscription.aggregate<{ _id: { status: string; plan: string; cycle: string }; n: number }>([{ $group: { _id: { status: '$status', plan: '$planCode', cycle: '$cycle' }, n: { $sum: 1 } } }]).option(x),
+    Subscription.aggregate<{ _id: { status: string; plan: string; cycle: BillingCycle; off: number | null }; n: number }>([{ $group: { _id: { status: '$status', plan: '$planCode', cycle: '$cycle', off: '$discountPct' }, n: { $sum: 1 } } }]).option(x),
     Invoice.aggregate<{ _id: string; amount: number; n: number }>([
       { $match: { status: 'paid', paidAt: { $gte: from } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$paidAt' } }, amount: { $sum: '$amount' }, n: { $sum: 1 } } },
@@ -38,7 +40,7 @@ adminRevenueRouter.get('/revenue', async (req, res) => {
     Invoice.aggregate<{ _id: null; amount: number }>([{ $match: { status: 'paid', paidAt: { $gte: prevFrom, $lt: from } } }, { $group: { _id: null, amount: { $sum: '$amount' } } }]).option(x),
     Invoice.aggregate<{ _id: null; amount: number; n: number }>([{ $match: { status: 'failed', createdAt: { $gte: from } } }, { $group: { _id: null, amount: { $sum: '$amount' }, n: { $sum: 1 } } }]).option(x),
     Subscription.countDocuments({ status: { $in: ['cancelled', 'suspended'] }, endedAt: { $gte: from }, planCode: { $ne: 'trial' } }).setOptions(x),
-    Subscription.countDocuments({ createdAt: { $gte: from } }).setOptions(x),
+    Subscription.countDocuments({ createdAt: { $gte: from }, trialEndsAt: { $ne: null } }).setOptions(x),
     Subscription.find({ status: 'active', provider: { $ne: 'none' }, currentPeriodEnd: { $gte: now, $lte: new Date(now.getTime() + 14 * DAY) } })
       .setOptions(x)
       .sort({ currentPeriodEnd: 1 })
@@ -47,6 +49,11 @@ adminRevenueRouter.get('/revenue', async (req, res) => {
   ]);
 
   const planOf = new Map(plans.map((p) => [p.code, p]));
+  // Every panel has a "Growth": say whose.
+  const planName = (code: string) => {
+    const p = planOf.get(code);
+    return p && p.panel && p.panel !== 'general' ? `${p.name} (${p.panel === 'education' ? 'Education' : 'Clinic'})` : (p?.name ?? code);
+  };
   let mrr = 0;
   let paying = 0;
   let trialing = 0;
@@ -57,7 +64,7 @@ adminRevenueRouter.get('/revenue', async (req, res) => {
     if (r._id.status === 'past_due') pastDue += r.n;
     const p = planOf.get(r._id.plan);
     if (!p || !(r._id.status === 'active' || r._id.status === 'past_due') || p.priceMonthly === 0) continue;
-    const monthly = r.n * (r._id.cycle === 'yearly' ? p.priceYearly / 12 : p.priceMonthly);
+    const monthly = r.n * (planPrice(p, r._id.cycle, r._id.off ?? 0) / (r._id.cycle === 'yearly' ? 12 : 1));
     mrr += monthly;
     paying += r.n;
     const row = mix.get(p.code) ?? { customers: 0, mrr: 0 };
@@ -89,16 +96,16 @@ adminRevenueRouter.get('/revenue', async (req, res) => {
     churned,
     trialsStarted,
     series,
-    byPlan: byPlan.map((p) => ({ planCode: p._id, planName: planOf.get(p._id)?.name ?? (p._id === 'date_reminders' ? 'Date reminders' : p._id), amount: p.amount, payments: p.n })),
-    planMix: [...mix.entries()].map(([code, v]) => ({ planCode: code, planName: planOf.get(code)?.name ?? code, customers: v.customers, mrr: Math.round(v.mrr) })).sort((a, b) => b.mrr - a.mrr),
+    byPlan: byPlan.map((p) => ({ planCode: p._id, planName: p._id === 'date_reminders' ? 'Date reminders' : planName(p._id), amount: p.amount, payments: p.n })),
+    planMix: [...mix.entries()].map(([code, v]) => ({ planCode: code, planName: planName(code), customers: v.customers, mrr: Math.round(v.mrr) })).sort((a, b) => b.mrr - a.mrr),
     renewals: renewals.map((r) => {
       const p = planOf.get(r.planCode);
       return {
         workspaceId: r.workspaceId.toString(),
         workspaceName: nameOf.get(r.workspaceId.toString()) ?? 'Deleted business',
-        planName: p?.name ?? r.planCode,
+        planName: planName(r.planCode),
         cycle: r.cycle,
-        amount: p ? (r.cycle === 'yearly' ? p.priceYearly : p.priceMonthly) : 0,
+        amount: p ? planPrice(p, r.cycle as BillingCycle, r.discountPct ?? 0) : 0,
         renewsAt: r.currentPeriodEnd,
         cancelAtPeriodEnd: r.cancelAtPeriodEnd,
       };
@@ -178,6 +185,8 @@ const planCreateSchema = z.object({
   /** Limits and features start as a copy of this plan. */
   copyFrom: z.string().trim().min(1),
   isPublic: z.boolean().default(false),
+  /** Default: the panel of the plan it is copied from. */
+  panel: z.enum(PANELS).optional(),
 });
 
 /** A new plan (e.g. a custom enterprise deal). Limits and features are copied from an existing plan, then edited. */
@@ -191,6 +200,7 @@ adminRevenueRouter.post('/plans', async (req, res) => {
   const from = source.toObject();
   const plan = await Plan.create({
     code: input.code,
+    panel: input.panel ?? from.panel ?? 'general',
     name: input.name,
     description: input.description,
     priceMonthly: input.priceMonthly,

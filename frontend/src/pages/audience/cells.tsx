@@ -1,3 +1,4 @@
+import { canChat } from '../../config/panels';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlarmClock, Check, ChevronDown, Plus, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
@@ -95,7 +96,7 @@ export function OwnerCell({ row, editable }: { row: AudienceRow; editable: boole
         {editable && members.data && <ChevronDown className="size-3 shrink-0 text-slate-400" />}
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} width={220}>
-        {[{ userId: null, name: 'Unassigned' }, ...(members.data ?? []).filter((m) => m.role !== 'analyst')].map((m) => (
+        {[{ userId: null, name: 'Unassigned' }, ...(members.data ?? []).filter((m) => canChat(m.role))].map((m) => (
           <button
             key={m.userId ?? 'none'}
             type="button"
@@ -224,7 +225,7 @@ export function FollowUpDialog({ contactId, contactName, onClose }: { contactId:
                   <Select aria-label="Assign to" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
                     <option value="">Anyone</option>
                     {members.data
-                      .filter((m) => m.role !== 'analyst')
+                      .filter((m) => canChat(m.role))
                       .map((m) => (
                         <option key={m.userId} value={m.userId}>
                           {m.name}

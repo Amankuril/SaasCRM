@@ -1,5 +1,7 @@
 import {
+  Banknote,
   BarChart3,
+  BookOpen,
   BellRing,
   Blocks,
   Bot,
@@ -11,6 +13,8 @@ import {
   Contact,
   CreditCard,
   FileText,
+  Filter,
+  GraduationCap,
   LayoutDashboard,
   ListOrdered,
   Megaphone,
@@ -22,12 +26,17 @@ import {
   ScrollText,
   Settings,
   ShoppingCart,
+  RotateCcw,
+  Stethoscope,
   Target,
+  UserCheck,
+  UsersRound,
   Workflow,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import type { Permission } from '../lib/api';
+import { isLimitedRole } from '../config/panels';
+import type { Panel, Permission, Role } from '../lib/api';
 
 /** One tool of the business app. The rail, the full menu, the top tabs and every page banner read this list. */
 export interface NavItem {
@@ -38,6 +47,8 @@ export interface NavItem {
   /** One line about what the tool is for, shown in its banner. */
   purpose: string;
   permission?: Permission;
+  /** Also in the menu of roles that see only one corner of the app (teacher, doctor, accountant). */
+  limited?: Role[];
   badge?: 'inbox';
   /** Other sections (path under the workspace) that also belong to this tool. */
   also?: string[];
@@ -92,6 +103,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Workspace',
     items: [
+      { to: 'team', label: 'Team', icon: UsersRound, permission: 'members:read', purpose: 'Who can use this workspace, and what each person may do.' },
       { to: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, purpose: 'Your WhatsApp number, its health and its profile.' },
       { to: 'developer', label: 'Developers', icon: Code2, permission: 'developer:manage', purpose: 'API keys and webhooks for your own systems.' },
       { to: 'billing', label: 'Billing & usage', icon: CreditCard, purpose: 'Your plan, wallet, invoices and limits.' },
@@ -102,28 +114,81 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   },
 ];
 
-const ITEMS = NAV.flatMap((g) => g.items);
-const find = (to: string) => ITEMS.find((i) => i.to === to)!;
+type Groups = { section: string; items: NavItem[] }[];
+const TODAY = (purpose: string): NavItem => ({ to: '', label: 'Today', icon: LayoutDashboard, purpose, limited: ['teacher', 'doctor', 'accountant'] });
+const OVERVIEW: NavItem = { to: 'overview', label: 'WhatsApp dashboard', icon: MessageCircle, purpose: 'Messages, leads, calls and appointments at a glance.' };
 
+/** Industry modules, on top of everything in NAV. Each page lives in modules/education, modules/clinic or modules/fees. */
+const PANEL_NAV: Record<Exclude<Panel, 'general'>, Groups> = {
+  education: [
+    { section: 'Overview', items: [TODAY('Enquiries, follow-ups, demos, attendance and fees of the day.'), OVERVIEW] },
+    {
+      section: 'Institute',
+      items: [
+        { to: 'education/admissions', label: 'Admissions', icon: Filter, permission: 'students:manage', purpose: 'Every enquiry, from the first message to admission.' },
+        { to: 'education/students', label: 'Students', icon: GraduationCap, permission: 'students:view', limited: ['teacher', 'accountant'], purpose: 'Student profiles, parents, documents and fee ledger.' },
+        { to: 'education/batches', label: 'Courses & batches', icon: BookOpen, permission: 'students:view', limited: ['teacher'], purpose: 'Courses, batch timings, seats and teachers.' },
+        { to: 'education/attendance', label: 'Attendance', icon: UserCheck, permission: 'attendance:mark', limited: ['teacher'], purpose: 'Mark a batch in seconds and tell parents who was absent.' },
+        { to: 'education/tests', label: 'Tests', icon: ClipboardList, permission: 'attendance:mark', limited: ['teacher'], purpose: 'Enter marks and send them to parents.' },
+        { to: 'fees', label: 'Fees', icon: Banknote, permission: 'fees:view', limited: ['accountant'], purpose: 'Installments, payments, receipts and pending fees.' },
+        { to: 'education/reports', label: 'Institute reports', icon: BarChart3, permission: 'batches:manage', purpose: 'Admissions by source, counsellors, collection and batch occupancy.' },
+      ],
+    },
+  ],
+  clinic: [
+    { section: 'Overview', items: [TODAY('The OPD queue, new leads and collection of the day.'), OVERVIEW] },
+    {
+      section: 'Clinic',
+      items: [
+        { to: 'practice/leads', label: 'Leads', icon: Filter, permission: 'patients:manage', purpose: 'Every enquiry, from the first message to treatment.' },
+        { to: 'practice/queue', label: 'OPD queue', icon: Stethoscope, permission: 'patients:view', limited: ['doctor'], purpose: 'Tokens, walk-ins, check-in and who is waiting.' },
+        { to: 'practice/patients', label: 'Patients', icon: UsersRound, permission: 'patients:view', limited: ['doctor', 'accountant'], purpose: 'Patients, families, visits and reports.' },
+        { to: 'fees', label: 'Billing', icon: Banknote, permission: 'fees:view', limited: ['accountant'], purpose: 'Bills, part payments, receipts, refunds and dues.' },
+        { to: 'practice/packages', label: 'Packages', icon: Package, permission: 'patients:manage', purpose: 'Treatment packages and the sessions left in each.' },
+        { to: 'practice/recall', label: 'Recall', icon: RotateCcw, permission: 'patients:manage', purpose: 'Follow-up visits that are due, reviews and reports ready.' },
+        { to: 'practice/reports', label: 'Clinic reports', icon: BarChart3, permission: 'batches:manage', purpose: 'Visits by source, doctors, collection and no-shows.' },
+      ],
+    },
+  ],
+};
+
+/** Shared tools under the name people of that industry use. */
+const RENAMED: Record<Panel, Record<string, string>> = {
+  general: {},
+  education: { 'audience/appointments': 'Demo & counselling slots', catalog: 'Course catalog' },
+  clinic: {},
+};
+const rename = (panel: Panel, item: NavItem): NavItem => (RENAMED[panel][item.to] ? { ...item, label: RENAMED[panel][item.to]! } : item);
+
+const MENUS: Record<Panel, Groups> = {
+  general: NAV,
+  education: [...PANEL_NAV.education, ...NAV.slice(1).map((g) => ({ ...g, items: g.items.map((i) => rename('education', i)) }))],
+  clinic: [...PANEL_NAV.clinic, ...NAV.slice(1)],
+};
+export const menuOf = (panel: Panel): Groups => MENUS[panel];
+
+/** Whether this person's menu has the tool. */
+export const inMenu = (item: NavItem, role: Role, permissions: Permission[]): boolean =>
+  (!item.permission || permissions.includes(item.permission)) && (!isLimitedRole(role) || !!item.limited?.includes(role));
+
+const tabs = (panel: Panel, list: [to: string, label: string][]) => list.map(([to, label]) => ({ item: MENUS[panel].flatMap((g) => g.items).find((i) => i.to === to)!, label }));
 /** The tools people open all day, as pills on top (and in the bottom bar on phones). */
-export const TOP_TABS: { item: NavItem; label: string }[] = [
-  { item: find(''), label: 'Dashboard' },
-  { item: find('inbox'), label: 'Inbox' },
-  { item: find('audience'), label: 'Leads' },
-  { item: find('audience/appointments'), label: 'Calendar' },
-  { item: find('calling'), label: 'Calling' },
-  { item: find('analytics'), label: 'Reports' },
-];
+export const TOP_TABS: Record<Panel, { item: NavItem; label: string }[]> = {
+  general: tabs('general', [['', 'Dashboard'], ['inbox', 'Inbox'], ['audience', 'Leads'], ['audience/appointments', 'Calendar'], ['calling', 'Calling'], ['analytics', 'Reports']]),
+  education: tabs('education', [['', 'Today'], ['education/admissions', 'Admissions'], ['inbox', 'Inbox'], ['education/students', 'Students'], ['education/attendance', 'Attendance'], ['fees', 'Fees'], ['calling', 'Calling']]),
+  clinic: tabs('clinic', [['', 'Today'], ['practice/leads', 'Leads'], ['inbox', 'Inbox'], ['practice/queue', 'Queue'], ['practice/patients', 'Patients'], ['fees', 'Billing'], ['calling', 'Calling']]),
+};
 
 /** The tool a path belongs to: the longest match wins, so Appointments is not read as Audience. */
-export function currentTool(pathname: string): NavItem | null {
+export function currentTool(pathname: string, panel: Panel = 'general'): NavItem | null {
+  const items = MENUS[panel].flatMap((g) => g.items);
   const rest = /^\/w\/[^/]+\/?(.*)$/.exec(pathname)?.[1];
   if (rest === undefined) return null;
-  if (!rest) return find('');
+  if (!rest) return items[0]!;
   const inside = (to: string) => !!to && (rest === to || rest.startsWith(`${to}/`));
   let best: NavItem | null = null;
   let length = 0;
-  for (const item of ITEMS) {
+  for (const item of items) {
     for (const to of [item.to, ...(item.also ?? [])]) {
       if (inside(to) && to.length > length) [best, length] = [item, to.length];
     }

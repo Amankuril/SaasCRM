@@ -5,6 +5,7 @@ import { confirmThen } from '../../components/confirm';
 import { Alert, Badge, Button, Card, Field, Input, LinkButton, LoadError, PageHeader, Select, Spinner, Toggle, errorMessage } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
+import { useMembers } from '../../lib/hooks';
 import { useRmSettings, when } from './shared';
 
 interface Hours { days: number[]; start: string; end: string; breakStart: string; breakEnd: string }
@@ -23,7 +24,7 @@ interface Settings {
 }
 interface Clinic {
   settings: Settings;
-  doctors: { id: string; name: string; specialty: string; branch: string; active: boolean }[];
+  doctors: { id: string; name: string; specialty: string; branch: string; active: boolean; /** Clinic panel only: who signs in as this doctor. */ userId?: string | null }[];
   services: { id: string; name: string; durationMinutes: number; price: number | null; doctorIds: string[]; bookable: boolean; active: boolean }[];
   blocked: { id: string; doctorId: string | null; from: string; to: string; reason: string }[];
 }
@@ -38,7 +39,7 @@ export function ClinicSetupPage() {
 }
 
 function Setup({ data }: { data: Clinic }) {
-  const { workspace } = useWorkspace();
+  const { workspace, can } = useWorkspace();
   const qc = useQueryClient();
   const base = `/workspaces/${workspace.id}/clinic`;
   const refresh = () => void qc.invalidateQueries({ queryKey: ['clinic', workspace.id] });
@@ -53,8 +54,11 @@ function Setup({ data }: { data: Clinic }) {
   const addBlock = useMutation({ mutationFn: () => api.post(`${base}/blocked`, { doctorId: block.doctorId || null, from: new Date(block.from).toISOString(), to: new Date(block.to).toISOString(), reason: block.reason }), onSuccess: () => (setBlock({ doctorId: '', from: '', to: '', reason: '' }), refresh()) });
   const del = useMutation({ meta: { done: 'Deleted' }, mutationFn: (path: string) => api.delete(`${base}/${path}`), onSuccess: refresh });
   const updSvcDoctors = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: Clinic['services'][number]) => api.put(`${base}/services/${p.id}`, { name: p.name, durationMinutes: p.durationMinutes, price: p.price, doctorIds: p.doctorIds, bookable: p.bookable, active: p.active }), onSuccess: refresh });
+  const linkable = workspace.panel === 'clinic' && can('members:manage');
+  const logins = (useMembers(workspace.id, linkable).data ?? []).filter((m) => m.role === 'doctor' || m.role === 'owner');
+  const link = useMutation({ meta: { done: 'Saved' }, mutationFn: (p: { id: string; userId: string | null }) => api.put(`${base}/doctors/${p.id}/login`, { userId: p.userId }), onSuccess: refresh });
   const statuses = rm?.integration.statuses ?? [];
-  const err = save.error ?? addDoc.error ?? addSvc.error ?? addBlock.error ?? del.error ?? updSvcDoctors.error;
+  const err = save.error ?? addDoc.error ?? addSvc.error ?? addBlock.error ?? del.error ?? link.error ?? updSvcDoctors.error;
 
   return (
     <>
@@ -67,10 +71,17 @@ function Setup({ data }: { data: Clinic }) {
             {data.doctors.map((d) => (
               <li key={d.id} className="flex items-center gap-3 py-2">
                 <span className="flex-1"><span className="font-medium">{d.name}</span> {d.specialty && <span className="text-slate-500">· {d.specialty}</span>}</span>
+                {linkable && (
+                  <Select className="w-44" aria-label={`Login of ${d.name}`} disabled={link.isPending} value={d.userId ?? ''} onChange={(e) => link.mutate({ id: d.id, userId: e.target.value || null })}>
+                    <option value="">No login</option>
+                    {logins.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+                  </Select>
+                )}
                 <Button variant="ghost" aria-label={`Remove ${d.name}`} onClick={() => confirmThen(`Remove ${d.name}?`, () => del.mutate(`doctors/${d.id}`))}><Trash2 className="size-4" /></Button>
               </li>
             ))}
           </ul>
+          {linkable && data.doctors.length > 0 && <p className="mt-1 text-xs text-slate-500">Choose the login of each doctor, so they see their own patients. Invite doctors on the Team page with the Doctor role first.</p>}
           <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), addDoc.mutate())}>
             <Input className="w-56" placeholder="Name" value={doc.name} onChange={(e) => setDoc({ ...doc, name: e.target.value })} aria-label="Staff name" required />
             <Input className="w-56" placeholder="Role or speciality (optional)" value={doc.specialty} onChange={(e) => setDoc({ ...doc, specialty: e.target.value })} aria-label="Specialty" />

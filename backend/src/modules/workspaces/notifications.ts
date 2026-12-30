@@ -8,7 +8,7 @@ import { Contact } from '../contacts/contact.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { ReminderSend } from '../reminders/reminder.model.js';
 import { RmEmployee, RmIntegration } from '../rmdialer/rm.model.js';
-import { can, type Role } from '../roles.js';
+import { can, seesOwnOnly, type Role } from '../roles.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { getConnection } from '../whatsapp/connection.service.js';
 import type { NoticeGroup } from './notificationGroups.js';
@@ -79,7 +79,7 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
   }
   // Leads and follow-ups in Calling, for whoever may see them. Agents hear about their own.
   if (can(person.role, 'calling:view')) {
-    const own = person.role === 'agent';
+    const own = seesOwnOnly(person.role);
     const employee = own ? await RmEmployee.findOne({ workspaceId, userId: person.userId }).select('rmUserId').lean() : null;
     const [due, uncalled] = await Promise.all([
       FollowUp.find({ workspaceId, status: 'open', dueAt: { $lt: now }, ...(own ? { assigneeId: person.userId } : {}) }).select('dueAt').sort({ dueAt: -1 }).limit(100).lean(),

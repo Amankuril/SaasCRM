@@ -1,0 +1,204 @@
+import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
+
+const id = Schema.Types.ObjectId;
+
+/** Where an enquiry came from. Reports group by these. */
+export const ENQUIRY_SOURCES = ['whatsapp', 'facebook_ad', 'google_ad', 'website', 'walk_in', 'call', 'referral', 'other'] as const;
+export type EnquirySource = (typeof ENQUIRY_SOURCES)[number];
+
+/** Money is in the currency's smallest unit. */
+const courseSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    fee: { type: Number, required: true, min: 0 },
+    /** Shown as typed: "6 months", "1 year". */
+    duration: { type: String, trim: true, maxlength: 60, default: '' },
+    description: { type: String, trim: true, maxlength: 1000, default: '' },
+    active: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+courseSchema.plugin(tenantScoped);
+courseSchema.index({ workspaceId: 1, name: 1 });
+export type CourseDoc = HydratedDocument<InferSchemaType<typeof courseSchema>>;
+export const Course = model('EduCourse', courseSchema);
+
+const batchSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    courseId: { type: id, ref: 'EduCourse', required: true },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    teacherId: { type: id, ref: 'User', default: null },
+    room: { type: String, trim: true, maxlength: 60, default: '' },
+    seats: { type: Number, required: true, min: 1, max: 5000 },
+    /** Weekly classes, wall-clock time of the workspace. day: 0 = Sunday. */
+    slots: { type: [new Schema({ day: { type: Number, min: 0, max: 6, required: true }, start: { type: String, required: true }, end: { type: String, required: true } }, { _id: false })], default: [] },
+    /** YYYY-MM-DD */
+    startDate: { type: String, required: true },
+    endDate: { type: String, default: null },
+    status: { type: String, enum: ['active', 'closed'], default: 'active' },
+    /** Taken seats. Checked and written in one step, so a batch never goes over its seats. The enrolments say who is in the batch. */
+    seatHolders: { type: [new Schema({ studentId: { type: id, required: true }, at: { type: Date, required: true } }, { _id: false })], default: [] },
+  },
+  { timestamps: true },
+);
+batchSchema.plugin(tenantScoped);
+batchSchema.index({ workspaceId: 1, status: 1, courseId: 1 });
+batchSchema.index({ workspaceId: 1, teacherId: 1 });
+export type BatchDoc = HydratedDocument<InferSchemaType<typeof batchSchema>>;
+export const Batch = model('EduBatch', batchSchema);
+
+/** One person's interest in one course. The person's number, chats and calls stay on the contact. */
+const enquirySchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    contactId: { type: id, ref: 'Contact', required: true },
+    /** Empty = the contact themselves. */
+    studentName: { type: String, trim: true, maxlength: 120, default: '' },
+    courseId: { type: id, ref: 'EduCourse', default: null },
+    source: { type: String, enum: ENQUIRY_SOURCES, default: 'other' },
+    ownerId: { type: id, ref: 'User', default: null },
+    /** Key of a pipeline stage (audience/stage.service). */
+    stage: { type: String, required: true, default: 'new' },
+    status: { type: String, enum: ['open', 'admitted', 'lost'], default: 'open' },
+    /** contact + course + student while open: the same enquiry is never open twice. */
+    openKey: { type: String, default: null },
+    note: { type: String, trim: true, maxlength: 2000, default: '' },
+    lostReason: { type: String, trim: true, maxlength: 300, default: '' },
+    referredBy: { type: id, ref: 'EduStudent', default: null },
+    studentId: { type: id, ref: 'EduStudent', default: null },
+    stageAt: { type: Date, default: () => new Date() },
+    closedAt: { type: Date, default: null },
+    createdBy: { type: id, ref: 'User', default: null },
+  },
+  { timestamps: true },
+);
+enquirySchema.plugin(tenantScoped);
+enquirySchema.index({ workspaceId: 1, openKey: 1 }, { unique: true, partialFilterExpression: { openKey: { $type: 'string' } } });
+enquirySchema.index({ workspaceId: 1, status: 1, stage: 1, stageAt: -1 });
+enquirySchema.index({ workspaceId: 1, contactId: 1 });
+enquirySchema.index({ workspaceId: 1, createdAt: -1 });
+export type EnquiryDoc = HydratedDocument<InferSchemaType<typeof enquirySchema>>;
+export const Enquiry = model('EduEnquiry', enquirySchema);
+export const openKeyOf = (contactId: unknown, courseId: unknown, studentName: string): string => `${String(contactId)}:${courseId ? String(courseId) : '-'}:${studentName.trim().toLowerCase()}`;
+
+const studentSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    number: { type: Number, required: true },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    /** The parent (or the student): gets every message and pays the fees. */
+    contactId: { type: id, ref: 'Contact', required: true },
+    guardianName: { type: String, trim: true, maxlength: 120, default: '' },
+    guardianRelation: { type: String, trim: true, maxlength: 40, default: '' },
+    /** The student's own number, if different. */
+    phone: { type: String, default: null },
+    /** YYYY-MM-DD */
+    birthDate: { type: String, default: null },
+    address: { type: String, trim: true, maxlength: 500, default: '' },
+    status: { type: String, enum: ['active', 'completed', 'left'], default: 'active' },
+    joinedOn: { type: String, required: true },
+    enquiryId: { type: id, ref: 'EduEnquiry', default: null },
+    referredBy: { type: id, ref: 'EduStudent', default: null },
+    events: { type: [new Schema({ at: { type: Date, required: true }, kind: { type: String, enum: ['event', 'note', 'complaint'], required: true }, text: { type: String, required: true, maxlength: 2000 }, by: { type: String, default: null } }, { _id: false })], default: [] },
+  },
+  { timestamps: true },
+);
+studentSchema.plugin(tenantScoped);
+studentSchema.index({ workspaceId: 1, number: 1 }, { unique: true });
+studentSchema.index({ workspaceId: 1, status: 1, name: 1 });
+studentSchema.index({ workspaceId: 1, contactId: 1 });
+export type StudentDoc = HydratedDocument<InferSchemaType<typeof studentSchema>>;
+export const Student = model('EduStudent', studentSchema);
+
+/** A student in a course. A renewal or a next course is a new one. */
+const enrolmentSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    studentId: { type: id, ref: 'EduStudent', required: true },
+    courseId: { type: id, ref: 'EduCourse', required: true },
+    batchId: { type: id, ref: 'EduBatch', default: null },
+    status: { type: String, enum: ['active', 'completed', 'left'], default: 'active' },
+    startedOn: { type: String, required: true },
+    endedOn: { type: String, default: null },
+    endReason: { type: String, trim: true, maxlength: 300, default: '' },
+    /** What was agreed at admission; the bills are made from it. Null = no fee plan. */
+    plan: {
+      type: new Schema({ fee: Number, discount: Number, discountReason: String, installments: [new Schema({ amount: Number, dueDate: String }, { _id: false })] }, { _id: false }),
+      default: null,
+    },
+    /** False until every bill of the plan exists. */
+    billed: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+enrolmentSchema.plugin(tenantScoped);
+enrolmentSchema.index({ workspaceId: 1, studentId: 1, courseId: 1 }, { unique: true, partialFilterExpression: { status: 'active' } });
+enrolmentSchema.index({ workspaceId: 1, batchId: 1, status: 1 });
+export type EnrolmentDoc = HydratedDocument<InferSchemaType<typeof enrolmentSchema>>;
+export const Enrolment = model('EduEnrolment', enrolmentSchema);
+
+/**
+ * One admission being made. There are no database transactions, so its key (the enquiry, or
+ * the form) fixes the ids up front: a double click or a retry after a crash continues the
+ * same admission and never starts a second one.
+ */
+const admissionSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    key: { type: String, required: true },
+    studentId: { type: id, required: true },
+    enrolmentId: { type: id, required: true },
+    lockUntil: { type: Date, default: null },
+    done: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+admissionSchema.plugin(tenantScoped);
+admissionSchema.index({ workspaceId: 1, key: 1 }, { unique: true });
+admissionSchema.index({ workspaceId: 1, enrolmentId: 1 });
+export type AdmissionDoc = HydratedDocument<InferSchemaType<typeof admissionSchema>>;
+export const Admission = model('EduAdmission', admissionSchema);
+
+export const MARKS = ['present', 'absent', 'late'] as const;
+const attendanceSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    batchId: { type: id, ref: 'EduBatch', required: true },
+    /** YYYY-MM-DD */
+    day: { type: String, required: true },
+    marks: { type: [new Schema({ studentId: { type: id, required: true }, status: { type: String, enum: MARKS, required: true } }, { _id: false })], default: [] },
+    /** Students whose parent already got the absent message for this day. */
+    alerted: { type: [id], default: [] },
+    takenBy: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+attendanceSchema.plugin(tenantScoped);
+attendanceSchema.index({ workspaceId: 1, batchId: 1, day: 1 }, { unique: true });
+attendanceSchema.index({ workspaceId: 1, day: 1 });
+attendanceSchema.index({ workspaceId: 1, 'marks.studentId': 1, day: 1 });
+export const Attendance = model('EduAttendance', attendanceSchema);
+
+const testSchema = new Schema(
+  {
+    workspaceId: workspaceIdField,
+    batchId: { type: id, ref: 'EduBatch', required: true },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    day: { type: String, required: true },
+    maxMarks: { type: Number, required: true, min: 1, max: 10_000 },
+    /** marks null = did not take the test. */
+    results: { type: [new Schema({ studentId: { type: id, required: true }, marks: { type: Number, default: null } }, { _id: false })], default: [] },
+    /** Whose parent got the current marks. A corrected mark can be sent again. */
+    sent: { type: [id], default: [] },
+    by: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+testSchema.plugin(tenantScoped);
+testSchema.index({ workspaceId: 1, batchId: 1, day: -1 });
+testSchema.index({ workspaceId: 1, 'results.studentId': 1 });
+export type TestDoc = HydratedDocument<InferSchemaType<typeof testSchema>>;
+export const Test = model('EduTest', testSchema);

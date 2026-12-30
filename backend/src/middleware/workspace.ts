@@ -1,9 +1,10 @@
 import type { RequestHandler } from 'express';
 import { AppError, forbidden, notFound } from '../lib/errors.js';
 import { objectId } from '../lib/validate.js';
-import { can, type Permission, type Role } from '../modules/roles.js';
+import { assertAccess } from '../modules/billing/billing.service.js';
+import { can, reaches, type Permission, type Role } from '../modules/roles.js';
 import { WorkspaceMember } from '../modules/workspaces/member.model.js';
-import { Workspace } from '../modules/workspaces/workspace.model.js';
+import { Workspace, type Panel } from '../modules/workspaces/workspace.model.js';
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -33,6 +34,26 @@ export const loadWorkspace: RequestHandler = async (req, _res, next) => {
   req.workspace = workspace;
   req.membership = membership;
   req.supportAccess = support;
+  next();
+};
+
+/** The industry modules exist only in their own panel. */
+export function requirePanel(...panels: Panel[]): RequestHandler {
+  return (req, _res, next) => {
+    if (!panels.includes((req.workspace!.panel ?? 'general') as Panel)) throw forbidden('This is not part of your panel.', 'WRONG_PANEL');
+    next();
+  };
+}
+
+/** Without an active plan, records stay readable but nothing can be added or changed. */
+export const requirePlanForChanges: RequestHandler = async (req, _res, next) => {
+  if (!READ_METHODS.has(req.method)) await assertAccess(req.workspace!._id);
+  next();
+};
+
+/** Teachers, doctors and accountants reach only their part of the API. */
+export const limitRoleArea: RequestHandler = (req, _res, next) => {
+  if (!reaches(req.membership!.role as Role, req.path)) throw forbidden();
   next();
 };
 

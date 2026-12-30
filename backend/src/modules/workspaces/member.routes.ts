@@ -5,7 +5,8 @@ import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { User } from '../auth/user.model.js';
-import { ROLES, can, canAssignRole, type Role } from '../roles.js';
+import { ROLES, can, canAssignRole, rolesFor, type Role } from '../roles.js';
+import type { Panel } from './workspace.model.js';
 import { WorkspaceMember } from './member.model.js';
 
 const updateRoleSchema = z.object({ role: z.enum(ROLES) });
@@ -40,6 +41,7 @@ memberRouter.patch('/:memberId', requirePermission('members:manage'), async (req
 
   if (target.userId.equals(req.user!._id)) throw badRequest('CANNOT_CHANGE_OWN_ROLE', 'You cannot change your own role.');
   if (target.role === 'owner' && actorRole !== 'owner') throw forbidden('Only an owner can change another owner.');
+  if (!rolesFor((req.workspace!.panel ?? 'general') as Panel).includes(newRole)) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { role: ['This role is not part of this panel.'] });
   if (!canAssignRole(actorRole, newRole)) throw forbidden('You cannot assign this role.');
   if (target.role === 'owner' && newRole !== 'owner') await assertNotLastOwner(req.workspace!._id);
 

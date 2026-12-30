@@ -17,10 +17,21 @@ import {
   type SubscriptionStatus,
   type UsageMetric,
 } from './billing.model.js';
+import { User } from '../auth/user.model.js';
+import { Workspace } from '../workspaces/workspace.model.js';
 import { TRIAL_PLAN, ensurePlans } from './plans.js';
 import type { BillingCycle, BillingProviderEvent } from './provider.js';
 
 const DAY = 86_400_000;
+
+/** Price in paise after the discount the subscription was bought with. */
+export function planPrice(plan: Pick<PlanDoc, 'priceMonthly' | 'priceYearly'>, cycle: BillingCycle, discountPct = 0): number {
+  const price = cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly;
+  return Math.round((price * (100 - discountPct)) / 100);
+}
+
+/** Plans a workspace of this panel can buy (plans from before panels have no panel). */
+export const plansOf = (panel: string | null | undefined) => ({ panel: !panel || panel === 'general' ? { $in: ['general', null] } : panel });
 /** A Razorpay renewal that hasn't reported back this long after period end counts as failed. */
 const RENEWAL_SLACK_MS = 3 * DAY;
 
@@ -38,6 +49,42 @@ export async function getPlan(code: string): Promise<PlanDoc> {
   // A plan removed from the catalog: fall back to the trial limits rather than crash.
   logger.error({ code }, 'Subscription references a missing plan');
   return (await Plan.findOne({ code: TRIAL_PLAN }))!;
+}
+
+async function trialOpen(userId: Types.ObjectId, workspaceId: Types.ObjectId | null): Promise<boolean> {
+  const { platformSettings } = await import('../admin/admin.service.js');
+  if ((await platformSettings()).freeTrialEnabled === false) return false;
+  return !(await Workspace.exists({ createdBy: userId, _id: { $ne: workspaceId } }));
+}
+
+/** What the next workspace this person creates starts with: a free trial, or a payment. */
+export async function trialOffer(userId: Types.ObjectId): Promise<{ trial: boolean; trialDays: number }> {
+  const [open, claimed, plan] = await Promise.all([trialOpen(userId, null), User.exists({ _id: userId, trialUsedAt: { $ne: null } }), getPlan(TRIAL_PLAN)]);
+  return { trial: open && !claimed, trialDays: plan.trialDays };
+}
+
+/**
+ * First subscription of a new workspace. Only a person's first business gets the free
+ * trial, and only while the platform offers one; otherwise it opens after the first payment.
+ */
+export async function startSubscription(workspaceId: Types.ObjectId, userId: Types.ObjectId): Promise<void> {
+  // Claimed on the user, so two workspaces made at the same moment share one trial.
+  const claimed = (await trialOpen(userId, workspaceId)) && (await User.updateOne({ _id: userId, trialUsedAt: null }, { $set: { trialUsedAt: new Date() } })).modifiedCount === 1;
+  if (claimed) return void (await getSubscription(workspaceId));
+  const now = new Date();
+  await Subscription.create({ workspaceId, planCode: TRIAL_PLAN, status: 'unpaid', currentPeriodStart: now, currentPeriodEnd: now });
+}
+
+/** Discount for this workspace's next plan purchase: the owner already pays for the other industry panel. */
+export async function secondPanelDiscount(workspace: { _id: Types.ObjectId; panel?: string | null; createdBy: Types.ObjectId }): Promise<number> {
+  if (!workspace.panel || workspace.panel === 'general') return 0;
+  const others = await Workspace.find({ createdBy: workspace.createdBy, _id: { $ne: workspace._id }, panel: workspace.panel === 'education' ? 'clinic' : 'education' }).select('_id').lean();
+  if (!others.length) return 0;
+  // Full-price panels only, so two panels never discount each other.
+  const paid = await Subscription.exists({ workspaceId: { $in: others.map((w) => w._id) }, status: 'active', planCode: { $ne: TRIAL_PLAN }, provider: { $ne: 'none' }, discountPct: { $in: [0, null] } });
+  if (!paid) return 0;
+  const { platformSettings } = await import('../admin/admin.service.js');
+  return (await platformSettings()).secondPanelDiscountPct ?? 0;
 }
 
 /** The workspace's subscription, created as a trial on first use. Time-based transitions are applied. */
@@ -149,6 +196,7 @@ function pick<K extends string>(source: unknown, keys: readonly K[]): Partial<Re
 }
 
 const STATUS_MESSAGE: Record<string, string> = {
+  unpaid: 'Choose a plan on the Billing page to start using this panel.',
   expired: 'Your free trial has ended. Choose a plan on the Billing page to keep sending messages.',
   suspended: 'Your subscription payment is overdue. Update payment on the Billing page to keep sending messages.',
   cancelled: 'Your subscription has ended. Choose a plan on the Billing page to keep sending messages.',
@@ -168,12 +216,12 @@ export async function hasAccess(workspaceId: Types.ObjectId): Promise<boolean> {
   return (await getEntitlements(workspaceId)).access;
 }
 
-const FEATURE_NAMES: Record<FeatureKey, string> = { campaigns: 'Broadcasts', flows: 'Flows', forms: 'WhatsApp Forms', ai: 'The AI agent', api: 'API access and webhooks' };
+const FEATURE_NAMES: Record<FeatureKey, string> = { campaigns: 'Broadcasts', flows: 'Flows', forms: 'WhatsApp Forms', ai: 'The AI agent', api: 'API access and webhooks', fees: 'Fees and billing' };
 
 export async function assertFeature(workspaceId: Types.ObjectId, feature: FeatureKey): Promise<Entitlements> {
   const e = await assertAccess(workspaceId);
   if (!e.features[feature]) {
-    throw new AppError(402, 'FEATURE_NOT_IN_PLAN', `${FEATURE_NAMES[feature]} ${feature === 'api' ? 'are' : 'is'} not included in the ${e.plan.name} plan. Upgrade on the Billing page.`, { feature, plan: e.plan.code });
+    throw new AppError(402, 'FEATURE_NOT_IN_PLAN', `${FEATURE_NAMES[feature]} ${feature === 'api' || feature === 'fees' ? 'are' : 'is'} not included in the ${e.plan.name} plan. Upgrade on the Billing page.`, { feature, plan: e.plan.code });
   }
   return e;
 }
@@ -264,7 +312,7 @@ export async function recordInvoice(
       number: await nextInvoiceNumber(sub.workspaceId as unknown as Types.ObjectId),
       planCode: plan.code,
       cycle: sub.cycle,
-      amount: opts.amount ?? (sub.cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly),
+      amount: opts.amount ?? planPrice(plan, sub.cycle as BillingCycle, sub.discountPct ?? 0),
       currency: opts.currency ?? plan.currency,
       status: opts.status,
       periodStart: sub.currentPeriodStart,
@@ -315,9 +363,10 @@ export async function applyProviderEvent(provider: string, event: BillingProvide
       sub.set({
         planCode: sub.pending!.planCode,
         cycle: sub.pending!.cycle,
+        discountPct: sub.pending!.discountPct ?? 0,
         provider,
         providerSubscriptionId: event.providerSubscriptionId,
-        pending: { planCode: null, cycle: null, providerSubscriptionId: null, checkoutUrl: null, createdAt: null },
+        pending: { planCode: null, cycle: null, discountPct: 0, providerSubscriptionId: null, checkoutUrl: null, createdAt: null },
       });
     } else if (!isCurrent) {
       return true; // an old, replaced subscription
@@ -346,7 +395,7 @@ export async function applyProviderEvent(provider: string, event: BillingProvide
     }
   } else if (!isCurrent) {
     // Failures/cancellations of an unpaid checkout or an old subscription don't touch access.
-    if (isPending && (event.type === 'cancelled' || event.type === 'halted')) sub.set({ pending: { planCode: null, cycle: null, providerSubscriptionId: null, checkoutUrl: null, createdAt: null } });
+    if (isPending && (event.type === 'cancelled' || event.type === 'halted')) sub.set({ pending: { planCode: null, cycle: null, discountPct: 0, providerSubscriptionId: null, checkoutUrl: null, createdAt: null } });
   } else if (event.type === 'payment_failed') {
     const plan = await getPlan(sub.planCode);
     if (sub.status === 'active') sub.set({ status: 'past_due', graceEndsAt: new Date(now.getTime() + plan.graceDays * DAY) });
@@ -381,7 +430,7 @@ export async function adminUpdateSubscription(
     const plan = await Plan.findOne({ code: input.planCode });
     if (!plan) throw new AppError(400, 'VALIDATION_ERROR', 'Some fields are invalid.', { planCode: ['Unknown plan.'] });
     sub.planCode = plan.code;
-    if (plan.code !== TRIAL_PLAN && sub.status === 'trialing') sub.set({ status: 'active', provider: 'manual', trialEndsAt: null, currentPeriodStart: now, currentPeriodEnd: addCycle(now, input.cycle ?? 'monthly') });
+    if (plan.code !== TRIAL_PLAN && ['trialing', 'unpaid'].includes(sub.status)) sub.set({ status: 'active', provider: 'manual', trialEndsAt: null, currentPeriodStart: now, currentPeriodEnd: addCycle(now, input.cycle ?? 'monthly') });
   }
   if (input.cycle) sub.cycle = input.cycle;
   if (input.status) {
@@ -395,7 +444,7 @@ export async function adminUpdateSubscription(
   }
   if (input.extendDays) {
     const ms = input.extendDays * DAY;
-    if (sub.status === 'trialing' || (sub.status === 'expired' && sub.planCode === TRIAL_PLAN)) {
+    if (sub.status === 'trialing' || sub.status === 'unpaid' || (sub.status === 'expired' && sub.planCode === TRIAL_PLAN)) {
       const base = sub.trialEndsAt && sub.trialEndsAt > now ? sub.trialEndsAt : now;
       sub.set({ status: 'trialing', trialEndsAt: new Date(base.getTime() + ms), currentPeriodEnd: new Date(base.getTime() + ms), endedAt: null });
     } else {

@@ -10,6 +10,8 @@ import { brandName } from '../../lib/branding';
 interface PlatformSettings {
   announcement: { active: boolean; text: string; tone: 'info' | 'warning' | 'critical' };
   signupsEnabled: boolean;
+  freeTrialEnabled: boolean;
+  secondPanelDiscountPct: number;
   maxDevices: number;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -85,6 +87,27 @@ export function SettingsTab() {
         <div className="-m-5 divide-y divide-slate-100 text-sm">
           <SettingRow title="Allow new sign-ups" text="Off: the sign-up page refuses new accounts. Invites to existing businesses still work.">
             <Switch label="Allow new sign-ups" checked={form.signupsEnabled} disabled={save.isPending} onChange={(v) => save.mutate({ signupsEnabled: v })} />
+          </SettingRow>
+          <SettingRow title="Free trial" text="On: a person's first business starts with a free trial. Off: every new business pays before it opens. Trials that are already running finish normally.">
+            <Switch label="Free trial" checked={form.freeTrialEnabled} disabled={save.isPending} onChange={(v) => save.mutate({ freeTrialEnabled: v })} />
+          </SettingRow>
+          <SettingRow title="Second panel discount" text="Percent off for an owner who already pays for Education or Clinic and buys the other one. 0 means no discount. Applies to new purchases.">
+            <Input
+              key={form.secondPanelDiscountPct}
+              type="number"
+              min={0}
+              max={90}
+              aria-label="Second panel discount in percent"
+              className="w-24"
+              defaultValue={form.secondPanelDiscountPct}
+              disabled={save.isPending}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              onBlur={(e) => {
+                const pct = Math.round(Number(e.target.value));
+                if (e.target.value === '' || !(pct >= 0 && pct <= 90)) e.target.value = String(form.secondPanelDiscountPct);
+                else if (pct !== form.secondPanelDiscountPct) save.mutate({ secondPanelDiscountPct: pct });
+              }}
+            />
           </SettingRow>
           <SettingRow title="Devices per user" text="How many devices one business user can stay logged in on. Over the limit, the login asks which device to log out.">
             <Select aria-label="Devices per user" className="w-24" value={form.maxDevices} disabled={save.isPending} onChange={(e) => save.mutate({ maxDevices: Number(e.target.value) })}>

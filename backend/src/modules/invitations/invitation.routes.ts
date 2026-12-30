@@ -2,7 +2,7 @@ import { appName } from '../admin/admin.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
-import { AppError, conflict, forbidden, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { generateOpaqueToken, hashToken } from '../../lib/tokens.js';
 import { emailSchema, objectId, parse } from '../../lib/validate.js';
 import { requireAuth } from '../../middleware/auth.js';
@@ -11,9 +11,9 @@ import { mailer } from '../../services/mailer.js';
 import { audit } from '../audit/audit.service.js';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { User } from '../auth/user.model.js';
-import { ROLES, canAssignRole, type Role } from '../roles.js';
+import { ROLES, canAssignRole, rolesFor, type Role } from '../roles.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
-import { Workspace, toPublicWorkspace } from '../workspaces/workspace.model.js';
+import { Workspace, toPublicWorkspace, type Panel } from '../workspaces/workspace.model.js';
 import { INVITE_TTL_DAYS, Invitation, invitationStatus, type InvitationDoc } from './invitation.model.js';
 
 const createSchema = z.object({ email: emailSchema, role: z.enum(ROLES) });
@@ -46,6 +46,7 @@ invitationRouter.get('/', async (req, res) => {
 invitationRouter.post('/', async (req, res) => {
   const { email, role } = parse(createSchema, req.body);
   const workspace = req.workspace!;
+  if (!rolesFor((workspace.panel ?? 'general') as Panel).includes(role)) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { role: ['This role is not part of this panel.'] });
   if (!canAssignRole(req.membership!.role as Role, role)) throw forbidden('You cannot invite someone with this role.');
 
   const existingUser = await User.findOne({ email }).lean();

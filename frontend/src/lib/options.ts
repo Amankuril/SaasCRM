@@ -6,6 +6,11 @@ export const ROLE_INFO: Record<Role, { label: string; description: string }> = {
   manager: { label: 'Manager', description: 'Views reports, assigns chats and supervises agents.' },
   agent: { label: 'Agent', description: 'Handles assigned conversations.' },
   analyst: { label: 'Analyst', description: 'Read-only access to dashboards and reports.' },
+  counsellor: { label: 'Counsellor', description: 'Works on enquiries, demos and admissions, and sends payment links.' },
+  teacher: { label: 'Teacher', description: 'Sees only their own batches: marks attendance and test marks.' },
+  receptionist: { label: 'Reception', description: 'Works on leads, appointments, patients and payment links. No medical notes.' },
+  doctor: { label: 'Doctor', description: 'Sees only their own patients, visits and prescriptions.' },
+  accountant: { label: 'Accountant', description: 'Fees, bills, payments and refunds only.' },
 };
 
 export const COUNTRIES: { code: string; name: string; currency: string }[] = [

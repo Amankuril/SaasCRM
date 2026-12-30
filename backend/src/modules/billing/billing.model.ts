@@ -1,19 +1,22 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { PANELS } from '../workspaces/workspace.model.js';
 import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 
 /** Numeric plan limits. `null` = unlimited. */
 export const LIMIT_KEYS = ['contacts', 'seats', 'monthlyMessages', 'activeFlows', 'forms', 'aiRepliesPerMonth', 'apiRequestsPerMinute', 'sequenceContactsPerMonth'] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
-export const FEATURE_KEYS = ['campaigns', 'flows', 'forms', 'ai', 'api'] as const;
+export const FEATURE_KEYS = ['campaigns', 'flows', 'forms', 'ai', 'api', 'fees'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 const limitsShape = Object.fromEntries(LIMIT_KEYS.map((k) => [k, { type: Number, default: null, min: 0 }])) as Record<LimitKey, { type: NumberConstructor; default: null; min: number }>;
-const featuresShape = Object.fromEntries(FEATURE_KEYS.map((k) => [k, { type: Boolean, default: false }])) as Record<FeatureKey, { type: BooleanConstructor; default: boolean }>;
+const featuresShape = Object.fromEntries(FEATURE_KEYS.map((k) => [k, { type: Boolean, default: k === 'fees' }])) as Record<FeatureKey, { type: BooleanConstructor; default: boolean }>;
 
 /** Platform-wide plan catalog (not tenant-owned). Edited by platform admins. */
 const planSchema = new Schema(
   {
     code: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // Which kind of workspace can buy it. Plans from before panels have no value and are general.
+    panel: { type: String, enum: PANELS, default: 'general' },
     name: { type: String, required: true, trim: true, maxlength: 60 },
     description: { type: String, trim: true, maxlength: 300, default: '' },
     currency: { type: String, default: 'INR' },
@@ -32,15 +35,18 @@ const planSchema = new Schema(
     providerPlanIds: { monthly: { type: String, default: null }, yearly: { type: String, default: null } },
     // Price (paise) each Razorpay plan was created for. Set when the plan was created automatically:
     // a price change then creates a fresh Razorpay plan. Null for ids pasted by an admin.
+    // Razorpay plans made for a discounted price: "monthly_279920" -> plan id.
+    discountedPlanIds: { type: Schema.Types.Mixed, default: () => ({}) },
     providerPlanAmounts: { monthly: { type: Number, default: null }, yearly: { type: Number, default: null } },
   },
-  { timestamps: true },
+  { timestamps: true, minimize: false },
 );
 
 export type PlanDoc = HydratedDocument<InferSchemaType<typeof planSchema>>;
 export const Plan = model('Plan', planSchema);
 
-export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'expired'] as const;
+/** unpaid: created without a free trial, waiting for the first payment. */
+export const SUBSCRIPTION_STATUSES = ['unpaid', 'trialing', 'active', 'past_due', 'suspended', 'cancelled', 'expired'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 /** Statuses with full access. Everything else is read-only for messaging. */
 export const ACCESS_STATUSES = new Set<SubscriptionStatus>(['trialing', 'active', 'past_due']);
@@ -59,6 +65,8 @@ const subscriptionSchema = new Schema(
     graceEndsAt: { type: Date, default: null },
     cancelAtPeriodEnd: { type: Boolean, default: false },
     endedAt: { type: Date, default: null },
+    // Second-panel discount this plan was bought with; renewals keep it.
+    discountPct: { type: Number, default: 0, min: 0, max: 90 },
     provider: { type: String, enum: ['razorpay', 'sandbox', 'manual', 'wallet', 'none'], default: 'none' },
     providerSubscriptionId: { type: String, default: null },
     providerCustomerId: { type: String, default: null },
@@ -66,6 +74,7 @@ const subscriptionSchema = new Schema(
     pending: {
       planCode: { type: String, default: null },
       cycle: { type: String, default: null },
+      discountPct: { type: Number, default: 0 },
       providerSubscriptionId: { type: String, default: null },
       checkoutUrl: { type: String, default: null },
       createdAt: { type: Date, default: null },

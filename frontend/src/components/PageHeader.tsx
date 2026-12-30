@@ -1,7 +1,8 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { currentTool } from '../layouts/nav';
+import { WorkspaceContext } from '../layouts/workspaceContext';
 import { cn } from './ui';
 
 /**
@@ -28,7 +29,7 @@ export function PageHeader({
   className?: string;
 }) {
   const { pathname } = useLocation();
-  const tool = currentTool(pathname);
+  const tool = currentTool(pathname, useContext(WorkspaceContext)?.workspace.panel);
   const Icon = icon ?? tool?.icon;
   const home = /^\/w\/[^/]+/.exec(pathname)?.[0];
   const toolPath = tool ? `${home}${tool.to ? `/${tool.to}` : ''}` : '';

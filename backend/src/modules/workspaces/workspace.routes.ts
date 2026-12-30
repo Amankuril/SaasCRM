@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { parse, timezoneSchema } from '../../lib/validate.js';
-import { loadWorkspace, requirePermission } from '../../middleware/workspace.js';
+import { limitRoleArea, loadWorkspace, requirePanel, requirePermission, requirePlanForChanges } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { auditRouter } from '../audit/audit.routes.js';
 import { invitationRouter } from '../invitations/invitation.routes.js';
@@ -14,7 +14,7 @@ import { sequenceRouter } from '../sequences/sequence.routes.js';
 import { fbAdsRouter } from '../fbads/fbads.routes.js';
 import { fbLeadsRouter } from '../fbads/fbleads.routes.js';
 import { billingRouter } from '../billing/billing.routes.js';
-import { getEntitlements } from '../billing/billing.service.js';
+import { getEntitlements, trialOffer } from '../billing/billing.service.js';
 import { developerRouter } from '../developer/developer.routes.js';
 import { contactRouter } from '../contacts/contact.routes.js';
 import { flowRouter } from '../flows/flow.routes.js';
@@ -30,8 +30,14 @@ import { contactListRouter } from '../contacts/contactList.routes.js';
 import { audienceRouter, customFieldRouter, followUpRouter, stageRouter } from '../audience/audience.routes.js';
 import { autoReplyRouter } from '../autoreplies/autoReply.routes.js';
 import { connectionRouter } from '../whatsapp/connection.routes.js';
+import { WorkspaceMember } from './member.model.js';
+import { educationRouter } from '../education/education.routes.js';
+import { practiceRouter } from '../practice/practice.routes.js';
+import { feesRouter } from '../fees/fees.routes.js';
+import { panelRouter } from '../panel/panel.routes.js';
+import { privateFileRouter } from '../panel/privateFile.routes.js';
 import { memberRouter } from './member.routes.js';
-import { toPublicWorkspace } from './workspace.model.js';
+import { PANELS, toPublicWorkspace } from './workspace.model.js';
 import { createWorkspace, listUserWorkspaces, workspaceContext } from './workspace.service.js';
 import { sheetsRouter } from '../integrations/sheets.routes.js';
 import { calendarRouter } from '../integrations/calendar.routes.js';
@@ -58,7 +64,7 @@ const workspaceFields = {
   industry: z.string().trim().max(60).nullish(),
 };
 
-const createSchema = z.object(workspaceFields);
+const createSchema = z.object({ ...workspaceFields, panel: z.enum(PANELS).default('general') });
 const updateSchema = z
   .object({ ...workspaceFields, language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'Choose a language.') })
   .partial()
@@ -71,6 +77,11 @@ workspacesRouter.get('/', async (req, res) => {
   res.json({ workspaces: await listUserWorkspaces(req.user!._id) });
 });
 
+/** Whether the next workspace starts with a free trial. */
+workspacesRouter.get('/offer', async (req, res) => {
+  res.json(await trialOffer(req.user!._id));
+});
+
 workspacesRouter.post('/', async (req, res) => {
   const input = parse(createSchema, req.body);
   const workspace = await createWorkspace(req.user!, input);
@@ -80,9 +91,10 @@ workspacesRouter.post('/', async (req, res) => {
 
 // Everything below is scoped to one workspace the user is a member of.
 const scoped = Router({ mergeParams: true });
-workspacesRouter.use('/:workspaceId', loadWorkspace, scoped);
+workspacesRouter.use('/:workspaceId', loadWorkspace, limitRoleArea, scoped);
 
 scoped.get('/', requirePermission('workspace:read'), async (req, res) => {
+  if (!req.supportAccess) await WorkspaceMember.updateOne({ _id: req.membership!._id, workspaceId: req.workspace!._id }, { $set: { lastUsedAt: new Date() } });
   const e = await getEntitlements(req.workspace!._id);
   const s = e.subscription;
   res.json({
@@ -154,6 +166,13 @@ scoped.use('/forms', formRouter);
 scoped.use('/developer', developerRouter);
 scoped.use('/billing', billingRouter);
 scoped.use('/analytics', analyticsRouter);
+// Industry panels.
+const industry = requirePanel('education', 'clinic');
+scoped.use('/education', requirePanel('education'), requirePlanForChanges, educationRouter);
+scoped.use('/practice', requirePanel('clinic'), requirePlanForChanges, practiceRouter);
+scoped.use('/fees', industry, requirePlanForChanges, feesRouter);
+scoped.use('/panel', industry, requirePlanForChanges, panelRouter);
+scoped.use('/private-files', industry, requirePlanForChanges, privateFileRouter);
 scoped.use('/reports', reportsRouter);
 scoped.use('/dashboard', dashboardRouter);
 scoped.use('/reminders', reminderRouter);

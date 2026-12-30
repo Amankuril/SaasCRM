@@ -19,7 +19,7 @@ import { Message } from '../messages/message.model.js';
 import { queueOutboundMessage } from '../messages/message.service.js';
 import { credentialsOf, getConnection } from '../whatsapp/connection.service.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
-import { can, type Role } from '../roles.js';
+import { can, rolesWith, type Role } from '../roles.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { CONVERSATION_STATUSES, Conversation, type ConversationDoc } from './conversation.model.js';
 import { canViewAll, findVisibleConversation, notify, visibilityFilter } from './conversation.service.js';
@@ -270,7 +270,7 @@ conversationRouter.get('/counts', async (req, res) => {
 
 /** Teammates who can be @mentioned or assigned (any role that can reply). */
 conversationRouter.get('/team', async (req, res) => {
-  const members = await WorkspaceMember.find({ workspaceId: req.workspace!._id, role: { $ne: 'analyst' } }).lean();
+  const members = await WorkspaceMember.find({ workspaceId: req.workspace!._id, role: { $in: rolesWith('messages:send') } }).lean();
   const users = await User.find({ _id: { $in: members.map((m) => m.userId) }, status: 'active' }).select('name email').lean();
   res.json({ team: users.map((u) => ({ id: u._id.toString(), name: u.name, email: u.email })) });
 });
@@ -506,7 +506,7 @@ function canReply(req: Req, conv: ConversationDoc): boolean {
 
 async function assertAssignable(workspaceId: Types.ObjectId, userId: Types.ObjectId) {
   const member = await WorkspaceMember.findOne({ workspaceId, userId }).lean();
-  if (!member || member.role === 'analyst') throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { assigneeId: ['Choose a team member who can reply.'] });
+  if (!member || !can(member.role as Role, 'messages:send')) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { assigneeId: ['Choose a team member who can reply.'] });
 }
 
 /** Opens, parks or resolves a chat (the caller saves it). Resolving records the cycle for reports. */

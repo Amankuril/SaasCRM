@@ -1,0 +1,55 @@
+import { Router } from 'express';
+import { Types } from 'mongoose';
+import { z } from 'zod';
+import { badRequest, notFound } from '../../lib/errors.js';
+import { parse } from '../../lib/validate.js';
+import { requirePermission } from '../../middleware/workspace.js';
+import { audit } from '../audit/audit.service.js';
+import { MessageTemplate } from '../templates/template.model.js';
+import type { TemplateComponent } from '../whatsapp/provider/types.js';
+import type { Panel } from '../workspaces/workspace.model.js';
+import { PanelSettings } from './panel.model.js';
+import { PANEL_MESSAGES, panelSettings, panelTemplateProblem, type PanelMessageKey } from './panel.messages.js';
+
+/** Mounted at /api/workspaces/:workspaceId/panel. */
+export const panelRouter = Router({ mergeParams: true });
+
+async function view(workspace: { _id: Types.ObjectId; panel?: string | null }) {
+  const [s, templates] = await Promise.all([panelSettings(workspace._id), MessageTemplate.find({ workspaceId: workspace._id, status: 'APPROVED' }).sort({ name: 1 }).select('name language components').lean()]);
+  const fitting = (key: PanelMessageKey) => templates.filter((t) => !panelTemplateProblem(key, t.components as TemplateComponent[])).map((t) => ({ id: String(t._id), name: t.name, language: t.language }));
+  const messages = (Object.keys(PANEL_MESSAGES) as PanelMessageKey[])
+    .filter((k) => (PANEL_MESSAGES[k].panels as readonly Panel[]).includes(workspace.panel as Panel))
+    .map((key) => ({ key, label: PANEL_MESSAGES[key].label, text: PANEL_MESSAGES[key].text, values: PANEL_MESSAGES[key].values, enabled: !s.off.includes(key), templateId: s.templates.get(key)?.toString() ?? null, options: fitting(key) }));
+  return { messages, reviewUrl: s.reviewUrl };
+}
+
+panelRouter.get('/settings', requirePermission('fees:view'), async (req, res) => {
+  res.json(await view(req.workspace!));
+});
+
+const schema = z.object({
+  reviewUrl: z.string().trim().max(500).url('Paste the full https:// link.').startsWith('https://', 'Use an https:// link.').or(z.literal('')).optional(),
+  messages: z.record(z.string(), z.object({ enabled: z.boolean(), templateId: z.string().regex(/^[a-f0-9]{24}$/).nullable() })).optional(),
+});
+
+panelRouter.patch('/settings', requirePermission('workspace:update'), async (req, res) => {
+  const body = parse(schema, req.body);
+  const workspaceId = req.workspace!._id;
+  const s = await panelSettings(workspaceId);
+  const off = new Set(s.off);
+  const templates = new Map(s.templates);
+  for (const [key, m] of Object.entries(body.messages ?? {})) {
+    if (!(key in PANEL_MESSAGES)) throw notFound('Message not found.');
+    if (m.templateId) {
+      const t = await MessageTemplate.findOne({ _id: m.templateId, workspaceId }).lean();
+      const problem = !t ? 'Template not found.' : t.status !== 'APPROVED' ? 'Choose an approved template.' : panelTemplateProblem(key as PanelMessageKey, t.components as TemplateComponent[]);
+      if (problem) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [key]: [problem] });
+      templates.set(key, new Types.ObjectId(m.templateId));
+    } else templates.delete(key);
+    if (m.enabled) off.delete(key);
+    else off.add(key);
+  }
+  await PanelSettings.updateOne({ workspaceId }, { $set: { off: [...off], templates: Object.fromEntries(templates), ...(body.reviewUrl !== undefined ? { reviewUrl: body.reviewUrl } : {}) } });
+  await audit(req, { workspaceId, action: 'panel.settings_updated', metadata: { messages: Object.keys(body.messages ?? {}) } });
+  res.json(await view(req.workspace!));
+});

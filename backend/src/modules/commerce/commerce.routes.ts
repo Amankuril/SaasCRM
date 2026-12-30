@@ -20,6 +20,7 @@ import { getConnection } from '../whatsapp/connection.service.js';
 import { whatsappProvider, type TemplateComponent } from '../whatsapp/provider/index.js';
 import { catalogCredentials, catalogError, commerceSettings, requestCatalogSync } from './catalog.service.js';
 import { CommerceSettings, ORDER_STATUSES, Order, Product, UPDATE_KEYS, type CommerceSettingsDoc, type OrderDoc, type ProductDoc } from './commerce.model.js';
+import { feeLinkPaid } from '../fees/fees.service.js';
 import { currencyDigits, toMinor } from './money.js';
 import { DEFAULT_UPDATES, createOrder, markPaid, orderLabel, sendPaymentLink, setStatus, updateTemplateProblem } from './order.service.js';
 import { checkKeys, verifyWebhook } from './payments.js';
@@ -438,6 +439,7 @@ commerceWebhookRouter.post('/commerce/razorpay/:workspaceId', express.raw({ type
   if (body.event === 'payment_link.paid' && linkId) {
     const order = await Order.findOne({ workspaceId, 'payment.linkId': linkId }).select('_id').lean();
     if (order) await markPaid(workspaceId, order._id, body.payload?.payment?.entity?.id ?? null, null);
+    else await feeLinkPaid(workspaceId, linkId, body.payload?.payment?.entity?.id ?? null);
   }
   res.json({ ok: true });
 });

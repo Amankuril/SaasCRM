@@ -1,8 +1,12 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router';
+import { useWorkspace } from './layouts/workspaceContext';
+import { TeamPage } from './pages/TeamPage';
+import { ChoosePanelPage } from './pages/ChoosePanelPage';
+import type { Panel } from './lib/api';
 import { useAuth } from './auth/AuthContext';
 import { Spinner } from './components/ui';
-import { loadFlowBuilder } from './lib/lazyPage';
+import { loadFlowBuilder, loadPage } from './lib/lazyPage';
 import { WorkspaceLayout } from './layouts/WorkspaceLayout';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -103,6 +107,13 @@ import { SessionReplacedDialog, SingleTabGuard } from './auth/SessionGuards';
 import { UpdateWatcher } from './components/UpdateWatcher';
 import { brandName } from './lib/branding';
 
+// Industry panels: loaded only in a workspace that has them.
+const EducationToday = lazy(() => loadPage(() => import('./modules/education')).then((m) => ({ default: m.EducationToday })));
+const EducationPages = lazy(() => loadPage(() => import('./modules/education')).then((m) => ({ default: m.EducationPages })));
+const ClinicToday = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicToday })));
+const ClinicPages = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicPages })));
+const FeesPages = lazy(() => loadPage(() => import('./modules/fees')).then((m) => ({ default: m.FeesPages })));
+
 // The flow builder pulls in React Flow; load it only when opened.
 const FlowBuilderPage = lazy(() => loadFlowBuilder().then((m) => ({ default: m.FlowBuilderPage })));
 
@@ -122,6 +133,7 @@ export function App() {
       <Route path="/invite/:token" element={<AcceptInvitePage />} />
 
       <Route path="/" element={<RequireAuth><HomeRedirect /></RequireAuth>} />
+      <Route path="/panels" element={<RequireAuth><ChoosePanelPage /></RequireAuth>} />
       <Route path="/onboarding" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
       <Route path="/admin/login" element={<AdminGuestOnly><AdminLoginPage /></AdminGuestOnly>} />
       <Route path="/admin" element={<RequireAuth><AdminLayout /></RequireAuth>}>
@@ -145,7 +157,12 @@ export function App() {
       <Route path="/book/:workspaceId" element={<BookingPage />} />
 
       <Route path="/w/:workspaceId" element={<RequireAuth><WorkspaceLayout /></RequireAuth>}>
-        <Route index element={<DashboardPage />} />
+        <Route index element={<PanelHome />} />
+        <Route path="overview" element={<DashboardPage />} />
+        <Route path="team" element={<TeamPage />} />
+        <Route path="education/*" element={<PanelOnly panels={['education']}><EducationPages /></PanelOnly>} />
+        <Route path="practice/*" element={<PanelOnly panels={['clinic']}><ClinicPages /></PanelOnly>} />
+        <Route path="fees/*" element={<PanelOnly panels={['education', 'clinic']}><FeesPages /></PanelOnly>} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditLogPage />} />
         <Route path="help" element={<HelpPage />} />
@@ -263,6 +280,19 @@ export function App() {
   );
 }
 
+/** The first screen of a workspace: its panel's day, or the dashboard. */
+function PanelHome() {
+  const { workspace } = useWorkspace();
+  if (workspace.panel === 'general') return <DashboardPage />;
+  return <Suspense fallback={<Spinner />}>{workspace.panel === 'education' ? <EducationToday /> : <ClinicToday />}</Suspense>;
+}
+
+function PanelOnly({ panels, children }: { panels: Panel[]; children: ReactNode }) {
+  const { workspace } = useWorkspace();
+  if (!panels.includes(workspace.panel)) return <NotFoundPage message="This page is not part of this panel." />;
+  return <Suspense fallback={<Spinner />}>{children}</Suspense>;
+}
+
 /** Old Facebook Ads addresses. */
 function LegacyAdsRedirect() {
   const { workspaceId, '*': rest = '' } = useParams();
@@ -305,12 +335,15 @@ function AdminGuestOnly({ children }: { children: ReactNode }) {
 }
 
 /**
- * Sends the user to their first workspace. Without one, platform admins go to the
+ * Opens the workspace used last. Someone with industry panels who has not opened any yet
+ * chooses first. Without a workspace, platform admins go to the
  * Super Admin panel and everyone else to onboarding (create a business).
  */
 function HomeRedirect() {
   const { user, workspaces } = useAuth();
-  const first = workspaces[0];
+  const used = workspaces.filter((w) => w.lastUsedAt).sort((a, b) => b.lastUsedAt!.localeCompare(a.lastUsedAt!))[0];
+  if (!used && workspaces.length > 1 && workspaces.some((w) => w.panel !== 'general')) return <Navigate to="/panels" replace />;
+  const first = used ?? workspaces[0];
   return <Navigate to={first ? `/w/${first.id}` : user?.isPlatformAdmin ? '/admin' : '/onboarding'} replace />;
 }
 

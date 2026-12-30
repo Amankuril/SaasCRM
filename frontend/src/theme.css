@@ -588,6 +588,14 @@
  * Personal choices (Settings > Appearance, lib/theme.ts). !important: Admin > Branding sets --brand
  * on the element itself. Every accent carries white text at 4.5:1 or better.
  */
+:root[data-accent='brand'][data-panel='education'] {
+  --brand: #0b7a43 !important;
+  --brand-accent: #25d366 !important;
+}
+:root[data-accent='brand'][data-panel='clinic'] {
+  --brand: #0f766e !important;
+  --brand-accent: #14b8a6 !important;
+}
 :root[data-accent='blue'] {
   --brand: #1d4ed8 !important;
   --brand-accent: #3b82f6 !important;
