@@ -16,6 +16,7 @@ import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import { FbConnection } from './fbads.model.js';
 import { fetchInsights } from './fbads.insights.js';
 import { LEAD_FORM_MODES, FbLead, FbLeadForm, FbPage, type FbLeadDoc } from './fbleads.model.js';
+import { ingestSocialWebhook } from '../social/social.ingest.js';
 import { aiCredits, ingestLeadgenWebhook, leadTemplateProblem, refreshPages, retryLead, sendLeadMessage, sendTestLead, setPageSubscription, syncForms, waStatuses } from './fbleads.service.js';
 
 // ---- public webhook: Meta -> /api/webhooks/meta/leadgen ----
@@ -48,6 +49,8 @@ leadgenWebhookRouter.post('/meta/leadgen', express.raw({ type: '*/*', limit: '1m
   }
   // Store and queue only (fast 200); the AI and WhatsApp work runs in the job.
   await ingestLeadgenWebhook(payload);
+  // The same address also gets comments and messages of Pages and Instagram accounts.
+  await ingestSocialWebhook(payload);
   res.status(200).json({ received: true });
 });
 

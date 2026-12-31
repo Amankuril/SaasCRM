@@ -16,6 +16,10 @@ const loginChallengeSchema = new Schema(
     lastSentAt: { type: Date, default: () => new Date() },
     // Set once the code was right; a "log in here" retry then needs no new code.
     verifiedAt: { type: Date, default: null },
+    // The account had an authenticator app when this login began: only its code completes it.
+    twoFactor: { type: Boolean, default: false },
+    twoFactorAt: { type: Date, default: null },
+    portal: { type: String, enum: ['app', 'admin'], default: 'app' },
     usedAt: { type: Date, default: null },
     userAgent: { type: String, default: null },
     ip: { type: String, default: null },

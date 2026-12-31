@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarCheck, CalendarClock, Check, MessageSquare, PhoneCal
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { MetricCard, num } from '../components/charts';
+import { PersonalData } from '../components/privacy';
 import { ContactDetails } from '../components/ContactDetails';
 import { StageBadge } from '../components/crm';
 import { StatusBadge } from '../components/feedback';
@@ -79,6 +80,9 @@ export function ContactProfilePage() {
         <Card className="p-5">
           <h2 className="mb-4 text-base font-medium text-ink">Details</h2>
           <ContactDetails contact={c} compact />
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <PersonalData kind="contact" id={c.id} name={c.displayName} />
+          </div>
         </Card>
         <div className="space-y-6 lg:col-span-2">
           {profile.error != null ? (

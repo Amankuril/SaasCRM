@@ -80,6 +80,7 @@ enquirySchema.index({ workspaceId: 1, openKey: 1 }, { unique: true, partialFilte
 enquirySchema.index({ workspaceId: 1, status: 1, stage: 1, stageAt: -1 });
 enquirySchema.index({ workspaceId: 1, contactId: 1 });
 enquirySchema.index({ workspaceId: 1, createdAt: -1 });
+enquirySchema.index({ workspaceId: 1, studentName: 1 });
 export type EnquiryDoc = HydratedDocument<InferSchemaType<typeof enquirySchema>>;
 export const Enquiry = model('EduEnquiry', enquirySchema);
 export const openKeyOf = (contactId: unknown, courseId: unknown, studentName: string): string => `${String(contactId)}:${courseId ? String(courseId) : '-'}:${studentName.trim().toLowerCase()}`;
@@ -110,6 +111,8 @@ studentSchema.plugin(tenantScoped);
 studentSchema.index({ workspaceId: 1, number: 1 }, { unique: true });
 studentSchema.index({ workspaceId: 1, status: 1, name: 1 });
 studentSchema.index({ workspaceId: 1, contactId: 1 });
+studentSchema.index({ workspaceId: 1, name: 1 });
+studentSchema.index({ workspaceId: 1, guardianName: 1 });
 export type StudentDoc = HydratedDocument<InferSchemaType<typeof studentSchema>>;
 export const Student = model('EduStudent', studentSchema);
 

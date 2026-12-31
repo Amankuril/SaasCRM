@@ -8,11 +8,17 @@ import { audit } from '../audit/audit.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
 import type { Panel } from '../workspaces/workspace.model.js';
+import { panelAutomationRouter } from '../panelAutomations/panelAutomation.routes.js';
+import { referralRouter } from '../referrals/referrals.routes.js';
+import { testimonialRouter } from '../testimonials/testimonials.routes.js';
 import { PanelSettings } from './panel.model.js';
 import { PANEL_MESSAGES, panelSettings, panelTemplateProblem, type PanelMessageKey } from './panel.messages.js';
 
 /** Mounted at /api/workspaces/:workspaceId/panel. */
 export const panelRouter = Router({ mergeParams: true });
+panelRouter.use('/automations', panelAutomationRouter);
+panelRouter.use('/referrals', referralRouter);
+panelRouter.use('/testimonials', testimonialRouter);
 
 async function view(workspace: { _id: Types.ObjectId; panel?: string | null }) {
   const [s, templates] = await Promise.all([panelSettings(workspace._id), MessageTemplate.find({ workspaceId: workspace._id, status: 'APPROVED' }).sort({ name: 1 }).select('name language components').lean()]);

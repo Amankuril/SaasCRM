@@ -1,4 +1,5 @@
 import { Badge } from '../../components/ui';
+import { t as tr } from '../../lib/i18n';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
 export type FeeStatus = 'open' | 'partial' | 'paid' | 'cancelled' | 'refunded';
@@ -30,6 +31,8 @@ export interface FeeInvoice {
   sourceId: string | null;
   linkUrl: string | null;
   remindedAt: string | null;
+  /** Reminders paused for this bill, or the day the payer promised. */
+  hold: { paused: boolean; until: string | null; promise: string | null; note: string; by: string | null } | null;
   history: { at: string; text: string; by: string | null }[];
   createdAt: string;
 }
@@ -78,11 +81,11 @@ export const dayLabel = (day: string): string => new Intl.DateTimeFormat('en-IN'
 export const todayIn = (timezone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 export function FeeBadge({ invoice: i }: { invoice: Pick<FeeInvoice, 'status' | 'overdue'> }) {
-  if (i.status === 'paid') return <Badge tone="green">Paid</Badge>;
-  if (i.status === 'cancelled') return <Badge>Cancelled</Badge>;
-  if (i.status === 'refunded') return <Badge>Refunded</Badge>;
-  if (i.overdue) return <Badge tone="red">Overdue</Badge>;
-  return i.status === 'partial' ? <Badge tone="amber">Part paid</Badge> : <Badge tone="blue">Due</Badge>;
+  if (i.status === 'paid') return <Badge tone="green">{tr('Paid')}</Badge>;
+  if (i.status === 'cancelled') return <Badge>{tr('Cancelled')}</Badge>;
+  if (i.status === 'refunded') return <Badge>{tr('Refunded')}</Badge>;
+  if (i.overdue) return <Badge tone="red">{tr('Overdue')}</Badge>;
+  return i.status === 'partial' ? <Badge tone="amber">{tr('Part paid')}</Badge> : <Badge tone="blue">{tr('Due')}</Badge>;
 }
 
 /** What this person may do with bills on the current plan. The server checks the same. */

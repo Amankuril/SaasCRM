@@ -41,6 +41,18 @@ export interface JobPayloads {
   'notices.email': Record<string, never>;
   'googleads.leads': Record<string, never>;
   'catalog.tick': Record<string, never>;
+  'collections.tick': Record<string, never>;
+  'autopay.tick': Record<string, never>;
+  'panel.automations': Record<string, never>;
+  'ai.file': { workspaceId: string; sourceId: string };
+  'aicalls.tick': Record<string, never>;
+  'privacy.recordings': Record<string, never>;
+  'aicalls.result': { workspaceId: string; executionId: string };
+  'leadsync.tick': Record<string, never>;
+  'ads.guard': Record<string, never>;
+  'ads.audiences': Record<string, never>;
+  'social.event': { workspaceId: string; eventId: string };
+  'social.tick': Record<string, never>;
 }
 export type JobName = keyof JobPayloads;
 
@@ -82,6 +94,18 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'notices.email': 'notices-email',
   'googleads.leads': 'googleads-leads',
   'catalog.tick': 'catalog-tick',
+  'collections.tick': 'collections-tick',
+  'autopay.tick': 'autopay-tick',
+  'panel.automations': 'panel-automations',
+  'ai.file': 'ai-files',
+  'privacy.recordings': 'privacy-recordings',
+  'aicalls.tick': 'ai-calls-tick',
+  'aicalls.result': 'ai-calls-results',
+  'leadsync.tick': 'leadsync-tick',
+  'ads.guard': 'ads-guard',
+  'ads.audiences': 'ads-audiences',
+  'social.event': 'social-events',
+  'social.tick': 'social-tick',
 };
 
 const CONCURRENCY: Record<JobName, number> = {
@@ -115,6 +139,18 @@ const CONCURRENCY: Record<JobName, number> = {
   'notices.email': 1,
   'googleads.leads': 1,
   'catalog.tick': 1,
+  'collections.tick': 1,
+  'autopay.tick': 1,
+  'panel.automations': 1,
+  'ai.file': 2,
+  'aicalls.tick': 1,
+  'privacy.recordings': 1,
+  'aicalls.result': 5,
+  'leadsync.tick': 1,
+  'ads.guard': 1,
+  'ads.audiences': 1,
+  'social.event': 5,
+  'social.tick': 1,
 };
 
 const DEFAULT_JOB_OPTIONS: JobsOptions = {

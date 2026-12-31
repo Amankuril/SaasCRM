@@ -7,6 +7,7 @@ import { Appointment } from '../appointments/appointment.model.js';
 import { User } from '../auth/user.model.js';
 import { Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { queueOutboundMessage } from '../messages/message.service.js';
+import { PanelAutomation } from '../panelAutomations/panelAutomation.model.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { sendRequirements } from '../templates/templateSend.js';
 import type { TemplateComponent } from '../whatsapp/provider/types.js';
@@ -339,6 +340,8 @@ async function sendDailySummaries(now: Date): Promise<void> {
     if (ist.getUTCHours() < (i.dailySummary?.hour ?? 20)) continue;
     const claimed = await RmIntegration.updateOne({ _id: i._id, workspaceId: i.workspaceId, 'dailySummary.lastSentOn': { $ne: today } }, { $set: { 'dailySummary.lastSentOn': today } });
     if (!claimed.modifiedCount) continue;
+    // The summary of the Education or Clinic panel has these call numbers too.
+    if (await PanelAutomation.exists({ workspaceId: i.workspaceId, 'summary.enabled': true })) continue;
     try {
       const workspace = await Workspace.findById(i.workspaceId);
       if (!workspace) continue;

@@ -11,6 +11,8 @@ import { RmEmployee, RmIntegration } from '../rmdialer/rm.model.js';
 import { can, seesOwnOnly, type Role } from '../roles.js';
 import { MessageTemplate } from '../templates/template.model.js';
 import { getConnection } from '../whatsapp/connection.service.js';
+import { AdAlert } from '../leadsync/leadsync.model.js';
+import { SocialPost } from '../social/social.model.js';
 import type { NoticeGroup } from './notificationGroups.js';
 import type { WorkspaceDoc } from './workspace.model.js';
 
@@ -88,6 +90,16 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
     // The id changes when another one falls due, so the bell lights up again.
     if (due.length) items.push({ group: 'leads', count: due.length, id: `followups-${due[0]!._id}-${due.length}`, tone: 'amber', title: `${due.length === 100 ? '100+' : due.length} follow-up(s) due`, detail: 'Call these people back.', path: 'calling/followups?bucket=overdue', at: due[0]!.dueAt });
     if (uncalled > 0) items.push({ group: 'leads', count: uncalled, id: `rm-uncalled-${uncalled}`, tone: 'red', title: `${uncalled} new lead(s) not called yet`, detail: `Nobody called them within ${rm?.speedToLeadMinutes ?? 5} minutes.`, path: 'calling/leads?called=no&range=today', at: null });
+  }
+
+  // Campaigns over the cost-per-lead limit, and planned posts that did not go out.
+  if (can(person.role, 'ads:view')) {
+    const [costly, posts] = await Promise.all([
+      AdAlert.find({ workspaceId, createdAt: { $gte: new Date(now.getTime() - 2 * DAY) } }).sort({ createdAt: -1 }).limit(3).lean(),
+      SocialPost.find({ workspaceId, status: { $in: ['failed', 'partly'] }, updatedAt: { $gte: week } }).sort({ updatedAt: -1 }).limit(3).select('updatedAt').lean(),
+    ]);
+    for (const a of costly) items.push({ group: 'marketing', id: `ad-cost-${String(a._id)}`, tone: 'red', title: `Cost per lead is over your limit: ${a.name}`, detail: a.pause === 'done' ? 'The campaign was paused.' : 'Open Cost alerts to see the numbers.', path: 'ads-manager/all/alerts', at: a.createdAt });
+    for (const p of posts) items.push({ group: 'marketing', id: `post-${String(p._id)}`, tone: 'red', title: 'A planned post was not published everywhere', detail: 'Open the content calendar to see the reason.', path: 'ads-manager/social', at: p.updatedAt });
   }
 
   const fresh = await Order.find({ workspaceId, status: 'new' }).select('createdAt').sort({ createdAt: -1 }).limit(100).lean();

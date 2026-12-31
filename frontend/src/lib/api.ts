@@ -253,6 +253,8 @@ export interface User {
   /** Null until the person changes something in Settings > Appearance. */
   appearance: Partial<Appearance> | null;
   notify: { muted: string[]; email: string[] };
+  /** Logs in with an authenticator app. */
+  twoFactor?: boolean;
 }
 
 export type WorkspaceStatus = 'setup' | 'active' | 'suspended';
@@ -286,11 +288,13 @@ export interface WorkspaceContextPayload {
   subscription: SubscriptionSummary;
   /** A platform admin inside a business they are not a member of. */
   supportAccess?: boolean;
+  /** The business wants an authenticator app from this person by then. */
+  twoFactorDeadline?: string | null;
 }
 
 export type SubscriptionStatus = 'unpaid' | 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'expired';
 export type LimitKey = 'contacts' | 'seats' | 'monthlyMessages' | 'activeFlows' | 'forms' | 'aiRepliesPerMonth' | 'apiRequestsPerMinute' | 'sequenceContactsPerMonth';
-export type FeatureKey = 'campaigns' | 'flows' | 'forms' | 'ai' | 'api' | 'fees';
+export type FeatureKey = 'campaigns' | 'flows' | 'forms' | 'ai' | 'api' | 'fees' | 'aiCalls';
 
 export interface SubscriptionSummary {
   planCode: string;
@@ -870,10 +874,10 @@ export interface AiSettings {
 
 export interface KnowledgeSource {
   id: string;
-  type: 'text' | 'faq' | 'url';
+  type: 'text' | 'faq' | 'url' | 'file';
   title: string;
   url: string | null;
-  status: 'ready' | 'failed';
+  status: 'processing' | 'ready' | 'failed';
   error: string | null;
   chunkCount: number;
   preview: string;

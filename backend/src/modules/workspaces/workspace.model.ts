@@ -27,6 +27,8 @@ const workspaceSchema = new Schema(
     suspendedReason: { type: String, default: null },
     // Super Admin: % added on top of Meta's rate in the message cost estimate (reseller billing).
     pricingMarkupPct: { type: Number, min: 0, max: 500, default: 0 },
+    // Set while owners and admins must log in with an authenticator app (auth/twoFactor.service.ts).
+    twoFactorSince: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

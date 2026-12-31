@@ -2,9 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Badge, Button, Field, Input, Select } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { t as tr } from '../../lib/i18n';
 import { api, type Role, type StageColor } from '../../lib/api';
 
-export const seatsLeft = (b: { seats: number; taken: number }): string => (b.seats - b.taken === 1 ? '1 seat left' : `${b.seats - b.taken} seats left`);
+export const seatsLeft = (b: { seats: number; taken: number }): string => (b.seats - b.taken === 1 ? tr('1 seat left') : tr('{count} seats left', { count: b.seats - b.taken }));
 
 export const SOURCES = { whatsapp: 'WhatsApp', facebook_ad: 'Facebook or Instagram ad', google_ad: 'Google ad', website: 'Website', walk_in: 'Walk-in', call: 'Phone call', referral: 'Referral', other: 'Other' } as const;
 export type Source = keyof typeof SOURCES;
@@ -120,16 +121,17 @@ export function slotsLabel(slots: Slot[]): string {
     const k = `${timeLabel(s.start)}–${timeLabel(s.end)}`;
     times.set(k, [...(times.get(k) ?? []), s.day]);
   }
-  return [...times].map(([t, days]) => `${days.map((d) => DAYS[d]).join(', ')} ${t}`).join('; ');
+  return [...times].map(([t, days]) => `${days.map((d) => tr(DAYS[d]!)).join(', ')} ${t}`).join('; ');
 }
 export const whenLabel = (iso: string, timeZone: string): string => new Date(iso).toLocaleString('en-IN', { timeZone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 const STATUS = { active: ['Active', 'green'], completed: ['Completed', 'blue'], left: ['Left', 'gray'] } as const;
+export const demoStatus = (s: string): string => tr(({ booked: 'Booked', scheduled: 'Booked', confirmed: 'Confirmed', completed: 'Completed', done: 'Done', cancelled: 'Cancelled', no_show: 'Did not come' } as Record<string, string>)[s] ?? s.replace('_', ' '));
 export type StudentStatus = keyof typeof STATUS;
-export const StudentBadge = ({ status }: { status: StudentStatus }) => <Badge tone={STATUS[status][1]}>{STATUS[status][0]}</Badge>;
+export const StudentBadge = ({ status }: { status: StudentStatus }) => <Badge tone={STATUS[status][1]}>{tr(STATUS[status][0])}</Badge>;
 
 export function AttendancePct({ value }: { value: number | null }) {
-  return value === null ? <span className="text-xs text-slate-500">Not marked yet</span> : <Badge tone={value < 75 ? 'red' : value < 85 ? 'amber' : 'green'}>{value}% attended</Badge>;
+  return value === null ? <span className="text-xs text-slate-500">{tr('Not marked yet')}</span> : <Badge tone={value < 75 ? 'red' : value < 85 ? 'amber' : 'green'}>{tr('{value}% attended', { value })}</Badge>;
 }
 
 /** What happened to WhatsApp messages: how many went out, and who did not get one and why. */
@@ -140,22 +142,20 @@ export function SendReport({ messages, what }: { messages: StudentMessage[]; wha
   return (
     <div className={`rounded-xl border px-3.5 py-2.5 text-sm ${failed.length ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`} role="status">
       <p className="font-medium">
-        {what} sent to WhatsApp for {messages.length - failed.length} of {messages.length}.
+        {tr('{what} sent to WhatsApp for {x} of {x2}.', { what, x: messages.length - failed.length, x2: messages.length })}
       </p>
       {reasons.map((r) => (
         <p key={r} className="mt-1">
-          Not sent to{' '}
-          {failed
+          {tr('Not sent to {x}: {r}', { x: failed
             .filter((m) => m.reason === r)
             .map((m) => m.name)
-            .join(', ')}
-          : {r}
+            .join(', '), r })}
         </p>
       ))}
     </div>
   );
 }
-export const sendNote = (m: SendResult | null | undefined, what: string): string => (!m ? '' : m.sent ? ` ${what} was sent on WhatsApp.` : ` ${what} was not sent: ${m.reason}`);
+export const sendNote = (m: SendResult | null | undefined, what: string): string => (!m ? '' : m.sent ? ` ${tr('{what} was sent on WhatsApp.', { what })}` : ` ${tr('{what} was not sent: {reason}', { what, reason: m.reason })}`);
 
 export const Actions = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">{children}</div>;
 
@@ -165,11 +165,11 @@ export function Pager({ page, pages, onPage }: { page: number; pages: number; on
   return (
     <div className="mt-4 flex items-center justify-center gap-3 text-sm text-slate-600">
       <Button variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        Previous
+        {tr('Previous')}
       </Button>
-      Page {page} of {pages}
+      {tr('Page {page} of {pages}', { page, pages })}
       <Button variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-        Next
+        {tr('Next')}
       </Button>
     </div>
   );
@@ -199,9 +199,9 @@ export function CourseBatchFields({ courseId, batchId, onChange, errors }: { cou
   const batches = useBatches().data?.batches.filter((b) => b.course.id === courseId) ?? [];
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Course" htmlFor="ed-course" error={errors?.course}>
+      <Field label={tr('Course')} htmlFor="ed-course" error={errors?.course}>
         <Select id="ed-course" required value={courseId} onChange={(e) => onChange({ courseId: e.target.value, batchId: '' })}>
-          <option value="">Choose a course</option>
+          <option value="">{tr('Choose a course')}</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -209,12 +209,12 @@ export function CourseBatchFields({ courseId, batchId, onChange, errors }: { cou
           ))}
         </Select>
       </Field>
-      <Field label="Batch" htmlFor="ed-batch" error={errors?.batch} hint={courseId && !batches.length ? 'This course has no running batch yet.' : undefined}>
+      <Field label={tr('Batch')} htmlFor="ed-batch" error={errors?.batch} hint={courseId && !batches.length ? tr('This course has no running batch yet.') : undefined}>
         <Select id="ed-batch" value={batchId} disabled={!courseId} onChange={(e) => onChange({ courseId, batchId: e.target.value })}>
-          <option value="">Decide later</option>
+          <option value="">{tr('Decide later')}</option>
           {batches.map((b) => (
             <option key={b.id} value={b.id} disabled={b.taken >= b.seats && b.id !== batchId}>
-              {b.name} ({b.taken >= b.seats ? 'full' : `${seatsLeft(b)}`})
+              {b.name} ({b.taken >= b.seats ? tr('full') : `${seatsLeft(b)}`})
             </option>
           ))}
         </Select>

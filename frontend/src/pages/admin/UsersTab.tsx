@@ -21,6 +21,7 @@ interface AdminUser {
   createdAt: string;
   workspaceCount: number;
   activeSessions: number;
+  twoFactor?: boolean;
 }
 
 interface UserDetail {
@@ -146,7 +147,8 @@ function UserModal({ id, onClose }: { id: string; onClose: () => void }) {
   const logoutAll = useMutation({ mutationFn: () => api.post<{ revoked: number }>(`/admin/users/${id}/logout`), onSuccess: (r) => { setNotice(`Signed out of ${r.revoked} session(s).`); void refresh(); } });
   const revokeOne = useMutation({ mutationFn: (sid: string) => api.delete(`/admin/users/${id}/sessions/${sid}`), onSuccess: () => void refresh() });
   const remove = useMutation({ mutationFn: () => api.delete(`/admin/users/${id}`), onSuccess: () => { void refresh(); onClose(); } });
-  const err = update.error ?? password.error ?? logoutAll.error ?? revokeOne.error ?? remove.error;
+  const resetApp = useMutation({ mutationFn: () => api.post(`/admin/users/${id}/two-factor/reset`), onSuccess: () => { setNotice('Authenticator app removed. They get a code by email at the next login.'); void refresh(); } });
+  const err = resetApp.error ?? update.error ?? password.error ?? logoutAll.error ?? revokeOne.error ?? remove.error;
 
   if (detail.isPending || detail.error) {
     return <Modal title="User" onClose={onClose}>{detail.error ? <Alert>{errorMessage(detail.error)}</Alert> : <Spinner />}</Modal>;
@@ -205,6 +207,12 @@ function UserModal({ id, onClose }: { id: string; onClose: () => void }) {
               }
             />
             <Row icon={ShieldCheck} title={u.emailVerified ? 'Email verified' : 'Email not verified'} text="Override the verification status by hand." action={<AButton size="sm" onClick={() => update.mutate({ emailVerified: !u.emailVerified })}>{u.emailVerified ? 'Mark unverified' : 'Mark verified'}</AButton>} />
+            <Row
+              icon={KeyRound}
+              title={u.twoFactor ? 'Authenticator app is on' : 'No authenticator app'}
+              text="Remove it only when they lost their phone and their recovery codes, and you are sure who is asking."
+              action={<AButton size="sm" disabled={self || !u.twoFactor} loading={resetApp.isPending} onClick={async () => (await confirm({ title: `Remove the authenticator app of ${u.email}?`, message: 'They log in with their password and a code by email until they set it up again. This is noted in the activity log.', confirmLabel: 'Remove', tone: 'danger' })) !== null && resetApp.mutate()}>Remove</AButton>}
+            />
             <Row
               icon={u.isPlatformAdmin ? ShieldCheck : ShieldOff}
               title={u.isPlatformAdmin ? 'Platform admin' : 'Not a platform admin'}

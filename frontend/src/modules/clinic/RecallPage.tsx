@@ -6,6 +6,7 @@ import { whenIn } from '../../components/booking';
 import { useToast } from '../../components/feedback';
 import { Badge, Button, Card, EmptyState, LoadError, PageHeader, Select, Spinner, Tabs } from '../../components/ui';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { formatDate } from '../../lib/options';
 import { formatPhone } from '../../lib/phone';
 import { dayLabel } from '../fees/shared';
@@ -34,42 +35,42 @@ export function RecallPage() {
   const q = useQuery({ queryKey: key('recall', days), queryFn: () => api.get<{ due: Row[]; recent: Row[] }>(`${base}/recall?days=${days}`) });
   const send = useMutation({
     mutationFn: (p: { row: Row; kind: string }) => api.post<SendResult>(`${base}/visits/${p.row.visitId}/message`, { kind: p.kind }),
-    onSuccess: (r, p) => (r.sent ? toast.success(`Handed to WhatsApp for ${p.row.patient.name}`) : toast.error(`Not sent to ${p.row.patient.name}. ${r.reason}`)),
-    onError: (e, p) => toast.error(`Not sent to ${p.row.patient.name}. ${firstError(e)}`),
+    onSuccess: (r, p) => (r.sent ? toast.success(tr('Handed to WhatsApp for {name}', { name: p.row.patient.name })) : toast.error(tr('Not sent to {name}. {reason}', { name: p.row.patient.name, reason: r.reason }))),
+    onError: (e, p) => toast.error(tr('Not sent to {name}. {x}', { name: p.row.patient.name, x: firstError(e) })),
     onSettled: refresh,
   });
-  const done = useMutation({ meta: { done: 'Taken off the list' }, mutationFn: (id: string) => api.post(`${base}/visits/${id}/recall-done`), onSuccess: refresh, onError: (e) => toast.error(firstError(e)) });
+  const done = useMutation({ meta: { done: tr('Taken off the list') }, mutationFn: (id: string) => api.post(`${base}/visits/${id}/recall-done`), onSuccess: refresh, onError: (e) => toast.error(firstError(e)) });
   const rows = q.data?.[tab] ?? [];
   const sender = (row: Row, kind: string, label: string) => {
     const already = kind === 'review' && row.messages.some((m) => m.key === 'review');
     return (
       <Button key={kind} variant="secondary" disabled={send.isPending || already} loading={send.isPending && send.variables?.row.visitId === row.visitId && send.variables.kind === kind} onClick={() => send.mutate({ row, kind })}>
-        {already ? 'Review asked' : label}
+        {already ? tr('Review asked') : tr(label)}
       </Button>
     );
   };
   return (
     <>
-      <PageHeader title="Recall" />
+      <PageHeader title={tr('Recall')} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Tabs label="List" value={tab} onChange={setTab} tabs={[{ value: 'due', label: 'Visit due', count: q.data?.due.length }, { value: 'recent', label: 'After a visit', count: q.data?.recent.length }]} />
+        <Tabs label={tr('List')} value={tab} onChange={setTab} tabs={[{ value: 'due', label: tr('Visit due'), count: q.data?.due.length }, { value: 'recent', label: tr('After a visit'), count: q.data?.recent.length }]} />
         {tab === 'due' && (
-          <Select className="w-48" aria-label="How far ahead" value={days} onChange={(e) => setDays(e.target.value)}>
-            <option value="0">Due today or earlier</option>
-            <option value="7">Next 7 days</option>
-            <option value="30">Next 30 days</option>
+          <Select className="w-48" aria-label={tr('How far ahead')} value={days} onChange={(e) => setDays(e.target.value)}>
+            <option value="0">{tr('Due today or earlier')}</option>
+            <option value="7">{tr('Next 7 days')}</option>
+            <option value="30">{tr('Next 30 days')}</option>
           </Select>
         )}
       </div>
-      <p className="mb-3 text-sm text-slate-500">{tab === 'due' ? 'Patients whose next visit date is near or has passed. They leave the list when they come in.' : 'Visits of the last 14 days. Everyone gets the same review link, once per visit.'}</p>
+      <p className="mb-3 text-sm text-slate-500">{tab === 'due' ? tr('Patients whose next visit date is near or has passed. They leave the list when they come in.') : tr('Visits of the last 14 days. Everyone gets the same review link, at most once in 6 months.')}</p>
       <Card className="overflow-hidden">
         {q.isPending ? (
           <Spinner />
         ) : q.error ? (
-          <LoadError error={q.error} what="the recall list" onRetry={() => void q.refetch()} />
+          <LoadError error={q.error} what={tr('the recall list')} onRetry={() => void q.refetch()} />
         ) : !rows.length ? (
-          <EmptyState icon={<RotateCcw className="size-5" />} title={tab === 'due' ? 'Nobody is due' : 'No finished visits lately'}>
-            {tab === 'due' && 'Set a next visit date on a visit, and the patient shows up here in time.'}
+          <EmptyState icon={<RotateCcw className="size-5" />} title={tab === 'due' ? tr('Nobody is due') : tr('No finished visits lately')}>
+            {tab === 'due' && tr('Set a next visit date on a visit, and the patient shows up here in time.')}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -80,10 +81,10 @@ export function RecallPage() {
                     <Link to={`${home}/practice/patients/${r.patient.id}`} className="font-medium text-ink hover:underline">
                       {r.patient.name}
                     </Link>
-                    {tab === 'due' && (r.bookedAt ? <Badge tone="green">Booked {whenIn(r.bookedAt, tz)}</Badge> : r.overdue ? <Badge tone="red">Overdue</Badge> : <Badge tone="amber">Due soon</Badge>)}
+                    {tab === 'due' && (r.bookedAt ? <Badge tone="green">{tr('Booked {date}', { date: whenIn(r.bookedAt, tz) })}</Badge> : r.overdue ? <Badge tone="red">{tr('Overdue')}</Badge> : <Badge tone="amber">{tr('Due soon')}</Badge>)}
                   </p>
-                  <p className="text-xs text-slate-500">{[tab === 'due' && r.nextVisit ? `Next visit ${dayLabel(r.nextVisit)}` : `Visit ${dayLabel(r.day)}`, r.doctor, formatPhone(r.phone)].filter(Boolean).join(' · ')}</p>
-                  {r.messages.length > 0 && <p className="mt-0.5 text-xs text-slate-500">{r.messages.slice(-2).map((m) => `${SENT[m.key] ?? m.key} ${formatDate(m.at, true)}`).join(' · ')}</p>}
+                  <p className="text-xs text-slate-500">{[tab === 'due' && r.nextVisit ? tr('Next visit: {date}', { date: dayLabel(r.nextVisit) }) : tr('Visit {date}', { date: dayLabel(r.day) }), r.doctor, formatPhone(r.phone)].filter(Boolean).join(' · ')}</p>
+                  {r.messages.length > 0 && <p className="mt-0.5 text-xs text-slate-500">{r.messages.slice(-2).map((m) => `${tr(SENT[m.key] ?? m.key)} ${formatDate(m.at, true)}`).join(' · ')}</p>}
                 </div>
                 {manage && (
                   <div className="flex flex-wrap gap-2">
@@ -92,11 +93,11 @@ export function RecallPage() {
                         {!r.bookedAt && sender(r, 'recall', 'Send reminder')}
                         {!r.bookedAt && (
                           <Button variant="secondary" onClick={() => setBooking(r.patient)}>
-                            <CalendarPlus className="size-4" /> Book
+                            <CalendarPlus className="size-4" />{' '}{tr('Book')}
                           </Button>
                         )}
                         <Button variant="ghost" disabled={done.isPending} onClick={() => done.mutate(r.visitId)}>
-                          <Check className="size-4" /> No longer needed
+                          <Check className="size-4" />{' '}{tr('No longer needed')}
                         </Button>
                       </>
                     ) : (

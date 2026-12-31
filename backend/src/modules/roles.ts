@@ -80,9 +80,9 @@ export const seesOwnOnly = (role: Role): boolean => role === 'agent' || role ===
  * (first part of the path); everything else, such as chats and leads, answers 403.
  */
 const ROLE_AREAS: Partial<Record<Role, readonly string[]>> = {
-  teacher: ['education'],
-  doctor: ['practice', 'private-files'],
-  accountant: ['education', 'practice', 'fees', 'panel'],
+  teacher: ['education', 'search'],
+  doctor: ['practice', 'private-files', 'search'],
+  accountant: ['education', 'practice', 'fees', 'panel', 'search'],
 };
 export function reaches(role: Role, path: string): boolean {
   const areas = ROLE_AREAS[role];

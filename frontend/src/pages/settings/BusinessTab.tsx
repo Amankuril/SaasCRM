@@ -55,7 +55,7 @@ export function BusinessTab() {
       </Section>
       <Section title="Message language">
         <div className="max-w-md">
-          <Field label="Language of new templates" htmlFor="biz-lang" hint="You can still pick another one for each template. The app itself is in English.">
+          <Field label="Language of new templates" htmlFor="biz-lang" hint="You can still pick another one for each template. The language of the app itself is under Appearance.">
             <Select id="biz-lang" disabled={!editable || language.isPending} value={workspace.language} onChange={(e) => language.mutate(e.target.value)}>
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </Select>

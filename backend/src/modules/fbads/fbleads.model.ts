@@ -14,6 +14,10 @@ const pageSchema = new Schema(
     pageTokenEnc: { type: String, default: null, select: false },
     leadgenSubscribed: { type: Boolean, default: false },
     subscribedAt: { type: Date, default: null },
+    // Comments and messages of the Page reach us (social module). One workspace per Page may switch this on.
+    socialActive: { type: Boolean, default: false },
+    igId: { type: String, default: null },
+    igUsername: { type: String, default: null },
     // Gone from the login's page list on the last refresh.
     missing: { type: Boolean, default: false },
   },
@@ -23,6 +27,8 @@ pageSchema.plugin(tenantScoped);
 pageSchema.index({ workspaceId: 1, pageId: 1 }, { unique: true });
 // Webhook routing: which workspaces want this page's leads.
 pageSchema.index({ pageId: 1, leadgenSubscribed: 1 });
+pageSchema.index({ pageId: 1 }, { unique: true, partialFilterExpression: { socialActive: true }, name: 'one_social_workspace' });
+pageSchema.index({ igId: 1, socialActive: 1 });
 
 export type FbPageDoc = HydratedDocument<InferSchemaType<typeof pageSchema>>;
 export const FbPage = model('FbPage', pageSchema);
@@ -71,6 +77,10 @@ const leadSchema = new Schema(
     adId: { type: String, default: null },
     adName: { type: String, default: null },
     campaignName: { type: String, default: null },
+    campaignId: { type: String, default: null },
+    adsetId: { type: String, default: null },
+    // Where the form was shown: "fb" or "ig".
+    platform: { type: String, default: null },
     // Meta's answers as sent: [{ name, values: [] }].
     fieldData: { type: Schema.Types.Mixed, default: null },
     leadCreatedAt: { type: Date, default: null },

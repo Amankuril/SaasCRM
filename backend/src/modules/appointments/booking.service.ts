@@ -70,7 +70,7 @@ async function changed(ws: WorkspaceDoc, appt: AppointmentDoc, previous: string 
 }
 
 /** Books a free slot from the booking setup. Throws SLOT_TAKEN when someone else got it. */
-export async function bookSlot(ws: WorkspaceDoc, c: SlotChoice & { contactId: Types.ObjectId; service: string; source: 'flow' | 'whatsapp' | 'booking_page'; notes?: string; /** Keys of the chosen reminders; undefined = all. */ reminders?: string[] }, by: string): Promise<AppointmentDoc> {
+export async function bookSlot(ws: WorkspaceDoc, c: SlotChoice & { contactId: Types.ObjectId; service: string; source: 'flow' | 'whatsapp' | 'booking_page' | 'calling'; notes?: string; /** Keys of the chosen reminders; undefined = all. */ reminders?: string[] }, by: string): Promise<AppointmentDoc> {
   const settings = await bookingSettings(ws._id);
   const appt = await withBookingLock(ws._id, async () => {
     const slot = await findSlot(ws, c);

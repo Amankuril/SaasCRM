@@ -12,6 +12,7 @@ import {
   type User,
   type WorkspaceSummary,
 } from '../lib/api';
+import { forgetLoaderLogo } from '../components/ZetaLoader';
 import { connectAppearance, disconnectAppearance } from '../lib/theme';
 
 interface AuthContextValue {
@@ -21,10 +22,10 @@ interface AuthContextValue {
   /** Business login, step 1: checks the password and emails a code. */
   login: (email: string, password: string) => Promise<LoginStart>;
   /** Step 2: the emailed code; `removeSessionId` logs out another device when over the limit. */
-  verifyLogin: (challengeToken: string, code: string | undefined, removeSessionId?: string) => Promise<void>;
+  verifyLogin: (challengeToken: string, code: string | undefined, removeSessionId?: string, appCode?: string) => Promise<void>;
   resendCode: (challengeToken: string) => Promise<Omit<LoginChallenge, 'otpRequired' | 'challengeToken'>>;
-  /** Super Admin portal: password only. */
-  adminLogin: (email: string, password: string) => Promise<void>;
+  /** Super Admin portal: the password. Answers a token when the authenticator app is asked for next. */
+  adminLogin: (email: string, password: string) => Promise<string | null>;
   /** Why the last session ended on its own (shown once on the login page). */
   endedReason: SessionEndReason | null;
   clearEndedReason: () => void;
@@ -116,17 +117,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       endedReason,
       clearEndedReason: () => setEndedReason(null),
       login: (email, password) => api.post<LoginStart>('/auth/login', { email, password }),
-      verifyLogin: async (challengeToken, code, removeSessionId) => {
-        const res = await api.post<AuthPayload>('/auth/login/verify', { challengeToken, code, removeSessionId });
+      verifyLogin: async (challengeToken, code, removeSessionId, appCode) => {
+        const res = await api.post<AuthPayload>('/auth/login/verify', { challengeToken, code, removeSessionId, appCode });
         setAccessToken(res.accessToken);
         setEndedReason(null);
         await reload();
       },
       resendCode: (challengeToken) => api.post('/auth/login/resend', { challengeToken }),
       adminLogin: async (email, password) => {
-        const res = await api.post<AuthPayload>('/auth/login', { email, password, portal: 'admin' });
+        const res = await api.post<AuthPayload | { otpRequired: false; challengeToken: string }>('/auth/login', { email, password, portal: 'admin' });
+        if ('challengeToken' in res) return res.challengeToken;
         setAccessToken(res.accessToken);
         await reload();
+        return null;
       },
       signup: async (name, email, password) => {
         const res = await api.post<AuthPayload | LoginChallenge>('/auth/signup', { name, email, password });
@@ -143,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendSignupCode: (challengeToken) => api.post('/auth/signup/resend', { challengeToken }),
       logout: async (redirectTo = '/login') => {
         await api.post('/auth/logout').catch(() => undefined);
+        forgetLoaderLogo();
         setAccessToken(null);
         // Full page load: wipes all in-memory state and avoids route guards adding ?next=
         // back into the previous workspace.

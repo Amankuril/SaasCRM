@@ -216,12 +216,12 @@ export async function hasAccess(workspaceId: Types.ObjectId): Promise<boolean> {
   return (await getEntitlements(workspaceId)).access;
 }
 
-const FEATURE_NAMES: Record<FeatureKey, string> = { campaigns: 'Broadcasts', flows: 'Flows', forms: 'WhatsApp Forms', ai: 'The AI agent', api: 'API access and webhooks', fees: 'Fees and billing' };
+const FEATURE_NAMES: Record<FeatureKey, string> = { campaigns: 'Broadcasts', flows: 'Flows', forms: 'WhatsApp Forms', ai: 'The AI agent', api: 'API access and webhooks', fees: 'Fees and billing', aiCalls: 'AI calls' };
 
 export async function assertFeature(workspaceId: Types.ObjectId, feature: FeatureKey): Promise<Entitlements> {
   const e = await assertAccess(workspaceId);
   if (!e.features[feature]) {
-    throw new AppError(402, 'FEATURE_NOT_IN_PLAN', `${FEATURE_NAMES[feature]} ${feature === 'api' || feature === 'fees' ? 'are' : 'is'} not included in the ${e.plan.name} plan. Upgrade on the Billing page.`, { feature, plan: e.plan.code });
+    throw new AppError(402, 'FEATURE_NOT_IN_PLAN', `${FEATURE_NAMES[feature]} ${feature === 'api' || feature === 'fees' || feature === 'aiCalls' ? 'are' : 'is'} not included in the ${e.plan.name} plan. Upgrade on the Billing page.`, { feature, plan: e.plan.code });
   }
   return e;
 }

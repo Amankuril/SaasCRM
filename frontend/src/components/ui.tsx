@@ -2,6 +2,7 @@ import { CircleAlert, Loader2, RefreshCw } from 'lucide-react';
 import type { ButtonHTMLAttributes, Ref, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { Link, type LinkProps } from 'react-router';
 import { ApiError } from '../lib/api';
+import { t } from '../lib/i18n';
 
 export { PageHeader } from './PageHeader';
 
@@ -53,10 +54,14 @@ export function Button({
       {...props}
     >
       {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
-      {children}
+      {typeof children === 'string' ? common(children) : Array.isArray(children) ? children.map((c: ReactNode) => (typeof c === 'string' ? common(c) : c)) : children}
     </button>
   );
 }
+
+/** Words that are buttons all over the app. Anything else on a button is left as the page wrote it. */
+const COMMON = new Set(['Save', 'Cancel', 'Close', 'Delete', 'Edit', 'Add', 'Back', 'Next', 'Done', 'Send', 'Try again', 'Continue', 'Download', 'Upload', 'Search', 'Previous', 'Copy', 'Remove', 'Yes', 'No', 'Create', 'Turn on', 'Turn off', 'Reload', 'Retry']);
+const common = (text: string): string => (COMMON.has(text.trim()) ? text.replace(text.trim(), t(text.trim())) : text);
 
 /** Full width unless the caller gives a width. */
 const fieldWidth = (className?: string) => (/(^|\s)w-/.test(className ?? '') ? '' : 'w-full');
@@ -132,7 +137,7 @@ export function Badge({ tone = 'gray', children }: { tone?: BadgeTone; children:
   );
 }
 
-export function Spinner({ label = 'Loading…' }: { label?: string }) {
+export function Spinner({ label = t('Loading…') }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500" role="status">
       <Loader2 className="size-5 animate-spin" aria-hidden />
@@ -165,17 +170,17 @@ export function EmptyState({ icon, title, children }: { icon?: ReactNode; title:
 }
 
 /** A failed load: what happened, and a way to try again. */
-export function LoadError({ error, onRetry, what = 'this page' }: { error: unknown; onRetry?: () => void; what?: string }) {
+export function LoadError({ error, onRetry, what }: { error: unknown; onRetry?: () => void; what?: string }) {
   return (
     <div className="flex flex-col items-center px-6 py-16 text-center" role="alert">
       <div className="mb-4 flex size-10 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600">
         <CircleAlert className="size-5" strokeWidth={1.5} />
       </div>
-      <p className="text-sm font-medium text-ink">Could not load {what}</p>
+      <p className="text-sm font-medium text-ink">{what ? t('Could not load {what}', { what: t(what) }) : t('Could not load this page')}</p>
       <p className="mt-1 max-w-md text-sm text-slate-500">{errorMessage(error)}</p>
       {onRetry && (
         <Button variant="secondary" className="mt-4" onClick={onRetry}>
-          <RefreshCw className="size-4" /> Try again
+          <RefreshCw className="size-4" /> {t('Try again')}
         </Button>
       )}
     </div>
@@ -198,7 +203,7 @@ export function Toggle({ checked, onChange, label, disabled, tone = 'green' }: {
         <span className={cn('absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-md transition-[translate,scale] group-active/toggle:scale-90', checked && 'translate-x-5')} />
       </span>
       <span aria-hidden className={cn('w-7 text-left text-xs font-semibold', checked ? (tone === 'red' ? 'text-red-600' : 'text-emerald-600') : 'text-slate-500')}>
-        {checked ? 'ON' : 'OFF'}
+        {checked ? t('ON') : t('OFF')}
       </span>
     </button>
   );
@@ -231,9 +236,9 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   // fetch() throws a TypeError when the request never got an answer.
-  if (err instanceof TypeError) return 'Could not reach the server. Check your internet connection and try again.';
+  if (err instanceof TypeError) return t('Could not reach the server. Check your internet connection and try again.');
   if (err instanceof Error && err.message) return err.message;
-  return 'Something went wrong. Please try again.';
+  return t('Something went wrong. Please try again.');
 }
 
 export function fieldError(err: unknown, field: string): string | undefined {

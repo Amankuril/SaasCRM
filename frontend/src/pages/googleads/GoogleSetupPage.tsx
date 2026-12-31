@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { relativeTime } from '../../components/crm';
 import { ConfirmDialog, useToast } from '../../components/feedback';
 import { Alert, Button, Card, LoadError, PageHeader, Select, Spinner, errorMessage } from '../../components/ui';
 import { api } from '../../lib/api';
 import { brandName } from '../../lib/branding';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { takeReturn } from '../facebook/hubShared';
 import { SetupProgress, SetupStep } from '../facebook/SetupPage';
 import { googleBase, useGoogleAds } from './shared';
 
@@ -15,6 +16,7 @@ export function GoogleSetupPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [disconnecting, setDisconnecting] = useState(false);
   const manage = can('ads:manage');
   const base = googleBase(workspace.id);
@@ -26,12 +28,15 @@ export function GoogleSetupPage() {
 
   useEffect(() => {
     const g = params.get('google');
+    const back = takeReturn();
     if (!g) return;
     if (g === 'cancelled') toast.error('Google login was cancelled.');
     if (g === 'expired') toast.error('That login link expired. Try again.');
     if (g === 'error') toast.error(params.get('message') ?? 'Google login failed.');
     setParams({}, { replace: true });
     refresh();
+    // The login started on another page, such as Lead sync.
+    if (back) void navigate(back, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

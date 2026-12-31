@@ -10,6 +10,8 @@ import { Contact } from '../contacts/contact.model.js';
 import { dayIn, dayLabel, nextNumber } from '../fees/fees.service.js';
 import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { panelSettings, sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
+import { end } from '../panelAutomations/log.js';
+import { claimReview } from '../panelAutomations/reviews.service.js';
 import { bookingLink } from '../rmdialer/rm.automation.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { advanceLead } from './leadStage.js';
@@ -202,10 +204,17 @@ export async function messageAboutVisit(workspace: WorkspaceDoc, visit: VisitDoc
     { $push: { messages: { _id: messageId, key: kind, at, by } } },
   );
   if (!claimed.modifiedCount) throw new AppError(409, 'ALREADY_SENT', kind === 'review' ? 'The review request for this visit was already sent.' : 'This message was already sent today.');
+  // Once per person in half a year, together with the automatic requests.
+  const asked = kind === 'review' ? await claimReview(workspaceId, patient.contactId, at) : null;
+  if (kind === 'review' && !asked) {
+    await Visit.updateOne({ _id: visit._id, workspaceId }, { $pull: { messages: { _id: messageId } } });
+    throw new AppError(409, 'ALREADY_ASKED', 'This person was already asked for a review in the last 6 months.');
+  }
   const contact = await Contact.findOne({ _id: patient.contactId, workspaceId });
   const link = kind === 'review' ? reviewUrl : (await bookingSettings(workspaceId)).bookingEnabled ? bookingLink(workspaceId) : `contact ${workspace.name}`;
   const ahead = kind === 'recall' && visit.nextVisit! >= dayIn(workspace.timezone);
   const result = await sendPanelMessage(workspace, contact, ahead ? 'follow_up' : kind, { name: patient.name, business: workspace.name, link, date: visit.nextVisit ? dayLabel(visit.nextVisit) : '' });
+  if (asked) await end(asked, result.sent ? 'done' : 'skipped', result.sent ? `Sent by ${by}` : result.reason);
   if (!result.sent) await Visit.updateOne({ _id: visit._id, workspaceId }, { $pull: { messages: { _id: messageId } } });
   changed(workspaceId);
   return result;

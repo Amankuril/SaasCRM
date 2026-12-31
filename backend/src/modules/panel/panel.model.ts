@@ -9,7 +9,7 @@ const settingsSchema = new Schema(
     templates: { type: Map, of: Schema.Types.ObjectId, default: () => new Map() },
     // Message keys the business switched off.
     off: { type: [String], default: [] },
-    // Google review link, the same for every patient.
+    // Google review link, the same for everyone.
     reviewUrl: { type: String, default: '', maxlength: 500 },
   },
   { timestamps: true },

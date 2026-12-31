@@ -65,6 +65,8 @@ export const envSchema = z.object({
   RMDIALER_BASE_URL: z.string().url().default('https://app.rmdialer.com'),
   // Company that carries calls made from Calling (switched in Super Admin). `sandbox` fakes them.
   CALLING_PROVIDER: z.enum(['exotel', 'twilio', 'sandbox']).default('exotel'),
+  // AI calls (each business connects its own Bolna account). `sandbox` fakes them.
+  AI_CALL_PROVIDER: z.enum(['bolna', 'sandbox']).default('bolna'),
   // Embedded Signup ("Connect WhatsApp with Facebook"): Meta App ID + the Facebook Login
   // for Business configuration id. Without both, businesses connect manually.
   META_APP_ID: optionalString,

@@ -5,12 +5,14 @@ import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 const sourceSchema = new Schema(
   {
     workspaceId: workspaceIdField,
-    type: { type: String, enum: ['text', 'faq', 'url'], required: true },
+    type: { type: String, enum: ['text', 'faq', 'url', 'file'], required: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
     url: { type: String, default: null },
     // Raw text as entered or extracted (kept so chunks can be rebuilt).
     content: { type: String, default: '' },
-    status: { type: String, enum: ['ready', 'failed'], default: 'ready' },
+    status: { type: String, enum: ['processing', 'ready', 'failed'], default: 'ready' },
+    // An uploaded PDF, kept only until its text has been read.
+    file: { type: Buffer, default: null, select: false },
     error: { type: String, default: null },
     chunkCount: { type: Number, default: 0 },
     version: { type: Number, default: 1 },

@@ -38,6 +38,8 @@ export const SURFACES: Record<Surface, { label: string; description: string; var
 };
 
 let current: Branding = DEFAULT_BRANDING;
+/** The platform runs under our own name. Everybody else sees their own logo or first letter. */
+export const isZeta = (b: Branding) => /^zeta\b/i.test(b.appName) || (b.appName === DEFAULT_BRANDING.appName && !b.logoUrl);
 /** Product name, for code outside React components. */
 export const brandName = () => current.appName;
 
@@ -63,7 +65,16 @@ export function applyBranding(b: Branding) {
     link.rel = 'icon';
     document.head.appendChild(link);
   }
-  link.href = b.logoUrl ?? faviconSvg(b);
+  const zeta = !b.logoUrl && /^zeta\b/i.test(b.appName);
+  link.href = b.logoUrl ?? (zeta ? '/icons/zeta.svg' : faviconSvg(b));
+  // The icon an iPhone uses on the home screen. Android and computers read the manifest (/api/branding/manifest.webmanifest).
+  let touch = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+  if (!touch) {
+    touch = document.createElement('link');
+    touch.rel = 'apple-touch-icon';
+    document.head.appendChild(touch);
+  }
+  touch.href = b.logoUrl ?? (isZeta(b) ? '/icons/zeta-180.png' : '/api/branding/icon.svg');
 }
 
 /** Runs before the first render with the last known branding, so the page does not flash. */

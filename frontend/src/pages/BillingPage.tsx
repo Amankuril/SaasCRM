@@ -37,7 +37,7 @@ const LIMITS: { key: Exclude<LimitKey, 'apiRequestsPerMinute'>; label: string; r
   { key: 'sequenceContactsPerMonth', label: 'Sequence contacts this period', rule: 'Each contact that joins a sequence (a contact in two sequences counts twice). Test runs are free. Resets each billing period.' },
 ];
 
-const FEATURE_LABEL: Record<string, string> = { campaigns: 'Broadcasts', flows: 'Flow builder', forms: 'WhatsApp Forms', ai: 'AI agent', api: 'API & webhooks', fees: 'Fees & bills' };
+const FEATURE_LABEL: Record<string, string> = { campaigns: 'Broadcasts', flows: 'Flow builder', forms: 'WhatsApp Forms', ai: 'AI agent', api: 'API & webhooks', fees: 'Fees & bills', aiCalls: 'AI calls' };
 /** Price in paise after a discount, rounded as on the server. */
 const less = (price: number, pct: number) => Math.round((price * (100 - pct)) / 100);
 const fmt = (n: number | null) => (n === null ? 'Unlimited' : n.toLocaleString('en-IN'));
@@ -268,8 +268,8 @@ export function BillingPage() {
                 <li>{fmt(p.limits.seats)} team members</li>
                 <li>{fmt(p.limits.activeFlows)} live flows</li>
                 {Object.entries(p.features)
-                  // Fees and bills exist only in Education and Clinic.
-                  .filter(([k]) => k !== 'fees' || p.panel !== 'general')
+                  // Fees, bills and AI calls exist only in Education and Clinic.
+                  .filter(([k]) => (k !== 'fees' && k !== 'aiCalls') || p.panel !== 'general')
                   .map(([k, on]) => (
                   <li key={k} className={cn('flex items-center gap-1.5', !on && 'text-slate-400')}>
                     {on ? <Check className="size-3.5 text-emerald-600" /> : <X className="size-3.5" />} {FEATURE_LABEL[k]}

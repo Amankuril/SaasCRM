@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog';
+import { englishOf, t } from '../lib/i18n';
 import { Button, cn } from './ui';
 
 interface Ask {
@@ -16,10 +17,10 @@ const SAFE = new Set(['Edit', 'Create', 'Pay', 'Roll']);
 
 /** "Are you sure?" in the app's own style. The first word of the message names the button ("Delete …?" → Delete). */
 export function askFirst(message: string, label?: string): Promise<boolean> {
-  const verb = /^\w+/.exec(message)?.[0] ?? 'Continue';
+  const verb = /^\w+/.exec(englishOf(message))?.[0] ?? 'Continue';
   return new Promise((answer) => {
     if (!show) return answer(window.confirm(message));
-    show({ message, label: label ?? LABELS[verb] ?? verb, danger: !SAFE.has(verb), answer });
+    show({ message, label: t(label ?? LABELS[verb] ?? verb), danger: !SAFE.has(verb), answer });
   });
 }
 

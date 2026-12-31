@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { hashPassword } from '../auth/auth.service.js';
+import { auditTwoFactor, removeTwoFactor } from '../auth/twoFactor.service.js';
 import { Session } from '../auth/session.model.js';
 import { User, toPublicUser } from '../auth/user.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
@@ -104,6 +105,16 @@ adminUsersRouter.post('/:id/password', async (req, res) => {
   await revokeAll(user._id);
   await adminLog(req, { action: 'admin.user_password_reset', targetType: 'user', targetId: user.id, metadata: { email: user.email, generated: !password } });
   res.json({ password: password ? null : next });
+});
+
+/** For someone who lost both the phone and the recovery codes. Check who is asking before using it. */
+adminUsersRouter.post('/:id/two-factor/reset', async (req, res) => {
+  const user = await loadUser(req.params.id);
+  if (user._id.equals(req.user!._id)) throw badRequest('SELF_RESET', 'Change your own authenticator app under My security.');
+  if (!(await removeTwoFactor(user))) throw conflict('TWO_FACTOR_OFF', 'This person does not use an authenticator app.');
+  await adminLog(req, { action: 'admin.user_two_factor_reset', targetType: 'user', targetId: user.id, metadata: { email: user.email } });
+  await auditTwoFactor(req, user, 'reset');
+  res.status(204).end();
 });
 
 adminUsersRouter.post('/:id/logout', async (req, res) => {

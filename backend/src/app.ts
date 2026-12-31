@@ -25,6 +25,7 @@ import { publicFileRouter } from './modules/files/file.routes.js';
 import { workspacesRouter } from './modules/workspaces/workspace.routes.js';
 import { rmWebhookRouter } from './modules/rmdialer/rm.routes.js';
 import { callingWebhookRouter, recordingRouter } from './modules/calling/calling.routes.js';
+import { aiCallRecordingRouter, aiCallsWebhookRouter } from './modules/aicalls/aicalls.routes.js';
 import { commerceWebhookRouter } from './modules/commerce/commerce.routes.js';
 import { bookingRouter } from './modules/appointments/clinic.routes.js';
 import './jobs/index.js';
@@ -57,6 +58,7 @@ export function createApp() {
   app.use('/api/webhooks', rmWebhookRouter);
   app.use('/api/webhooks', callingWebhookRouter);
   app.use('/api/webhooks', commerceWebhookRouter);
+  app.use('/api/webhooks', aiCallsWebhookRouter);
   // Large enough for CSV contact imports (up to 5,000 rows).
   app.use(express.json({ limit: '5mb' }));
   app.use(cookieParser());
@@ -73,6 +75,7 @@ export function createApp() {
   // Uploaded automation files, fetched by WhatsApp when it delivers them.
   app.use('/api/files', publicFileRouter);
   app.use('/api/calling', recordingRouter);
+  app.use('/api/ai-calls', aiCallRecordingRouter);
   app.use('/api/branding', publicBrandingRouter);
   app.use('/api/integrations', googleCallbackRouter);
   app.use('/api/facebook-ads', fbOAuthRouter);

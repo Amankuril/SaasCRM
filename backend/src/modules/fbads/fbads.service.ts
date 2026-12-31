@@ -10,6 +10,8 @@ import { FbError, graph, graphAll, type CallContext } from './fbads.graph.js';
 import { FbConnection, FbEntity, type FbConnectionDoc, type FbKind } from './fbads.model.js';
 
 export const SCOPES = ['ads_management', 'ads_read', 'business_management', 'leads_retrieval', 'pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads'];
+/** Also needed for auto replies, the content calendar and Instagram; asked only when somebody sets those up. */
+export const SOCIAL_SCOPES = ['pages_messaging', 'pages_manage_engagement', 'pages_manage_posts', 'pages_read_user_content', 'instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages', 'instagram_content_publish'];
 const AUTO_SYNC_MS = 6 * 3_600_000;
 
 // ---- OAuth state (signed, no storage) ----
@@ -36,7 +38,7 @@ export function readState(state: string): { workspaceId: string; userId: string 
 export const redirectUri = () => `${env.PUBLIC_API_URL}/api/facebook-ads/oauth/callback`;
 
 /** Where "Connect Facebook" sends the browser. In the sandbox, straight to our callback. */
-export function authorizeUrl(workspaceId: string, userId: string): string {
+export function authorizeUrl(workspaceId: string, userId: string, social = false): string {
   const state = signState(workspaceId, userId);
   if (env.ADS_PROVIDER === 'sandbox') return `${redirectUri()}?code=sandbox&state=${encodeURIComponent(state)}`;
   if (!env.META_APP_ID || !env.META_APP_SECRET) throw new AppError(503, 'FB_NOT_CONFIGURED', 'Facebook login is not set up on this server yet (Meta app id and secret).');
@@ -46,7 +48,9 @@ export function authorizeUrl(workspaceId: string, userId: string): string {
   url.searchParams.set('state', state);
   url.searchParams.set('response_type', 'code');
   if (env.META_ADS_CONFIG_ID) url.searchParams.set('config_id', env.META_ADS_CONFIG_ID);
-  else url.searchParams.set('scope', SCOPES.join(','));
+  else url.searchParams.set('scope', [...SCOPES, ...(social ? SOCIAL_SCOPES : [])].join(','));
+  // Asks again for what was refused before.
+  if (social) url.searchParams.set('auth_type', 'rerequest');
   return url.toString();
 }
 

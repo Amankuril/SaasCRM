@@ -5,11 +5,16 @@ import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 /** Numeric plan limits. `null` = unlimited. */
 export const LIMIT_KEYS = ['contacts', 'seats', 'monthlyMessages', 'activeFlows', 'forms', 'aiRepliesPerMonth', 'apiRequestsPerMinute', 'sequenceContactsPerMonth'] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
-export const FEATURE_KEYS = ['campaigns', 'flows', 'forms', 'ai', 'api', 'fees'] as const;
+export const FEATURE_KEYS = ['campaigns', 'flows', 'forms', 'ai', 'api', 'fees', 'aiCalls'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 const limitsShape = Object.fromEntries(LIMIT_KEYS.map((k) => [k, { type: Number, default: null, min: 0 }])) as Record<LimitKey, { type: NumberConstructor; default: null; min: number }>;
-const featuresShape = Object.fromEntries(FEATURE_KEYS.map((k) => [k, { type: Boolean, default: k === 'fees' }])) as Record<FeatureKey, { type: BooleanConstructor; default: boolean }>;
+// Plans saved before AI calls existed: only the Pro plans of the panels include them.
+function aiCallsDefault(this: { code?: string } | null): boolean {
+  // An upsert has no document to look at; seeds say it themselves.
+  return this?.code === 'edu_pro' || this?.code === 'clinic_pro';
+}
+const featuresShape = Object.fromEntries(FEATURE_KEYS.map((k) => [k, { type: Boolean, default: k === 'aiCalls' ? aiCallsDefault : k === 'fees' }])) as unknown as Record<FeatureKey, { type: BooleanConstructor; default: boolean }>;
 
 /** Platform-wide plan catalog (not tenant-owned). Edited by platform admins. */
 const planSchema = new Schema(

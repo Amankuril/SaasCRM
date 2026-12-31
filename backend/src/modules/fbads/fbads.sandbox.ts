@@ -20,12 +20,17 @@ let counter = 0;
 const newId = () => `${Date.now()}${String(++counter).padStart(4, '0')}`;
 const now = () => new Date().toISOString();
 
+const SANDBOX_PERMISSIONS = ['ads_management', 'ads_read', 'business_management', 'leads_retrieval', 'pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'pages_messaging', 'pages_manage_engagement', 'pages_manage_posts', 'pages_read_user_content', 'instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages', 'instagram_content_publish'];
+
 /** Tests: start from a clean, freshly seeded sandbox. */
 export function resetAdsSandbox(): void {
   accounts.clear();
   byId.clear();
   leads.clear();
   subscribed.clear();
+  containers.clear();
+  reels.clear();
+  audiencePeople.clear();
   for (const list of Object.values(FORMS)) list.splice(0, list.length, ...list.filter((f) => f.id.startsWith('300')));
 }
 
@@ -42,7 +47,12 @@ const FORMS: Record<string, { id: string; name: string; status: string }[]> = {
   ],
   '2002': [{ id: '3003', name: 'Diwali offer', status: 'ACTIVE' }],
 };
-const subscribed = new Set<string>();
+const subscribed = new Map<string, string[]>();
+const containers = new Set<string>();
+/** Reels that were told to go out. */
+const reels = new Set<string>();
+const audiencePeople = new Map<string, Set<string>>();
+const INSTAGRAM: Record<string, { id: string; username: string }> = { '2001': { id: '17841400000002001', username: 'drpatidarclinic' } };
 const leads = new Map<string, Obj>();
 const SAMPLE_LEADS: { name: string; phone: string; extra: [string, string] }[] = [
   { name: 'priya sharma', phone: '98270 43215', extra: ['what_are_you_looking_for?', 'Teeth cleaning and a check-up'] },
@@ -69,8 +79,12 @@ export function sandboxCreateLead(formId: string, pageId: string, override?: { n
   return id;
 }
 
+/** Tests: the hashes in a customer list. */
+export const sandboxAudience = (id: string) => [...(audiencePeople.get(id) ?? [])];
+
 /** Tests: is our app subscribed to the Page's leadgen events? */
 export const sandboxSubscribed = (pageId: string) => subscribed.has(pageId);
+export const sandboxSubscribedFields = (pageId: string) => subscribed.get(pageId) ?? [];
 
 /** Same numbers every time for an object and day, so the Insights page is stable. */
 function dailyStats(id: string, day: string) {
@@ -200,14 +214,35 @@ export const sandboxTransport: Transport = async (token, req: GraphRequest) => {
     ensure('act_1002');
     return ok({ data: [...accounts.values()].map((a) => a.info) });
   }
-  if (req.path === '/me/accounts') return ok({ data: PAGES.map((pg) => ({ ...pg, access_token: `sandbox-page-token-${pg.id}` })) });
+  if (req.path === '/me/accounts') return ok({ data: PAGES.map((pg) => ({ ...pg, access_token: `sandbox-page-token-${pg.id}`, ...(INSTAGRAM[pg.id] ? { instagram_business_account: INSTAGRAM[pg.id] } : {}) })) });
+  if (req.path === '/me/permissions') return ok({ data: SANDBOX_PERMISSIONS.map((permission) => ({ permission, status: 'granted' })) });
+  // Comments, messages and posts: accepted, nothing leaves this process.
+  if (req.method === 'POST' && ['comments', 'replies', 'messages', 'feed', 'photos'].includes(parts[1] ?? '')) return ok(parts[1] === 'messages' ? { recipient_id: 'person', message_id: `m_${newId()}` } : { id: newId(), post_id: `${parts[0]}_${newId()}` });
+  if (req.method === 'POST' && parts[1] === 'media') {
+    const id = `c${newId()}`;
+    containers.add(id);
+    return ok({ id });
+  }
+  if (req.hosted) return containers.has(parts[0] ?? '') ? ok({ success: true }) : fail('Unknown video.');
+  if (req.method === 'POST' && parts[1] === 'video_reels') {
+    if (p.upload_phase === 'finish') return reels.add(String(p.video_id)) && ok({ success: true });
+    const id = `7${newId()}`;
+    containers.add(id);
+    return ok({ video_id: id, upload_url: `https://rupload.facebook.com/video-upload/${id}` });
+  }
+  if (parts[0] && p.fields === 'status' && containers.has(parts[0])) return ok({ id: parts[0], status: { video_status: 'ready', uploading_phase: { status: 'complete' }, publishing_phase: reels.has(parts[0]) ? { status: 'complete', publish_status: 'published' } : { status: 'not_started' } } });
+  if (req.method === 'POST' && parts[1] === 'dataset') return ok({ id: `8${parts[0]}` });
+  if (parts[0] && containers.has(parts[0]) && !String(p.fields ?? '').startsWith('permalink')) return ok({ id: parts[0], status_code: 'FINISHED' });
+  if (req.method === 'POST' && parts[1] === 'media_publish') return containers.delete(String(p.creation_id)) ? ok({ id: newId() }) : fail('Media ID is not available.', 9007);
+  if (req.method === 'POST' && parts[1] === 'events') return ok({ events_received: (p.data as unknown[])?.length ?? 0, messages: [], fbtrace_id: 'sandbox' });
+  if (req.method === 'GET' && String(p.fields ?? '').startsWith('permalink')) return ok({ id: parts[0], permalink_url: 'https://www.facebook.com/sandbox', permalink: 'https://www.instagram.com/p/sandbox', likes: { summary: { total_count: 12 } }, like_count: 12, comments: { summary: { total_count: 3 } }, comments_count: 3 });
   // Pages: leadgen subscription and Instant Forms.
   const page = PAGES.find((pg) => pg.id === parts[0]);
   if (page) {
     if (parts[1] === 'subscribed_apps') {
-      if (req.method === 'POST') subscribed.add(page.id);
+      if (req.method === 'POST') subscribed.set(page.id, String(p.subscribed_fields).split(','));
       if (req.method === 'DELETE') subscribed.delete(page.id);
-      return ok(req.method === 'GET' ? { data: subscribed.has(page.id) ? [{ id: 'sandbox-app', subscribed_fields: ['leadgen'] }] : [] } : { success: true });
+      return ok(req.method === 'GET' ? { data: subscribed.has(page.id) ? [{ id: 'sandbox-app', subscribed_fields: subscribed.get(page.id) }] : [] } : { success: true });
     }
     if (parts[1] === 'leadgen_forms' && req.method === 'POST') {
       if (!p.name || !(p.privacy_policy as { url?: string })?.url) return fail('A form needs a name and a privacy policy.');
@@ -287,7 +322,7 @@ export const sandboxTransport: Transport = async (token, req: GraphRequest) => {
         return ok({ id: o.id });
       }
       if (edge === 'customaudiences') {
-        const o = add(parts[0], 'customaudiences', { name: p.name, subtype: p.subtype, approximate_count_lower_bound: p.subtype === 'LOOKALIKE' ? 2_000_000 : 0, approximate_count_upper_bound: p.subtype === 'LOOKALIKE' ? 2_400_000 : 0, time_updated: Math.floor(Date.now() / 1000) });
+        const o = add(parts[0], 'customaudiences', { name: p.name, subtype: p.subtype, rule: p.rule, approximate_count_lower_bound: p.subtype === 'LOOKALIKE' ? 2_000_000 : 0, approximate_count_upper_bound: p.subtype === 'LOOKALIKE' ? 2_400_000 : 0, time_updated: Math.floor(Date.now() / 1000) });
         return ok({ id: o.id });
       }
       if (edge === 'adspixels') {
@@ -320,7 +355,10 @@ export const sandboxTransport: Transport = async (token, req: GraphRequest) => {
     return ok({ [key]: copy.id });
   }
   if (parts[1] === 'users' && req.method === 'POST') {
-    const rows = ((p.payload as { data?: unknown[] })?.data ?? []).length;
+    const people = ((p.payload as { data?: unknown[][] })?.data ?? []).map(String);
+    const list = (audiencePeople.get(obj.id) ?? audiencePeople.set(obj.id, new Set()).get(obj.id))!;
+    for (const h of people) if (p.method === 'DELETE') list.delete(h); else list.add(h);
+    const rows = p.method === 'DELETE' ? 0 : people.length;
     obj.approximate_count_lower_bound = Number(obj.approximate_count_lower_bound ?? 0) + rows;
     obj.approximate_count_upper_bound = Number(obj.approximate_count_upper_bound ?? 0) + rows;
     return ok({ audience_id: obj.id, num_received: rows, num_invalid_entries: 0 });

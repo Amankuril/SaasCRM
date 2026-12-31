@@ -26,9 +26,9 @@ function panelPlans(panel: Panel, prefix: string, [starter, growth, pro]: [numbe
   });
   const at = panel === 'education' ? 10 : 20;
   return [
-    plan('starter', 'Starter', `Leads, follow-ups, WhatsApp inbox and basic ${records}.`, starter, at, { contacts: 2_000, seats: 3, monthlyMessages: 5_000, activeFlows: 3, forms: 2, aiRepliesPerMonth: 0, apiRequestsPerMinute: 0, sequenceContactsPerMonth: 2_000 }, { campaigns: true, flows: true, forms: true, ai: false, api: false, fees: false }),
-    plan('growth', 'Growth', 'Everything in Starter, with billing, payment links and more automations.', growth, at + 1, { contacts: 10_000, seats: 10, monthlyMessages: 25_000, activeFlows: 15, forms: 10, aiRepliesPerMonth: 2_000, apiRequestsPerMinute: 120, sequenceContactsPerMonth: 10_000 }, { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true }),
-    plan('pro', 'Pro', 'Everything in Growth, with higher limits and a bigger team.', pro, at + 2, { contacts: 100_000, seats: 25, monthlyMessages: 100_000, activeFlows: null, forms: null, aiRepliesPerMonth: 10_000, apiRequestsPerMinute: 300, sequenceContactsPerMonth: 30_000 }, { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true }),
+    plan('starter', 'Starter', `Leads, follow-ups, WhatsApp inbox and basic ${records}.`, starter, at, { contacts: 2_000, seats: 3, monthlyMessages: 5_000, activeFlows: 3, forms: 2, aiRepliesPerMonth: 0, apiRequestsPerMinute: 0, sequenceContactsPerMonth: 2_000 }, { campaigns: true, flows: true, forms: true, ai: false, api: false, fees: false, aiCalls: false }),
+    plan('growth', 'Growth', 'Everything in Starter, with billing, payment links and more automations.', growth, at + 1, { contacts: 10_000, seats: 10, monthlyMessages: 25_000, activeFlows: 15, forms: 10, aiRepliesPerMonth: 2_000, apiRequestsPerMinute: 120, sequenceContactsPerMonth: 10_000 }, { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true, aiCalls: false }),
+    plan('pro', 'Pro', 'Everything in Growth, with AI calls, higher limits and a bigger team.', pro, at + 2, { contacts: 100_000, seats: 25, monthlyMessages: 100_000, activeFlows: null, forms: null, aiRepliesPerMonth: 10_000, apiRequestsPerMinute: 300, sequenceContactsPerMonth: 30_000 }, { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true, aiCalls: true }),
   ];
 }
 
@@ -45,7 +45,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 0,
     priceYearly: 0,
     limits: { contacts: 1_000, seats: 5, monthlyMessages: 1_000, activeFlows: 10, forms: 5, aiRepliesPerMonth: 200, apiRequestsPerMinute: 60, sequenceContactsPerMonth: 1_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true },
+    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true, aiCalls: false },
     trialDays: 14,
     graceDays: 0,
     isPublic: false,
@@ -58,7 +58,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 99_900,
     priceYearly: 999_000,
     limits: { contacts: 2_000, seats: 2, monthlyMessages: 5_000, activeFlows: 3, forms: 2, aiRepliesPerMonth: 0, apiRequestsPerMinute: 0, sequenceContactsPerMonth: 2_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: false, api: false, fees: true },
+    features: { campaigns: true, flows: true, forms: true, ai: false, api: false, fees: true, aiCalls: false },
     trialDays: 0,
     graceDays: 7,
     isPublic: true,
@@ -71,7 +71,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 249_900,
     priceYearly: 2_499_000,
     limits: { contacts: 10_000, seats: 5, monthlyMessages: 25_000, activeFlows: 15, forms: 10, aiRepliesPerMonth: 2_000, apiRequestsPerMinute: 120, sequenceContactsPerMonth: 10_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true },
+    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true, aiCalls: false },
     trialDays: 0,
     graceDays: 7,
     isPublic: true,
@@ -84,7 +84,7 @@ export const DEFAULT_PLANS: PlanSeed[] = [
     priceMonthly: 599_900,
     priceYearly: 5_999_000,
     limits: { contacts: 100_000, seats: 15, monthlyMessages: 100_000, activeFlows: null, forms: null, aiRepliesPerMonth: 10_000, apiRequestsPerMinute: 300, sequenceContactsPerMonth: 30_000 },
-    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true },
+    features: { campaigns: true, flows: true, forms: true, ai: true, api: true, fees: true, aiCalls: false },
     trialDays: 0,
     graceDays: 7,
     isPublic: true,

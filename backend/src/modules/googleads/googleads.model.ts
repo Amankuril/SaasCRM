@@ -14,6 +14,8 @@ const connectionSchema = new Schema(
     managerId: { type: String, default: null },
     currency: { type: String, default: 'INR' },
     timezone: { type: String, default: null },
+    // What the person allowed on Google's page.
+    scopes: { type: [String], default: [] },
     connectedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     connectedAt: { type: Date, default: null },
     lastError: { type: String, default: null },
@@ -35,6 +37,10 @@ const leadSchema = new Schema(
     leadId: { type: String, required: true },
     campaignId: { type: String, default: null },
     campaignName: { type: String, default: null },
+    // SEARCH, VIDEO, PERFORMANCE_MAX…
+    campaignType: { type: String, default: null },
+    // The ad click behind the form.
+    gclid: { type: String, default: null },
     submittedAt: { type: Date, required: true },
     fields: { type: [new Schema({ name: String, value: String }, { _id: false })], default: [] },
     name: { type: String, default: null },
@@ -47,5 +53,6 @@ const leadSchema = new Schema(
 leadSchema.plugin(tenantScoped);
 leadSchema.index({ workspaceId: 1, customerId: 1, leadId: 1 }, { unique: true });
 leadSchema.index({ workspaceId: 1, submittedAt: -1 });
+leadSchema.index({ workspaceId: 1, contactId: 1, submittedAt: -1 });
 export type GoogleAdsLeadDoc = HydratedDocument<InferSchemaType<typeof leadSchema>>;
 export const GoogleAdsLead = model('GoogleAdsLead', leadSchema);

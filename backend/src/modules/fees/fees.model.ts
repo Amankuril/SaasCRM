@@ -33,6 +33,11 @@ const invoiceSchema = new Schema(
     /** Every payment link made for it, newest last: a customer may pay an older one. */
     links: { type: [new Schema({ id: { type: String, default: null }, url: { type: String, required: true }, amount: { type: Number, required: true }, at: { type: Date, required: true }, settled: { type: Boolean, default: false } }, { _id: false })], default: [] },
     remindedAt: { type: Date, default: null },
+    /** Automatic reminders and AutoPay wait: paused (until a day, or until someone resumes), or until the day they promised to pay. */
+    hold: {
+      type: new Schema({ paused: { type: Boolean, default: false }, until: { type: String, default: null }, promise: { type: String, default: null }, note: { type: String, trim: true, default: '', maxlength: 300 }, by: { type: String, default: null }, at: { type: Date, default: null } }, { _id: false }),
+      default: null,
+    },
     history: { type: [new Schema({ at: { type: Date, required: true }, text: { type: String, required: true }, by: { type: String, default: null } }, { _id: false })], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
@@ -44,6 +49,7 @@ invoiceSchema.index({ workspaceId: 1, status: 1, dueDate: 1 });
 invoiceSchema.index({ workspaceId: 1, subjectId: 1, dueDate: 1 });
 invoiceSchema.index({ workspaceId: 1, sourceId: 1 });
 invoiceSchema.index({ workspaceId: 1, 'links.id': 1 });
+invoiceSchema.index({ workspaceId: 1, status: 1, 'hold.promise': 1 });
 export type FeeInvoiceDoc = HydratedDocument<InferSchemaType<typeof invoiceSchema>>;
 export const FeeInvoice = model('FeeInvoice', invoiceSchema);
 

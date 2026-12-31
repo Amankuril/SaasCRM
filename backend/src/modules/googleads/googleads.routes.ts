@@ -7,6 +7,7 @@ import { parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { SheetAccessError, decodeState } from '../integrations/googleSheets.js';
+import { DATA_MANAGER_SCOPE } from '../leadsync/dataManager.client.js';
 import { googleAdsClient } from './googleads.client.js';
 import { GoogleAdsConnection, GoogleAdsLead } from './googleads.model.js';
 import { chooseCustomer, completeConnect, connectUrl, googleAdsConfigured, listCustomers, pullLeads, withAds } from './googleads.service.js';
@@ -19,7 +20,7 @@ googleAdsOAuthRouter.get('/oauth/callback', async (req, res) => {
   if (state?.purpose !== 'ads') return back('google=expired');
   if (req.query.error || !req.query.code) return back('google=cancelled');
   try {
-    await completeConnect(new Types.ObjectId(state.workspaceId), new Types.ObjectId(state.userId), String(req.query.code));
+    await completeConnect(new Types.ObjectId(state.workspaceId), new Types.ObjectId(state.userId), String(req.query.code), state.campaignId === 'sync');
     back('google=choose');
   } catch (err) {
     if (!(err instanceof SheetAccessError)) logger.error({ err }, 'Google Ads login failed');
@@ -40,8 +41,11 @@ googleAdsRouter.get('/', view, async (req, res) => {
   });
 });
 
-googleAdsRouter.post('/connect', manage, (req, res) => {
-  res.json({ url: connectUrl(String(req.workspace!._id), String(req.user!._id)) });
+googleAdsRouter.post('/connect', manage, async (req, res) => {
+  const { leadSync } = parse(z.object({ leadSync: z.boolean().default(false) }), req.body ?? {});
+  // Logging in again must not lose the lead sync permission.
+  const had = await GoogleAdsConnection.exists({ workspaceId: req.workspace!._id, scopes: DATA_MANAGER_SCOPE });
+  res.json({ url: connectUrl(String(req.workspace!._id), String(req.user!._id), leadSync || !!had) });
 });
 
 googleAdsRouter.get('/accounts', manage, async (req, res) => {

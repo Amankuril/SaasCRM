@@ -8,6 +8,7 @@ import { useToast } from '../../components/feedback';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Spinner, Toggle, fieldError } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { formatDate } from '../../lib/options';
 import { feeMoney, fromMinor, moneyStep, toMinor, useFeeAccess } from '../fees/shared';
 import { SellPackageDialog, WithPatient } from './dialogs';
@@ -22,7 +23,7 @@ export function SessionButton({ sold, visitId }: { sold: SoldPackage; visitId?: 
     mutationFn: () => api.post<{ package: SoldPackage }>(`${base}/packages/${sold.id}/use`, { key: key.current, visitId: visitId ?? null }),
     onSuccess: (r) => {
       key.current = newKey();
-      toast.success(`Session marked. ${r.package.left} left.`);
+      toast.success(tr('Session marked. {left} left.', { left: r.package.left }));
       refresh();
     },
     onError: (e) => toast.error(firstError(e)),
@@ -30,7 +31,7 @@ export function SessionButton({ sold, visitId }: { sold: SoldPackage; visitId?: 
   if ((!manage && !write) || sold.status !== 'active' || sold.left <= 0) return null;
   return (
     <Button variant="secondary" loading={use.isPending} onClick={() => use.mutate()}>
-      Use a session
+      {tr('Use a session')}
     </Button>
   );
 }
@@ -47,26 +48,26 @@ export function PackagesPage() {
   const [selling, setSelling] = useState(false);
   const params = new URLSearchParams({ page: String(page), open: String(!all) }).toString();
   const q = useQuery({ queryKey: key('packages', params), queryFn: () => api.get<{ plans: PackagePlan[]; sold: Sold[]; pages: number }>(`${base}/packages?${params}`) });
-  const fix = useMutation({ meta: { done: 'Saved' }, mutationFn: ({ path, body }: { path: string; body?: object }) => api.post(`${base}/packages/${path}`, body), onSuccess: refresh });
+  const fix = useMutation({ meta: { done: tr('Saved') }, mutationFn: ({ path, body }: { path: string; body?: object }) => api.post(`${base}/packages/${path}`, body), onSuccess: refresh });
   const priceList = writes && can('batches:manage');
   if (q.isPending) return <Spinner />;
-  if (q.error) return <LoadError error={q.error} what="packages" onRetry={() => void q.refetch()} />;
+  if (q.error) return <LoadError error={q.error} what={tr('packages')} onRetry={() => void q.refetch()} />;
   return (
     <>
       <PageHeader
-        title="Packages"
+        title={tr('Packages')}
         actions={
           manage &&
           fees.link && (
             <Button onClick={() => setSelling(true)}>
-              <Plus className="size-4" /> Sell a package
+              <Plus className="size-4" />{' '}{tr('Sell a package')}
             </Button>
           )
         }
       />
       {!fees.included && (
         <div className="mb-4">
-          <Alert tone="info">Selling packages needs a plan with billing. Sessions already sold can still be used.</Alert>
+          <Alert tone="info">{tr('Selling packages needs a plan with billing. Sessions already sold can still be used.')}</Alert>
         </div>
       )}
       {fix.error && (
@@ -76,10 +77,10 @@ export function PackagesPage() {
       )}
       <Card className="mb-5 p-5">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-medium text-ink">Price list</h2>
+          <h2 className="text-base font-medium text-ink">{tr('Price list')}</h2>
           {priceList && (
             <Button variant="secondary" onClick={() => setEditing('new')}>
-              <Plus className="size-4" /> Add
+              <Plus className="size-4" />{' '}{tr('Add')}
             </Button>
           )}
         </div>
@@ -90,12 +91,12 @@ export function PackagesPage() {
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
                   <span className="block text-sm text-slate-600">
-                    {p.sessions} sessions, {feeMoney(p.price, currency)}
+                    {tr('{sessions} sessions, {amount}', { sessions: p.sessions, amount: feeMoney(p.price, currency) })}
                   </span>
-                  {!p.active && <Badge>Not on sale</Badge>}
+                  {!p.active && <Badge>{tr('Not on sale')}</Badge>}
                 </span>
                 {priceList && (
-                  <Button variant="ghost" className="px-2" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+                  <Button variant="ghost" className="px-2" aria-label={tr('Edit {name}', { name: p.name })} onClick={() => setEditing(p)}>
                     <Pencil className="size-4" />
                   </Button>
                 )}
@@ -103,14 +104,14 @@ export function PackagesPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-slate-500">{priceList ? 'Add packages such as "Laser, 6 sessions" to sell them with one bill.' : 'No packages yet. A manager can add them.'}</p>
+          <p className="text-sm text-slate-500">{priceList ? tr('Add packages such as "Laser, 6 sessions" to sell them with one bill.') : tr('No packages yet. A manager can add them.')}</p>
         )}
       </Card>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
-          <h2 className="text-base font-medium text-ink">Sold to patients</h2>
+          <h2 className="text-base font-medium text-ink">{tr('Sold to patients')}</h2>
           <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={all} onChange={(e) => (setAll(e.target.checked), setPage(1))} /> Also finished and cancelled
+            <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={all} onChange={(e) => (setAll(e.target.checked), setPage(1))} />{' '}{tr('Also finished and cancelled')}
           </label>
         </div>
         {q.data.sold.length ? (
@@ -122,11 +123,11 @@ export function PackagesPage() {
                     {s.patient.name}
                   </Link>
                   <p className="text-xs text-slate-500">
-                    {s.name}, sold {formatDate(s.createdAt)}
+                    {tr('{name}, sold {date}', { name: s.name, date: formatDate(s.createdAt) })}
                   </p>
                 </div>
                 <div className="w-36">
-                  <p className="text-xs text-slate-600 tabular-nums">{s.status === 'cancelled' ? 'Cancelled' : `${s.left} of ${s.total} left`}</p>
+                  <p className="text-xs text-slate-600 tabular-nums">{s.status === 'cancelled' ? tr('Cancelled') : tr('{left} of {total} left', { left: s.left, total: s.total })}</p>
                   <div className="mt-1 h-1.5 rounded-full bg-slate-100">
                     <div className="h-full rounded-full bg-brand-600" style={{ width: `${(s.used / s.total) * 100}%` }} />
                   </div>
@@ -134,13 +135,13 @@ export function PackagesPage() {
                 <div className="flex flex-wrap gap-2">
                   <SessionButton sold={s} />
                   {manage && s.uses.length > 0 && s.status === 'active' && (
-                    <Button variant="ghost" onClick={() => confirmThen(`Take back the last session of ${s.patient.name}?`, () => fix.mutate({ path: `${s.id}/undo`, body: { useId: s.uses.at(-1)!.id } }), 'Take back')}>
-                      Undo last
+                    <Button variant="ghost" onClick={() => confirmThen(tr('Take back the last session of {name}?', { name: s.patient.name }), () => fix.mutate({ path: `${s.id}/undo`, body: { useId: s.uses.at(-1)!.id } }), 'Take back')}>
+                      {tr('Undo last')}
                     </Button>
                   )}
                   {priceList && s.status === 'active' && (
-                    <Button variant="ghost" onClick={() => confirmThen(`Cancel this package of ${s.patient.name}? Its bill stays: cancel or refund it under Billing.`, () => fix.mutate({ path: `${s.id}/cancel` }))}>
-                      Cancel
+                    <Button variant="ghost" onClick={() => confirmThen(tr('Cancel this package of {name}? Its bill stays: cancel or refund it under Billing.', { name: s.patient.name }), () => fix.mutate({ path: `${s.id}/cancel` }))}>
+                      {tr('Cancel')}
                     </Button>
                   )}
                 </div>
@@ -148,23 +149,23 @@ export function PackagesPage() {
             ))}
           </ul>
         ) : (
-          <EmptyState icon={<Package className="size-5" />} title={all ? 'No packages sold yet' : 'No open packages'} />
+          <EmptyState icon={<Package className="size-5" />} title={all ? tr('No packages sold yet') : tr('No open packages')} />
         )}
       </Card>
       {q.data.pages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-slate-600">
           <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Back
+            {tr('Back')}
           </Button>
-          Page {page} of {q.data.pages}
+          {tr('Page {page} of {pages}', { page, pages: q.data.pages })}
           <Button variant="secondary" disabled={page >= q.data.pages} onClick={() => setPage(page + 1)}>
-            Next
+            {tr('Next')}
           </Button>
         </div>
       )}
       {editing && <PlanDialog plan={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {selling && (
-        <WithPatient title="Who is buying?" onClose={() => setSelling(false)}>
+        <WithPatient title={tr('Who is buying?')} onClose={() => setSelling(false)}>
           {(p) => <SellPackageDialog patient={p} onClose={() => setSelling(false)} />}
         </WithPatient>
       )}
@@ -176,7 +177,7 @@ function PlanDialog({ plan, onClose }: { plan: PackagePlan | null; onClose: () =
   const { base, currency, refresh } = useClinic();
   const [f, setF] = useState({ name: plan?.name ?? '', sessions: String(plan?.sessions ?? ''), price: plan ? fromMinor(plan.price, currency) : '', active: plan?.active ?? true });
   const save = useMutation({
-    meta: { done: 'Saved' },
+    meta: { done: tr('Saved') },
     mutationFn: () => {
       const body = { name: f.name, sessions: Number(f.sessions), price: toMinor(f.price, currency), active: f.active };
       return plan ? api.patch(`${base}/packages/plans/${plan.id}`, body) : api.post(`${base}/packages/plans`, body);
@@ -187,32 +188,32 @@ function PlanDialog({ plan, onClose }: { plan: PackagePlan | null; onClose: () =
     },
   });
   return (
-    <Modal title={plan ? 'Edit package' : 'New package'} onClose={onClose}>
+    <Modal title={plan ? tr('Edit package') : tr('New package')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         {save.error && <Alert>{firstError(save.error)}</Alert>}
-        <Field label="Name" htmlFor="pl-name" error={fieldError(save.error, 'name')}>
-          <Input id="pl-name" required autoFocus maxLength={120} placeholder="Laser hair removal" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <Field label={tr('Name')} htmlFor="pl-name" error={fieldError(save.error, 'name')}>
+          <Input id="pl-name" required autoFocus maxLength={120} placeholder={tr('Laser hair removal')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Sessions" htmlFor="pl-sessions">
+          <Field label={tr('Sessions')} htmlFor="pl-sessions">
             <Input id="pl-sessions" type="number" min={1} max={200} required value={f.sessions} onChange={(e) => setF({ ...f, sessions: e.target.value })} />
           </Field>
-          <Field label="Price" htmlFor="pl-price">
+          <Field label={tr('Price')} htmlFor="pl-price">
             <Input id="pl-price" type="number" min={moneyStep(currency)} step={moneyStep(currency)} required value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
           </Field>
         </div>
         {plan && (
           <div className="flex items-center justify-between text-sm text-slate-700">
-            On sale <Toggle label="On sale" checked={f.active} onChange={(active) => setF({ ...f, active })} />
+            {tr('On sale')}{' '}<Toggle label={tr('On sale')} checked={f.active} onChange={(active) => setF({ ...f, active })} />
           </div>
         )}
-        {plan && <p className="text-xs text-slate-500">Packages already sold keep their sessions and price.</p>}
+        {plan && <p className="text-xs text-slate-500">{tr('Packages already sold keep their sessions and price.')}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" loading={save.isPending}>
-            Save
+            {tr('Save')}
           </Button>
         </div>
       </form>

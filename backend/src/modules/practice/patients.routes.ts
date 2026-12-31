@@ -13,7 +13,7 @@ import { nextNumber } from '../fees/fees.service.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { PRIVATE_MAX, PRIVATE_TYPES, deletePrivateFile, storePrivateFile, toPublicPrivateFile } from '../panel/privateFile.service.js';
 import { allowed, auditOpened, careTeam, doctorScope, loadPatient, ownPatientIds } from './access.js';
-import { Patient, PatientPackage, Visit } from './practice.model.js';
+import { ClinicLead, Patient, PatientPackage, Visit } from './practice.model.js';
 import { changed, doctorNames, invalid, toPublicPackage, toPublicPatient, toPublicVisit } from './practice.service.js';
 
 export const patientRouter = Router({ mergeParams: true });
@@ -66,6 +66,8 @@ patientRouter.post('/', manage, async (req, res) => {
   }
   const same = force ? null : await Patient.findOne({ workspaceId, contactId: contact._id, name: { $regex: `^${escapeRe(data.name)}$`, $options: 'i' }, archived: false }).select('number').lean();
   if (same) throw conflict('PATIENT_EXISTS', `${data.name} is already registered on this number as patient ${same.number}.`);
+  // The first patient made from a referred lead was sent by the same person.
+  const lead = (await Patient.exists({ workspaceId, contactId: contact._id })) ? null : await ClinicLead.findOne({ workspaceId, contactId: contact._id, referredBy: { $ne: null } }).lean();
   const patient = await Patient.create({
     workspaceId,
     ...data,
@@ -73,6 +75,7 @@ patientRouter.post('/', manage, async (req, res) => {
     contactId: contact._id,
     phoneE164: contact.phoneE164,
     consents: consent ? [{ given: true, at: new Date(), byUserId: req.user!._id, byName: req.user!.name }] : [],
+    ...(lead ? { referredBy: lead.referredBy, referredAt: lead.referredAt } : {}),
     createdBy: req.user!._id,
   });
   await audit(req, { workspaceId, action: 'clinic.patient_created', targetType: 'patient', targetId: patient.id as string });

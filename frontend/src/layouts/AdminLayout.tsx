@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, IndianRupee, Building2, FileText, History, LayoutDashboard, Layers, LifeBuoy, LogOut, Menu, ReceiptIndianRupee, Scale, KeyRound, Palette, Settings2, Users, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, IndianRupee, Building2, FileText, History, LayoutDashboard, Layers, LifeBuoy, LogOut, Menu, ReceiptIndianRupee, Scale, KeyRound, Palette, Settings2, ShieldCheck, Users, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
@@ -50,6 +50,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: 'settings', label: 'Platform settings', icon: Settings2 },
       { to: 'configurations', label: 'Configurations', icon: KeyRound },
       { to: 'branding', label: 'Branding', icon: Palette },
+      { to: 'security', label: 'My login security', icon: ShieldCheck },
     ],
   },
 ];

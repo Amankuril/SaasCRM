@@ -3,6 +3,7 @@ import { Banknote } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Card, EmptyState, Input, LoadError, Spinner, Tabs, cn } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { InvoiceDrawer } from './InvoiceDrawer';
 import { FeeBadge, dayLabel, feeMoney, useFeeAccess, type FeeInvoice } from './shared';
@@ -40,19 +41,19 @@ export function InvoiceList({ subjectId }: { subjectId?: string }) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-full min-w-0">
-          <Tabs label="Bill status" value={status} onChange={(v) => (setStatus(v), setPage(1))} tabs={[...FILTERS]} />
+          <Tabs label={tr('Bill status')} value={status} onChange={(v) => (setStatus(v), setPage(1))} tabs={FILTERS.map((x) => ({ value: x.value, label: tr(x.label) }))} />
         </div>
-        {!subjectId && <Input type="search" className="w-full sm:w-64" aria-label="Search bills" placeholder="Name, title or bill number" value={search} onChange={(e) => (setSearch(e.target.value), setPage(1))} />}
+        {!subjectId && <Input type="search" className="w-full sm:w-64" aria-label={tr('Search bills')} placeholder={tr('Name, title or bill number')} value={search} onChange={(e) => (setSearch(e.target.value), setPage(1))} />}
       </div>
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
-        <LoadError error={q.error} what="the bills" onRetry={() => void q.refetch()} />
+        <LoadError error={q.error} what={tr('the bills')} onRetry={() => void q.refetch()} />
       ) : (
         <Card className={cn('overflow-hidden transition-opacity', q.isPlaceholderData && 'opacity-60')}>
           {!q.data.invoices.length ? (
-            <EmptyState icon={<Banknote className="size-5" />} title={filtered ? 'No bills match' : 'No bills yet'}>
-              {filtered ? 'Try another status or search.' : workspace.panel === 'education' ? 'Bills appear here when a student gets a fee plan.' : 'Bills appear here when you bill a visit or a package.'}
+            <EmptyState icon={<Banknote className="size-5" />} title={filtered ? tr('No bills match') : tr('No bills yet')}>
+              {filtered ? tr('Try another status or search.') : workspace.panel === 'education' ? tr('Bills appear here when a student gets a fee plan.') : tr('Bills appear here when you bill a visit or a package.')}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -66,10 +67,10 @@ export function InvoiceList({ subjectId }: { subjectId?: string }) {
                         {!subjectId && ` · ${i.title}`}
                       </span>
                     </span>
-                    <span className="hidden w-28 shrink-0 text-xs text-slate-500 sm:block">{i.balance > 0 && `Due ${dayLabel(i.dueDate)}`}</span>
+                    <span className="hidden w-28 shrink-0 text-xs text-slate-500 sm:block">{i.balance > 0 && tr('Due {date}', { date: dayLabel(i.dueDate) })}</span>
                     <span className="min-w-20 shrink-0 text-right sm:min-w-28">
                       <span className="block font-medium text-ink tabular-nums">{feeMoney(i.total, i.currency)}</span>
-                      {i.balance > 0 && i.balance !== i.total && <span className="block text-xs text-slate-500 tabular-nums">{feeMoney(i.balance, i.currency)} left</span>}
+                      {i.balance > 0 && i.balance !== i.total && <span className="block text-xs text-slate-500 tabular-nums">{tr('{amount} left', { amount: feeMoney(i.balance, i.currency) })}</span>}
                       {i.balance > 0 && <span className="block text-xs text-slate-500 sm:hidden">{dayLabel(i.dueDate)}</span>}
                     </span>
                     <span className="flex w-20 shrink-0 justify-end">
@@ -85,13 +86,13 @@ export function InvoiceList({ subjectId }: { subjectId?: string }) {
       {!!q.data && q.data.pages > 1 && (
         <div className="mt-4 flex items-center justify-end gap-2 text-sm">
           <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Previous
+            {tr('Previous')}
           </Button>
           <span className="tabular-nums">
-            Page {page} of {q.data.pages}
+            {tr('Page {page} of {pages}', { page, pages: q.data.pages })}
           </span>
           <Button variant="secondary" disabled={page >= q.data.pages} onClick={() => setPage(page + 1)}>
-            Next
+            {tr('Next')}
           </Button>
         </div>
       )}

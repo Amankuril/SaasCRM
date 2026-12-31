@@ -5,6 +5,7 @@ import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { assertFeature } from '../billing/billing.service.js';
+import { collectionsRouter } from '../collections/collections.routes.js';
 import { FEE_METHODS, FeeInvoice, FeePayment, type FeeInvoiceDoc, type FeePaymentDoc } from './fees.model.js';
 import { balanceOf, cancelInvoice, dayIn, editInvoice, paymentLinkFor, recordPayment, recordRefund, remind } from './fees.service.js';
 
@@ -16,6 +17,9 @@ feesRouter.use(async (req, _res, next) => {
   if (req.method !== 'GET') await assertFeature(req.workspace!._id, 'fees');
   next();
 });
+
+// Automatic reminders, promises, UPI AutoPay and the recovery view.
+feesRouter.use('/collections', collectionsRouter);
 
 const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date.').refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Choose a date.');
 const money = z.number().int().max(1_000_000_000_00);
@@ -44,6 +48,7 @@ export const toPublicInvoice = (i: FeeInvoiceDoc, today: string) => ({
   sourceId: i.sourceId ? String(i.sourceId) : null,
   linkUrl: i.links.at(-1)?.url ?? null,
   remindedAt: i.remindedAt ?? null,
+  hold: i.hold && (i.hold.paused || i.hold.promise) ? { paused: i.hold.paused, until: i.hold.until ?? null, promise: i.hold.promise ?? null, note: i.hold.note, by: i.hold.by ?? null } : null,
   history: i.history.map((h) => ({ at: h.at, text: h.text, by: h.by ?? null })),
   createdAt: i.createdAt,
 });

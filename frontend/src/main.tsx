@@ -9,11 +9,14 @@ import { ConfirmHost } from './components/confirm';
 import { announce, ToastProvider } from './components/feedback';
 import { ApiError } from './lib/api';
 import { BrandingProvider, applyStoredBranding } from './lib/branding';
+import { LanguageGate, loadLanguage } from './lib/i18n';
+import { startPwa } from './lib/pwa';
 import { applyStoredTheme } from './lib/theme';
 import './index.css';
 
 applyStoredTheme();
 applyStoredBranding();
+startPwa();
 
 /** `meta: { done: 'Saved' }` on a mutation shows that message when it succeeds; a function gets the mutation's variables. */
 const mutationCache = new MutationCache({
@@ -41,7 +44,8 @@ declare module '@tanstack/react-query' {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
+void loadLanguage().then(() =>
+ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrandingProvider>
@@ -49,7 +53,9 @@ createRoot(document.getElementById('root')!).render(
         <AuthProvider>
           <ToastProvider>
             <ErrorBoundary>
-              <App />
+              <LanguageGate>
+                <App />
+              </LanguageGate>
               <ConfirmHost />
             </ErrorBoundary>
           </ToastProvider>
@@ -58,4 +64,4 @@ createRoot(document.getElementById('root')!).render(
       </BrandingProvider>
     </QueryClientProvider>
   </StrictMode>,
-);
+));

@@ -4,6 +4,7 @@ import { Spinner } from '../../components/ui';
 import type { Permission } from '../../lib/api';
 import { loadPage } from '../../lib/lazyPage';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { t as tr } from '../../lib/i18n';
 import { NotFoundPage } from '../../pages/NotFoundPage';
 
 export { EducationToday } from './Today';
@@ -33,7 +34,7 @@ export function EducationPages() {
       <Routes>
         <Route index element={<Navigate to={`/w/${workspace.id}`} replace />} />
         {PAGES.map(({ path, needs, Page }) => (
-          <Route key={path} path={path} element={can(needs) ? <Page /> : <NotFoundPage message="Your role does not include this page." />} />
+          <Route key={path} path={path} element={can(needs) ? <Page /> : <NotFoundPage message={tr('Your role does not include this page.')} />} />
         ))}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

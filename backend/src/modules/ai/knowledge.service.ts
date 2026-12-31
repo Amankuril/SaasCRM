@@ -1,6 +1,10 @@
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
+import { decryptSecret } from '../../lib/crypto.js';
+import { logger } from '../../lib/logger.js';
 import { htmlToText, safeFetchText } from '../../lib/safeFetch.js';
+import { AiAgent, AiUsage } from './ai.model.js';
 import { KnowledgeChunk, KnowledgeSource, type KnowledgeSourceDoc } from './knowledge.model.js';
+import { AiProviderError, aiProvider } from './provider.js';
 
 const CHUNK_CHARS = 900;
 const OVERLAP_CHARS = 150;
@@ -55,6 +59,44 @@ export async function ingestUrl(source: KnowledgeSourceDoc): Promise<void> {
   } catch (err) {
     source.set({ status: 'failed', error: (err as Error).message, lastIngestedAt: new Date() });
     await source.save();
+  }
+}
+
+/** Work that stopped without an answer (a restart) shows as failed after this long. */
+export const PROCESSING_TIMEOUT_MS = 15 * 60_000;
+
+/** A price list from a spreadsheet: ten rows per piece, each with the column names. */
+export function csvToText(csv: string): string {
+  const [head = '', ...rows] = csv.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.replace(/[,;\t"\s]/g, ''));
+  if (!rows.length) return head;
+  const parts: string[] = [];
+  for (let i = 0; i < rows.length; i += 10) parts.push([head, ...rows.slice(i, i + 10)].join('\n'));
+  return parts.join('\n\n');
+}
+
+/** Reads an uploaded PDF in the background. The outcome is stored on the source. */
+export async function processKnowledgeFile(data: { workspaceId: string; sourceId: string }): Promise<void> {
+  const workspaceId = new Types.ObjectId(data.workspaceId);
+  const source = await KnowledgeSource.findOne({ _id: data.sourceId, workspaceId, status: 'processing' }).select('+file');
+  if (!source?.file) return;
+  const provider = aiProvider();
+  const started = Date.now();
+  try {
+    if (!provider.readPdf) throw new AiProviderError('PDF files cannot be read right now. Paste the text instead.', 'not_configured');
+    const agent = await AiAgent.findOne({ workspaceId }).select('+apiKeyEncrypted');
+    const model = (agent ?? new AiAgent({ workspaceId })).model;
+    const read = await provider.readPdf({ apiKey: agent?.apiKeyEncrypted ? decryptSecret(agent.apiKeyEncrypted) : null, model, pdf: source.file });
+    await AiUsage.create({ workspaceId, purpose: 'knowledge', provider: provider.name, model: read.model, outcome: 'answered', inputTokens: read.inputTokens, outputTokens: read.outputTokens, latencyMs: Date.now() - started });
+    if (read.text.trim().length < 20) throw new Error('No readable text was found in this PDF.');
+    // Deleted while it was being read.
+    if (!(await KnowledgeSource.exists({ _id: source._id, workspaceId }))) return;
+    source.content = read.text.slice(0, MAX_SOURCE_CHARS);
+    source.set('file', null);
+    await indexSource(source);
+  } catch (err) {
+    logger.warn({ err, sourceId: data.sourceId }, 'Could not read a knowledge file');
+    const message = err instanceof AiProviderError || (err instanceof Error && err.message.startsWith('No readable')) ? err.message : 'This file could not be read. Try again, or paste the text instead.';
+    await KnowledgeSource.updateOne({ _id: source._id, workspaceId }, { $set: { status: 'failed', error: message, lastIngestedAt: new Date() } });
   }
 }
 

@@ -1,0 +1,120 @@
+import { Router, type Request } from 'express';
+import { Types } from 'mongoose';
+import { z } from 'zod';
+import { parse } from '../../lib/validate.js';
+import { requirePermission } from '../../middleware/workspace.js';
+import { Contact, IN_AUDIENCE } from '../contacts/contact.model.js';
+import { enquiryScope, teacherStudentIds } from '../education/access.js';
+import { Enquiry, Student } from '../education/education.model.js';
+import { FeeInvoice } from '../fees/fees.model.js';
+import { Conversation } from '../inbox/conversation.model.js';
+import { visibilityFilter } from '../inbox/conversation.service.js';
+import { doctorScope, ownPatientIds } from '../practice/access.js';
+import { Patient } from '../practice/practice.model.js';
+import { can, reaches, type Permission, type Role } from '../roles.js';
+
+/**
+ * One search box for people, at /api/workspaces/:workspaceId/search. Each kind follows the rules of
+ * its own list: what someone cannot find there, they cannot find here.
+ */
+export const searchRouter = Router({ mergeParams: true });
+
+const FOUND = 40;
+const SHOWN = 8;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+interface Hit {
+  kind: 'student' | 'enquiry' | 'patient' | 'contact';
+  id: string;
+  name: string;
+  number: number | null;
+  /** Parent, contact or relation: who else belongs to this line. */
+  detail: string;
+  status: string | null;
+  phone: string | null;
+  contactId: string | null;
+  chatId: string | null;
+  /** The oldest unpaid bill, for people who may send a payment link. */
+  bill: { id: string; amount: number } | null;
+}
+
+searchRouter.get('/', requirePermission('workspace:read'), async (req, res) => {
+  const { q } = parse(z.object({ q: z.string().trim().min(2, 'Type at least 2 letters or numbers.').max(80) }), req.query);
+  const role = req.membership!.role as Role;
+  const has = (p: Permission) => can(role, p);
+  const panel = req.workspace!.panel ?? 'general';
+  const workspaceId = req.workspace!._id;
+  // "098765 43210" is saved as +919876543210. A few digits need no letters around them to count as a phone search.
+  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+  const phone = digits.length >= 3 && !/\p{L}/u.test(q) ? { $regex: digits } : null;
+  const name = { $regex: escapeRe(q), $options: 'i' };
+  const seesContacts = reaches(role, '/contacts');
+
+  const contacts = seesContacts ? await Contact.find({ workspaceId, ...IN_AUDIENCE, ...(phone ? { phoneE164: phone } : { $or: [{ name }, { profileName: name }] }) }).select('name profileName phoneE164').limit(FOUND).maxTimeMS(5000).lean() : [];
+  const hits: Hit[] = [];
+  if (panel === 'education' && has('students:view')) hits.push(...(await students(req, name, phone, digits)));
+  if (panel === 'education' && has('students:manage')) hits.push(...(await enquiries(req, name, contacts.map((c) => c._id))));
+  if (panel === 'clinic' && has('patients:view')) hits.push(...(await patients(req, q, name, phone)));
+  hits.push(...contacts.map((c): Hit => ({ kind: 'contact', id: String(c._id), name: c.name || c.profileName || c.phoneE164, number: null, detail: '', status: null, phone: c.phoneE164, contactId: String(c._id), chatId: null, bill: null })));
+
+  // People whose name starts with the text come first.
+  const start = q.toLowerCase();
+  const rank = (h: Hit) => (h.name.toLowerCase().startsWith(start) ? 0 : 1);
+  const results = (['student', 'patient', 'enquiry', 'contact'] as const).flatMap((kind) => hits.filter((h) => h.kind === kind).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, SHOWN));
+  await Promise.all([addChats(req, seesContacts, results), addBills(req, has('fees:link'), results)]);
+  res.set('Cache-Control', 'no-store').json({ results });
+});
+
+type Match = { $regex: string; $options?: string };
+
+async function students(req: Request, name: Match, phone: Match | null, digits: string): Promise<Hit[]> {
+  const workspaceId = req.workspace!._id;
+  const teacher = req.membership!.role === 'teacher';
+  // Teachers do not see phone numbers or parents, so they cannot search by them either.
+  const parents = !teacher && phone ? await Contact.find({ workspaceId, phoneE164: phone }).select('_id').limit(1000).lean() : [];
+  const or: Record<string, unknown>[] = phone ? [...(/^\d{1,9}$/.test(digits) ? [{ number: Number(digits) }] : []), ...(teacher ? [] : [{ contactId: { $in: parents.map((c) => c._id) } }])] : [{ name }, ...(teacher ? [] : [{ guardianName: name }])];
+  if (!or.length) return [];
+  const rows = await Student.find({ workspaceId, ...(teacher ? { _id: { $in: await teacherStudentIds(req) } } : {}), $or: or }).select('name number status guardianName contactId').limit(FOUND).maxTimeMS(5000).lean();
+  const phones = teacher ? [] : await Contact.find({ workspaceId, _id: { $in: rows.map((s) => s.contactId) } }).select('phoneE164').lean();
+  return rows.map((s) => ({ kind: 'student', id: String(s._id), name: s.name, number: s.number, detail: teacher ? '' : s.guardianName, status: s.status, phone: phones.find((c) => c._id.equals(s.contactId))?.phoneE164 ?? null, contactId: teacher ? null : String(s.contactId), chatId: null, bill: null }));
+}
+
+/** Not the admitted ones: those are students now. */
+async function enquiries(req: Request, name: Match, contactIds: Types.ObjectId[]): Promise<Hit[]> {
+  const workspaceId = req.workspace!._id;
+  const rows = await Enquiry.find({ ...enquiryScope(req), workspaceId, status: { $ne: 'admitted' }, $or: [{ studentName: name }, { contactId: { $in: contactIds } }] }).select('studentName contactId status').limit(FOUND).maxTimeMS(5000).lean();
+  const people = await Contact.find({ workspaceId, _id: { $in: rows.map((e) => e.contactId) } }).select('name profileName phoneE164').lean();
+  return rows.map((e) => {
+    const c = people.find((x) => x._id.equals(e.contactId));
+    const who = c ? c.name || c.profileName || c.phoneE164 : '';
+    return { kind: 'enquiry', id: String(e._id), name: e.studentName || who || 'Enquiry', number: null, detail: e.studentName && who !== e.studentName ? who : '', status: e.status, phone: c?.phoneE164 ?? null, contactId: c ? String(c._id) : null, chatId: null, bill: null };
+  });
+}
+
+/** Names and numbers only: nothing about visits, illness or treatment. */
+async function patients(req: Request, q: string, name: Match, phone: Match | null): Promise<Hit[]> {
+  const workspaceId = req.workspace!._id;
+  const scope = await doctorScope(req);
+  const number = /^#?\d{1,9}$/.test(q) ? Number(q.replace('#', '')) : null;
+  const or = [...(phone ? [{ phoneE164: phone }] : [{ name }]), ...(number !== null ? [{ number }] : [])];
+  const rows = await Patient.find({ workspaceId, archived: false, ...(scope ? { _id: { $in: await ownPatientIds(workspaceId, scope) } } : {}), $or: or }).select('name number relation phoneE164 contactId').limit(FOUND).maxTimeMS(5000).lean();
+  return rows.map((p) => ({ kind: 'patient', id: String(p._id), name: p.name, number: p.number, detail: p.relation, status: null, phone: p.phoneE164, contactId: String(p.contactId), chatId: null, bill: null }));
+}
+
+/** Only chats the inbox would show this person. */
+async function addChats(req: Request, inbox: boolean, hits: Hit[]): Promise<void> {
+  if (!inbox) return;
+  const ids = hits.flatMap((h) => (h.contactId ? [new Types.ObjectId(h.contactId)] : []));
+  const chats = await Conversation.find({ workspaceId: req.workspace!._id, contactId: { $in: ids }, ...visibilityFilter(req.membership!) }).select('contactId').lean();
+  for (const h of hits) h.chatId = chats.find((c) => String(c.contactId) === h.contactId)?._id.toString() ?? null;
+}
+
+async function addBills(req: Request, allowed: boolean, hits: Hit[]): Promise<void> {
+  const people = hits.filter((h) => h.kind === 'student' || h.kind === 'patient');
+  if (!allowed || !people.length) return;
+  const open = await FeeInvoice.find({ workspaceId: req.workspace!._id, subjectId: { $in: people.map((h) => new Types.ObjectId(h.id)) }, status: { $in: ['open', 'partial'] } }).sort({ dueDate: 1, _id: 1 }).select('subjectId total paid').lean();
+  for (const h of people) {
+    const bill = open.find((i) => String(i.subjectId) === h.id && i.total > i.paid);
+    if (bill) h.bill = { id: String(bill._id), amount: bill.total - bill.paid };
+  }
+}

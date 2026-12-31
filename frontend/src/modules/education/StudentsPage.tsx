@@ -1,7 +1,9 @@
 import { GraduationCap, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { ConsentNotice } from '../../components/privacy';
 import { Button, Card, EmptyState, LoadError, PageHeader, Select, Spinner, Tabs } from '../../components/ui';
+import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { feeMoney } from '../fees/shared';
 import { AdmitDialog } from './AdmitDialog';
@@ -42,32 +44,33 @@ export function StudentsPage() {
   return (
     <>
       <PageHeader
-        title="Students"
+        title={tr('Students')}
         actions={
           manage && (
             <Button onClick={() => setAdding(true)}>
-              <Plus className="size-4" /> Add student
+              <Plus className="size-4" />{' '}{tr('Add student')}
             </Button>
           )
         }
       />
+      {manage && <ConsentNotice />}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {!teacher && (
           <div className="max-w-full min-w-0">
-            <Tabs label="Student status" tabs={[...TABS]} value={status} onChange={(v) => (setStatus(v), setPage(1))} />
+            <Tabs label={tr('Student status')} tabs={TABS.map((x) => ({ value: x.value, label: tr(x.label) }))} value={status} onChange={(v) => (setStatus(v), setPage(1))} />
           </div>
         )}
-        <SearchBox placeholder={teacher ? 'Search name' : 'Search name or number'} onSearch={(text) => change({ q: text })} />
-        <Select className="w-auto" aria-label="Course" value={filter.courseId} onChange={(e) => change({ courseId: e.target.value, batchId: '' })}>
-          <option value="">All courses</option>
+        <SearchBox placeholder={teacher ? tr('Search name') : tr('Search name or number')} onSearch={(text) => change({ q: text })} />
+        <Select className="w-auto" aria-label={tr('Course')} value={filter.courseId} onChange={(e) => change({ courseId: e.target.value, batchId: '' })}>
+          <option value="">{tr('All courses')}</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </Select>
-        <Select className="w-auto" aria-label="Batch" value={filter.batchId} onChange={(e) => change({ batchId: e.target.value })}>
-          <option value="">All batches</option>
+        <Select className="w-auto" aria-label={tr('Batch')} value={filter.batchId} onChange={(e) => change({ batchId: e.target.value })}>
+          <option value="">{tr('All batches')}</option>
           {batches
             .filter((b) => !filter.courseId || b.course.id === filter.courseId)
             .map((b) => (
@@ -80,12 +83,12 @@ export function StudentsPage() {
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
-        <LoadError error={q.error} what="the students" onRetry={() => void q.refetch()} />
+        <LoadError error={q.error} what={tr('the students')} onRetry={() => void q.refetch()} />
       ) : (
         <Card className="overflow-hidden">
           {!q.data.students.length ? (
-            <EmptyState icon={<GraduationCap className="size-5" />} title={filtered ? 'No students match' : 'No students yet'}>
-              {filtered ? 'Try another filter.' : teacher ? 'Students of your batches appear here.' : 'Admit an enquiry, or add the students you already have.'}
+            <EmptyState icon={<GraduationCap className="size-5" />} title={filtered ? tr('No students match') : tr('No students yet')}>
+              {filtered ? tr('Try another filter.') : teacher ? tr('Students of your batches appear here.') : tr('Admit an enquiry, or add the students you already have.')}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -98,8 +101,8 @@ export function StudentsPage() {
                       </span>
                       <span className="block truncate text-xs text-slate-500">{[s.guardianName, s.phone && formatPhone(s.phone)].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <span className="min-w-0 basis-40 truncate text-xs text-slate-600">{s.courses.map((c) => `${c.course}${c.batch ? `, ${c.batch}` : ''}`).join('; ') || 'No running course'}</span>
-                    {!!s.due && <span className="text-xs font-medium text-amber-700">{feeMoney(s.due, currency)} to pay</span>}
+                    <span className="min-w-0 basis-40 truncate text-xs text-slate-600">{s.courses.map((c) => `${c.course}${c.batch ? `, ${c.batch}` : ''}`).join('; ') || tr('No running course')}</span>
+                    {!!s.due && <span className="text-xs font-medium text-amber-700">{tr('{amount} to pay', { amount: feeMoney(s.due, currency) })}</span>}
                     {s.status !== 'active' && <StudentBadge status={s.status} />}
                   </Link>
                 </li>

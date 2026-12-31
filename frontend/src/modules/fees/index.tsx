@@ -6,8 +6,10 @@ import { Skeleton } from '../../components/feedback';
 import { Alert, Card, EmptyState, Input, LinkButton, LoadError, PageHeader, Spinner, Tabs, cn } from '../../components/ui';
 import { NotFoundPage } from '../../pages/NotFoundPage';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { InvoiceList } from './InvoiceList';
+import { RecoveryView } from './RecoveryView';
 import { METHOD_LABEL, feeMoney, todayIn, useFeeAccess, type FeeMethod, type FeePayment } from './shared';
 
 interface Summary {
@@ -21,23 +23,24 @@ export function FeesPages() {
   const { workspace, can } = useWorkspace();
   const access = useFeeAccess();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'closing' ? 'closing' : 'bills';
-  if (!access.view) return <NotFoundPage message="You don't have access to this page." />;
+  const asked = params.get('tab');
+  const tab = asked === 'closing' || asked === 'recovery' ? asked : 'bills';
+  if (!access.view) return <NotFoundPage message={tr("You don't have access to this page.")} />;
   const education = workspace.panel === 'education';
   return (
     <>
-      <PageHeader title={education ? 'Fees' : 'Billing'} description={education ? 'Installments, payments, receipts and pending fees.' : 'Bills, part payments, receipts, refunds and dues.'} />
+      <PageHeader title={education ? tr('Fees') : tr('Billing')} description={education ? tr('Installments, payments, receipts and pending fees.') : tr('Bills, part payments, receipts, refunds and dues.')} />
       {!access.included && (
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <Alert tone="info">Your plan does not include {education ? 'fees' : 'billing'}. Existing bills stay readable; choose the Growth plan or higher to add bills and record payments.</Alert>
-          {can('billing:manage') && <LinkButton variant="primary" to={`/w/${workspace.id}/billing`}>See plans</LinkButton>}
+          <Alert tone="info">{education ? tr('Your plan does not include fees. Existing bills stay readable; choose the Growth plan or higher to add bills and record payments.') : tr('Your plan does not include billing. Existing bills stay readable; choose the Growth plan or higher to add bills and record payments.')}</Alert>
+          {can('billing:manage') && <LinkButton variant="primary" to={`/w/${workspace.id}/billing`}>{tr('See plans')}</LinkButton>}
         </div>
       )}
       <SummaryCards />
       <div className="mb-4">
-        <Tabs label="View" value={tab} onChange={(v) => setParams(v === 'bills' ? {} : { tab: v }, { replace: true })} tabs={[{ value: 'bills', label: 'Bills' }, { value: 'closing', label: 'Daily closing' }]} />
+        <Tabs label={tr('View')} value={tab} onChange={(v) => setParams(v === 'bills' ? {} : { tab: v }, { replace: true })} tabs={[{ value: 'bills', label: tr('Bills') }, { value: 'recovery', label: tr('Recovery') }, { value: 'closing', label: tr('Daily closing') }]} />
       </div>
-      {tab === 'bills' ? <InvoiceList /> : <DailyClosing />}
+      {tab === 'bills' ? <InvoiceList /> : tab === 'recovery' ? <RecoveryView /> : <DailyClosing />}
     </>
   );
 }
@@ -45,23 +48,23 @@ export function FeesPages() {
 function SummaryCards() {
   const { workspace } = useWorkspace();
   const q = useQuery({ queryKey: ['fees', workspace.id, 'summary'], queryFn: () => api.get<Summary>(`/workspaces/${workspace.id}/fees/summary`) });
-  if (q.error) return <LoadError error={q.error} what="the totals" onRetry={() => void q.refetch()} />;
+  if (q.error) return <LoadError error={q.error} what={tr('the totals')} onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>;
   const { due, collected, currency } = q.data;
   const m = (n: number) => feeMoney(n, currency);
   return (
     <>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="Collected today" value={m(collected.today)} />
-        <Stat label="Collected this month" value={m(collected.month)} />
-        <Stat label="Left to collect" value={m(due.total)} note={due.today > 0 ? `${m(due.today)} due today` : undefined} />
-        <Stat label="Overdue" value={m(due.overdue)} note={`${due.overdueCount} ${due.overdueCount === 1 ? 'bill' : 'bills'}`} alert={due.overdue > 0} />
+        <Stat label={tr('Collected today')} value={m(collected.today)} />
+        <Stat label={tr('Collected this month')} value={m(collected.month)} />
+        <Stat label={tr('Left to collect')} value={m(due.total)} note={due.today > 0 ? tr('{x} due today', { x: m(due.today) }) : undefined} />
+        <Stat label={tr('Overdue')} value={m(due.overdue)} note={due.overdueCount === 1 ? tr('1 bill') : tr('{count} bills', { count: due.overdueCount })} alert={due.overdue > 0} />
       </div>
       {due.overdue > 0 && (
         <Card className="mb-6 p-4">
-          <h2 className="text-sm font-medium text-ink">Overdue by age</h2>
+          <h2 className="text-sm font-medium text-ink">{tr('Overdue by age')}</h2>
           <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-            {([['1–30 days', due.ageing.upTo30], ['31–60 days', due.ageing.upTo60], ['Over 60 days', due.ageing.older]] as const).map(([label, n]) => (
+            {([[tr('1–30 days'), due.ageing.upTo30], [tr('31–60 days'), due.ageing.upTo60], [tr('Over 60 days'), due.ageing.older]] as const).map(([label, n]) => (
               <div key={label} className="min-w-0">
                 <dt className="text-xs text-slate-500">{label}</dt>
                 <dd className="mt-0.5 truncate font-medium text-ink tabular-nums">{m(n)}</dd>
@@ -98,15 +101,15 @@ function DailyClosing() {
   return (
     <>
       <label className="mb-4 flex items-center gap-3 text-sm font-medium text-slate-700">
-        Day <Input type="date" className="w-44" max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        {tr('Day')}{' '}<Input type="date" className="w-44" max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
       </label>
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
-        <LoadError error={q.error} what="this day" onRetry={() => void q.refetch()} />
+        <LoadError error={q.error} what={tr('this day')} onRetry={() => void q.refetch()} />
       ) : !q.data.payments.length ? (
         <Card>
-          <EmptyState icon={<Receipt className="size-5" />} title="No payments on this day" />
+          <EmptyState icon={<Receipt className="size-5" />} title={tr('No payments on this day')} />
         </Card>
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[1fr_18rem]">
@@ -116,21 +119,21 @@ function DailyClosing() {
                 <li key={p.id} className="flex items-center gap-3 px-4 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-ink">{p.subjectName}</span>
-                    <span className="block truncate text-xs text-slate-500">{[p.title, `receipt ${p.receipt}`, p.by].filter(Boolean).join(' · ')}</span>
+                    <span className="block truncate text-xs text-slate-500">{[p.title, tr('receipt {number}', { number: p.receipt }), p.by].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={cn('block tabular-nums', p.type === 'refund' ? 'text-red-600' : 'text-ink')}>{p.type === 'refund' && '−'}{feeMoney(p.amount, currency)}</span>
-                    <span className="block text-xs text-slate-500">{p.mistake ? 'Correction, ' : p.type === 'refund' ? 'Refund, ' : ''}{METHOD_LABEL[p.method]}</span>
+                    <span className="block text-xs text-slate-500">{p.mistake ? `${tr('Correction,')} ` : p.type === 'refund' ? `${tr('Refund,')} ` : ''}{tr(METHOD_LABEL[p.method])}</span>
                   </span>
                 </li>
               ))}
             </ul>
           </Card>
           <Card className="order-first p-4 text-sm lg:order-none">
-            <h2 className="font-medium text-ink">Total of the day</h2>
+            <h2 className="font-medium text-ink">{tr('Total of the day')}</h2>
             <dl className="mt-3 space-y-2 [&>div]:flex [&>div]:justify-between [&_dd]:tabular-nums">
-              {[...totals].map(([method, n]) => <div key={method}><dt className="text-slate-500">{METHOD_LABEL[method]}</dt><dd>{feeMoney(n, currency)}</dd></div>)}
-              <div className="border-t border-slate-200 pt-2 font-medium text-ink"><dt>Total, less refunds</dt><dd>{feeMoney(sum, currency)}</dd></div>
+              {[...totals].map(([method, n]) => <div key={method}><dt className="text-slate-500">{tr(METHOD_LABEL[method])}</dt><dd>{feeMoney(n, currency)}</dd></div>)}
+              <div className="border-t border-slate-200 pt-2 font-medium text-ink"><dt>{tr('Total, less refunds')}</dt><dd>{feeMoney(sum, currency)}</dd></div>
             </dl>
           </Card>
         </div>

@@ -13,7 +13,8 @@ export interface PaymentLink {
   paymentId: string | null;
 }
 
-async function call(keys: RazorpayKeys, method: 'GET' | 'POST', path: string, body?: unknown): Promise<Record<string, unknown>> {
+/** One request to Razorpay with the business's keys. */
+export async function call(keys: RazorpayKeys, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(`https://api.razorpay.com/v1${path}`, {
     method,
     headers: { Authorization: `Basic ${Buffer.from(`${keys.keyId}:${keys.keySecret}`).toString('base64')}`, 'Content-Type': 'application/json' },

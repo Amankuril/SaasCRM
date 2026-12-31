@@ -96,7 +96,8 @@ fbAdsRouter.get('/', view, async (req, res) => {
 });
 
 fbAdsRouter.post('/connect', manage, (req, res) => {
-  res.json({ url: authorizeUrl(String(req.workspace!._id), String(req.user!._id)) });
+  const { social } = parse(z.object({ social: z.boolean().default(false) }), req.body ?? {});
+  res.json({ url: authorizeUrl(String(req.workspace!._id), String(req.user!._id), social) });
 });
 
 fbAdsRouter.get('/accounts', manage, async (req, res) => {

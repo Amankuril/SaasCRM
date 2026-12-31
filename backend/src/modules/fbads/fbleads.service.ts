@@ -26,6 +26,7 @@ import { asAppError, loadConnection, requireConnection, tokenOf } from './fbads.
 import { LEAD_JSON_SCHEMA, leadSystemPrompt, leadUserTurn, parseLeadOutput, ruleBasedAnalysis, type LeadAnalysis, type LeadField } from './fbleads.ai.js';
 import { FbLead, FbLeadForm, FbPage, type FbLeadDoc, type FbLeadFormDoc, type LeadWaStatus } from './fbleads.model.js';
 import { sandboxCreateLead } from './fbads.sandbox.js';
+import { recordNewLead } from '../leadsync/leadsync.outbox.js';
 
 export const LEAD_TAG = 'fb-lead';
 const MAX_ATTEMPTS = 5;
@@ -59,16 +60,28 @@ export async function pageContext(workspaceId: Types.ObjectId, pageId: string): 
   return { workspaceId, token: decryptSecret(page.pageTokenEnc) };
 }
 
+/**
+ * A Page has one subscription for the whole app, shared by leads and social and by every
+ * workspace that uses the Page: always send all that is still needed, and remove it only when nothing is.
+ */
+export async function applySubscription(workspaceId: Types.ObjectId, pageId: string, change: { leads?: boolean; social?: boolean }): Promise<void> {
+  const ctx = await pageContext(workspaceId, pageId);
+  const rows = await FbPage.find({ pageId }).select('workspaceId leadgenSubscribed socialActive').setOptions({ skipTenantScope: true }).lean();
+  const wanted = (key: 'leadgenSubscribed' | 'socialActive', mine?: boolean) => rows.some((r) => (r.workspaceId.equals(workspaceId) && mine !== undefined ? mine : r[key]));
+  const fields = [...(wanted('leadgenSubscribed', change.leads) ? ['leadgen'] : []), ...(wanted('socialActive', change.social) ? ['feed', 'messages', 'message_echoes'] : [])];
+  const on = change.leads ?? change.social;
+  try {
+    if (fields.length) await graph(ctx, { method: 'POST', path: `/${pageId}/subscribed_apps`, params: { subscribed_fields: fields.join(',') } });
+    else await graph(ctx, { method: 'DELETE', path: `/${pageId}/subscribed_apps` });
+  } catch (err) {
+    await asAppError(workspaceId, err, on ? 'Facebook did not subscribe the Page' : 'Facebook did not unsubscribe the Page');
+  }
+}
+
 /** Subscribes (or unsubscribes) our app to the Page's leadgen events, then reads its forms. */
 export async function setPageSubscription(workspaceId: Types.ObjectId, pageId: string, subscribed: boolean): Promise<void> {
   await requireConnection(workspaceId);
-  const ctx = await pageContext(workspaceId, pageId);
-  try {
-    if (subscribed) await graph(ctx, { method: 'POST', path: `/${pageId}/subscribed_apps`, params: { subscribed_fields: 'leadgen' } });
-    else await graph(ctx, { method: 'DELETE', path: `/${pageId}/subscribed_apps` });
-  } catch (err) {
-    await asAppError(workspaceId, err, subscribed ? 'Facebook did not subscribe the Page' : 'Facebook did not unsubscribe the Page');
-  }
+  await applySubscription(workspaceId, pageId, { leads: subscribed });
   await FbPage.updateOne({ workspaceId, pageId }, { leadgenSubscribed: subscribed, subscribedAt: subscribed ? new Date() : null });
   if (subscribed) await syncForms(workspaceId, pageId);
 }
@@ -184,6 +197,9 @@ interface MetaLead {
   ad_id?: string;
   ad_name?: string;
   campaign_name?: string;
+  campaign_id?: string;
+  adset_id?: string;
+  platform?: string;
   form_id?: string;
   is_organic?: boolean;
 }
@@ -221,7 +237,13 @@ export async function processLead(data: { workspaceId: string; leadId: string })
     if (!ctx) return failLead(lead, 'Facebook is not connected, so the lead could not be read.');
     let meta: MetaLead;
     try {
-      meta = await graph<MetaLead>(ctx, { method: 'GET', path: `/${lead.leadgenId}`, params: { fields: 'id,created_time,field_data,ad_id,ad_name,campaign_name,form_id,is_organic' } });
+      const fields = 'id,created_time,field_data,ad_id,ad_name,campaign_name,form_id,is_organic';
+      const read = (f: string) => graph<MetaLead>(ctx, { method: 'GET', path: `/${lead.leadgenId}`, params: { fields: f } });
+      // The lead matters more than where it came from: without the extra fields when Meta refuses them.
+      meta = await read(`${fields},campaign_id,adset_id,platform`).catch((err) => {
+        if (err instanceof FbError && err.kind === 'permanent') return read(fields);
+        throw err;
+      });
     } catch (err) {
       if (err instanceof FbError && (err.kind === 'transient' || err.kind === 'rate_limit') && lead.attempts < MAX_ATTEMPTS) {
         await FbLead.updateOne({ _id: lead._id, workspaceId }, { status: 'received', error: err.message });
@@ -235,6 +257,9 @@ export async function processLead(data: { workspaceId: string; leadId: string })
       adId: meta.ad_id ?? lead.adId,
       adName: meta.ad_name ?? null,
       campaignName: meta.campaign_name ?? null,
+      campaignId: meta.campaign_id ?? null,
+      adsetId: meta.adset_id ?? null,
+      platform: meta.platform ?? null,
       formId: meta.form_id ?? lead.formId,
       leadCreatedAt: meta.created_time ? new Date(meta.created_time) : lead.leadCreatedAt,
     });
@@ -270,6 +295,7 @@ export async function processLead(data: { workspaceId: string; leadId: string })
 
   lead.set({ status: 'done', error: null, processedAt: new Date() });
   await lead.save();
+  if (contact) await recordNewLead(workspaceId, contact._id);
 }
 
 async function failLead(lead: FbLeadDoc, error: string) {

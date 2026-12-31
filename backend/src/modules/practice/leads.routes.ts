@@ -51,6 +51,7 @@ leadRouter.get('/', async (req, res) => {
     Patient.find({ workspaceId, contactId, archived: false }).select('name number contactId').lean(),
     Appointment.find({ workspaceId, contactId, startAt: { $gt: new Date() }, status: { $in: ['requested', 'scheduled', 'confirmed'] } }).sort({ startAt: 1 }).select('contactId startAt').lean(),
   ]);
+  const referrers = await Patient.find({ workspaceId, _id: { $in: lost.map((l) => l.referredBy).filter(Boolean) } }).select('name number').lean();
   res.json({
     leads: rows.map((c) => {
       const next = followUps.find((f) => f.contactId.equals(c._id));
@@ -64,6 +65,11 @@ leadRouter.get('/', async (req, res) => {
         owner: c.ownerId ? { id: String(c.ownerId), name: owners.find((u) => u._id.equals(c.ownerId!))?.name ?? 'Former member' } : null,
         next: next ? { id: String(next._id), dueAt: next.dueAt, note: next.note } : null,
         lostReason: c.lifecycleStage === 'lost' ? (lost.find((l) => l.contactId.equals(c._id))?.lostReason ?? '') : '',
+        referredBy: (() => {
+          const by = lost.find((l) => l.contactId.equals(c._id))?.referredBy;
+          const p = by && referrers.find((r) => r._id.equals(by));
+          return p ? { id: String(p._id), name: p.name, number: p.number } : null;
+        })(),
         patients: patients.filter((p) => p.contactId.equals(c._id)).map((p) => ({ id: String(p._id), name: p.name, number: p.number })),
         appointmentAt: appointments.find((a) => a.contactId.equals(c._id))?.startAt ?? null,
         createdAt: c.createdAt,

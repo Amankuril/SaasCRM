@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useToast } from '../../components/feedback';
 import { Alert, Button, Card, LoadError, PageHeader, Select, Spinner, cn, errorMessage } from '../../components/ui';
 import { api } from '../../lib/api';
 import { brandName } from '../../lib/branding';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { AccountPicker } from './AdsHomePage';
+import { takeReturn } from './hubShared';
 import { useAdsHome } from './shared';
 
 export interface AdsSetup {
@@ -60,6 +61,7 @@ export function SetupPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const manage = can('ads:manage');
   const base = `/workspaces/${workspace.id}/facebook-ads`;
@@ -71,13 +73,17 @@ export function SetupPage() {
   // Back from the Facebook login.
   useEffect(() => {
     const fb = params.get('fb');
+    const back = takeReturn();
     if (!fb) return;
-    if (fb === 'choose') setPicking(true);
+    if (fb === 'choose' && !back) setPicking(true);
     if (fb === 'cancelled') toast.error('Facebook login was cancelled.');
     if (fb === 'expired') toast.error('That login link expired. Try again.');
     if (fb === 'error') toast.error(`Facebook login failed: ${params.get('message') ?? 'unknown error'}`);
     setParams({}, { replace: true });
     void refresh();
+    // The login started on another page, such as Social: go back there once the ad account is known.
+    if (back && fb !== 'choose') void navigate(back, { replace: true });
+    else if (back) void setup.refetch().then((r) => (r.data?.adAccount ? navigate(back, { replace: true }) : setPicking(true)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

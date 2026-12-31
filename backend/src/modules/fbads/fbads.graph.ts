@@ -17,6 +17,10 @@ export interface GraphRequest {
   params?: Record<string, unknown>;
   /** Multipart upload (videos). */
   file?: { field: string; data: Buffer; mimeType: string; fileName: string };
+  /** Lets Meta fetch a video from our address: goes to its upload server, not to the Graph API. */
+  hosted?: { fileUrl: string };
+  /** Something that must not happen twice (a post, a reply): an accepted call is never reported as "slow down". */
+  once?: boolean;
 }
 export interface GraphResponse {
   status: number;
@@ -43,6 +47,10 @@ const TIMEOUT_MS = 30_000;
 const BASE = () => `https://graph.facebook.com/${env.META_GRAPH_VERSION}`;
 
 const metaTransport: Transport = async (token, req) => {
+  if (req.hosted) {
+    const res = await fetch(`https://rupload.facebook.com/video-upload/${env.META_GRAPH_VERSION}${req.path}`, { method: 'POST', signal: AbortSignal.timeout(120_000), headers: { Authorization: `OAuth ${token}`, file_url: req.hosted.fileUrl } });
+    return { status: res.status, headers: {}, body: await res.json().catch(() => ({})) };
+  }
   const url = new URL(`${BASE()}${req.path}`);
   const init: RequestInit = { method: req.method, signal: AbortSignal.timeout(req.file ? 300_000 : TIMEOUT_MS), headers: {} };
   if (token) (init.headers as Record<string, string>).Authorization = `Bearer ${token}`;
@@ -131,7 +139,7 @@ export async function graph<T = Record<string, unknown>>(ctx: CallContext, req: 
     throw new FbError(message!, kind, code, kind === 'rate_limit' ? usage(res.headers).regainMs || 60_000 : null);
   }
   const u = usage(res.headers);
-  if (u.pct > 80) throw new FbError(`Facebook asks us to slow down (${Math.round(u.pct)}% of the limit used).`, 'rate_limit', null, u.regainMs || 60_000);
+  if (u.pct > 80 && !req.once) throw new FbError(`Facebook asks us to slow down (${Math.round(u.pct)}% of the limit used).`, 'rate_limit', null, u.regainMs || 60_000);
   return res.body as T;
 }
 

@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { AppError, forbidden, notFound } from '../lib/errors.js';
 import { objectId } from '../lib/validate.js';
 import { assertAccess } from '../modules/billing/billing.service.js';
+import { twoFactorDeadline } from '../modules/auth/twoFactor.service.js';
 import { can, reaches, type Permission, type Role } from '../modules/roles.js';
 import { WorkspaceMember } from '../modules/workspaces/member.model.js';
 import { Workspace, type Panel } from '../modules/workspaces/workspace.model.js';
@@ -29,6 +30,12 @@ export const loadWorkspace: RequestHandler = async (req, _res, next) => {
   // except for platform admins fixing things on the customer's behalf.
   if (workspace.status === 'suspended' && !READ_METHODS.has(req.method) && !req.user!.isPlatformAdmin) {
     throw new AppError(403, 'WORKSPACE_SUSPENDED', 'This workspace is suspended. Contact support to restore access.');
+  }
+
+  // Setting it up is part of the person's own account, so nobody is ever shut out for good.
+  const deadline = support ? null : twoFactorDeadline(workspace, membership, req.user!);
+  if (deadline && deadline.getTime() <= Date.now()) {
+    throw new AppError(403, 'TWO_FACTOR_SETUP_REQUIRED', `${workspace.name} asks owners and admins to log in with an authenticator app. Set it up to continue.`);
   }
 
   req.workspace = workspace;

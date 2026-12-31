@@ -3,6 +3,7 @@ import { useContext, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { currentTool } from '../layouts/nav';
 import { WorkspaceContext } from '../layouts/workspaceContext';
+import { t } from '../lib/i18n';
 import { cn } from './ui';
 
 /**
@@ -33,8 +34,10 @@ export function PageHeader({
   const Icon = icon ?? tool?.icon;
   const home = /^\/w\/[^/]+/.exec(pathname)?.[0];
   const toolPath = tool ? `${home}${tool.to ? `/${tool.to}` : ''}` : '';
+  // A title that is the tool's own name is ours to translate; others can be a customer's name.
+  const heading = tool && title === tool.label ? t(tool.label) : title;
   const name = typeof title === 'string' ? title : null;
-  const trail = home && pathname !== home ? [{ label: 'Home', to: home }, ...(tool && pathname !== toolPath && tool.label !== name ? [{ label: tool.label, to: toolPath }] : []), ...crumbs] : crumbs;
+  const trail = home && pathname !== home ? [{ label: t('Home'), to: home }, ...(tool && pathname !== toolPath && tool.label !== name ? [{ label: t(tool.label), to: toolPath }] : []), ...crumbs] : crumbs;
   return (
     <header className={cn('relative flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-surface shadow-card', compact ? 'px-3 py-2' : 'mb-5 px-4 py-3.5 sm:px-5', className)}>
       {Icon && (
@@ -55,14 +58,14 @@ export function PageHeader({
                 </li>
               ))}
               <li aria-current="page" className="truncate text-slate-700">
-                {name ?? tool?.label}
+                {typeof heading === 'string' ? heading : tool && t(tool.label)}
               </li>
             </ol>
           </nav>
         )}
         <div className={cn(compact && 'flex flex-wrap items-baseline gap-x-3')}>
-          <h1 className={cn('font-semibold text-ink', compact ? 'text-base leading-6' : 'text-xl leading-7')}>{title}</h1>
-          <div className={cn('text-sm text-slate-500', compact && 'hidden truncate md:block')}>{description ?? tool?.purpose}</div>
+          <h1 className={cn('font-semibold text-ink', compact ? 'text-base leading-6' : 'text-xl leading-7')}>{heading}</h1>
+          <div className={cn('text-sm text-slate-500', compact && 'hidden truncate md:block')}>{description ?? (tool && t(tool.purpose))}</div>
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

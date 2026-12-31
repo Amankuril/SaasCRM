@@ -51,9 +51,16 @@ import { settingsRouter } from './settings.routes.js';
 import { dashboardRouter } from './dashboard.routes.js';
 import { rmRouter } from '../rmdialer/rm.routes.js';
 import { catalogRouter, orderRouter } from '../commerce/commerce.routes.js';
+import { aiCallsRouter } from '../aicalls/aicalls.routes.js';
 import { callingRouter } from '../calling/calling.routes.js';
 import { reminderFlowRouter } from '../appointments/reminderFlow.routes.js';
 import { clinicRouter } from '../appointments/clinic.routes.js';
+import { workspaceSecurityRouter } from '../auth/twoFactor.routes.js';
+import { twoFactorDeadline } from '../auth/twoFactor.service.js';
+import { privacyRouter } from '../privacy/privacy.routes.js';
+import { searchRouter } from '../search/search.routes.js';
+import { adsHubRouter } from '../leadsync/leadsync.routes.js';
+import { socialRouter } from '../social/social.routes.js';
 import { cannedReplyRouter } from '../inbox/cannedReply.routes.js';
 
 const workspaceFields = {
@@ -100,6 +107,8 @@ scoped.get('/', requirePermission('workspace:read'), async (req, res) => {
   res.json({
     ...workspaceContext(req.workspace!, req.membership!),
     supportAccess: req.supportAccess ?? false,
+    // The day an owner or admin must have an authenticator app, while they have none.
+    twoFactorDeadline: req.supportAccess ? null : twoFactorDeadline(req.workspace!, req.membership!, req.user!),
     // Enough for the app-wide plan banner; details live on the Billing page.
     subscription: { planCode: s.planCode, planName: e.plan.name, status: s.status, access: e.access, trialEndsAt: s.trialEndsAt, graceEndsAt: s.graceEndsAt, currentPeriodEnd: s.currentPeriodEnd, cancelAtPeriodEnd: s.cancelAtPeriodEnd, features: e.features },
   });
@@ -125,6 +134,11 @@ scoped.patch('/', requirePermission('workspace:update'), async (req, res) => {
 });
 
 scoped.use('/settings', settingsRouter);
+scoped.use('/security', workspaceSecurityRouter);
+scoped.use('/search', searchRouter);
+scoped.use('/privacy', privacyRouter);
+scoped.use('/ads-hub', adsHubRouter);
+scoped.use('/social', socialRouter);
 scoped.use('/members', memberRouter);
 scoped.use('/invitations', invitationRouter);
 scoped.use('/audit-logs', auditRouter);
@@ -144,6 +158,7 @@ scoped.use('/task-columns', taskColumnRouter);
 scoped.use('/appointments', appointmentRouter);
 scoped.use('/rmdialer', rmRouter);
 scoped.use('/calling', callingRouter);
+scoped.use('/ai-calls', aiCallsRouter);
 scoped.use('/catalog', catalogRouter);
 scoped.use('/orders', orderRouter);
 scoped.use('/clinic', clinicRouter);

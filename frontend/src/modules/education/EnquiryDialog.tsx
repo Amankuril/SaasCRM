@@ -6,11 +6,12 @@ import { Modal } from '../../components/crm';
 import { useToast } from '../../components/feedback';
 import { Alert, Badge, Button, Field, Input, LinkButton, LoadError, Select, Spinner, errorMessage, fieldError } from '../../components/ui';
 import { api, type Appointment } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { zonedLocalToIso } from '../../lib/options';
 import { formatPhone } from '../../lib/phone';
 import { AppointmentDialog } from '../../pages/audience/AppointmentDialog';
 import { AdmitDialog } from './AdmitDialog';
-import { Actions, SOURCES, useCourses, useEdu, useEducation, useStaff, whenLabel, type Enquiry, type Source, type Stage } from './shared';
+import { Actions, SOURCES, demoStatus, useCourses, useEdu, useEducation, useStaff, whenLabel, type Enquiry, type Source, type Stage } from './shared';
 
 const area = 'block w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none';
 
@@ -20,9 +21,9 @@ function Lookup({ phone }: { phone: string }) {
   if (!found?.contact) return null;
   return (
     <Alert tone="info">
-      This number is already saved as {found.contact.name}.
-      {found.students.length > 0 && ` Student: ${found.students.map((s) => s.name).join(', ')}.`}
-      {found.enquiries.length > 0 && ` Open enquiry: ${found.enquiries.map((e) => [e.studentName, e.course ?? 'no course yet', e.owner && `with ${e.owner}`].filter(Boolean).join(', ')).join('; ')}.`} It will not be added twice.
+      {tr('This number is already saved as {name}.', { name: found.contact.name })}
+      {found.students.length > 0 && ` ${tr('Student: {x}.', { x: found.students.map((s) => s.name).join(', ') })}`}
+      {found.enquiries.length > 0 && ` ${tr('Open enquiry: {x}.', { x: found.enquiries.map((e) => [e.studentName, e.course ?? tr('no course yet'), e.owner && tr('with {name}', { name: e.owner })].filter(Boolean).join(', ')).join('; ') })}`}{' '}{tr('It will not be added twice.')}
     </Alert>
   );
 }
@@ -37,29 +38,29 @@ export function NewEnquiryDialog({ onClose, onSaved, referredBy }: { onClose: ()
     mutationFn: () => api.post<{ enquiry: Enquiry; merged: boolean }>(`${base}/enquiries`, { ...f, courseId: f.courseId || null, referredBy: referredBy?.id ?? null }),
     onSuccess: (r) => {
       refresh();
-      if (r.merged) toast.info('This person already had an open enquiry, so your details were added to it.');
-      else toast.success('Enquiry added.');
+      if (r.merged) toast.info(tr('This person already had an open enquiry, so your details were added to it.'));
+      else toast.success(tr('Enquiry added.'));
       onClose();
       onSaved?.(r.enquiry);
     },
   });
   return (
-    <Modal title={referredBy ? `Referred by ${referredBy.name}` : 'New enquiry'} onClose={onClose}>
+    <Modal title={referredBy ? tr('Referred by {name}', { name: referredBy.name }) : tr('New enquiry')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
-        <Field label="Phone number" htmlFor="en-phone" error={fieldError(save.error, 'phone')}>
+        <Field label={tr('Phone number')} htmlFor="en-phone" error={fieldError(save.error, 'phone')}>
           <Input id="en-phone" type="tel" required autoFocus value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         </Field>
         <Lookup phone={f.phone} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Contact's name" htmlFor="en-contact" hint="The parent, or the student.">
+          <Field label={tr("Contact's name")} htmlFor="en-contact" hint={tr('The parent, or the student.')}>
             <Input id="en-contact" maxLength={120} value={f.contactName} onChange={(e) => set({ contactName: e.target.value })} />
           </Field>
-          <Field label="Student's name" htmlFor="en-student" hint="If different.">
+          <Field label={tr("Student's name")} htmlFor="en-student" hint={tr('If different.')}>
             <Input id="en-student" maxLength={120} value={f.studentName} onChange={(e) => set({ studentName: e.target.value })} />
           </Field>
-          <Field label="Interested in" htmlFor="en-course">
+          <Field label={tr('Interested in')} htmlFor="en-course">
             <Select id="en-course" value={f.courseId} onChange={(e) => set({ courseId: e.target.value })}>
-              <option value="">Not sure yet</option>
+              <option value="">{tr('Not sure yet')}</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -69,16 +70,16 @@ export function NewEnquiryDialog({ onClose, onSaved, referredBy }: { onClose: ()
           </Field>
           <SourceField value={f.source} onChange={(source) => set({ source })} />
         </div>
-        <Field label="Note" htmlFor="en-note">
+        <Field label={tr('Note')} htmlFor="en-note">
           <textarea id="en-note" rows={2} maxLength={2000} className={area} value={f.note} onChange={(e) => set({ note: e.target.value })} />
         </Field>
         {save.error != null && !fieldError(save.error, 'phone') && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" loading={save.isPending}>
-            Add enquiry
+            {tr('Add enquiry')}
           </Button>
         </Actions>
       </form>
@@ -88,11 +89,11 @@ export function NewEnquiryDialog({ onClose, onSaved, referredBy }: { onClose: ()
 
 function SourceField({ value, onChange, disabled }: { value: Source; onChange: (s: Source) => void; disabled?: boolean }) {
   return (
-    <Field label="Source" htmlFor="en-source">
+    <Field label={tr('Source')} htmlFor="en-source">
       <Select id="en-source" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Source)}>
         {Object.entries(SOURCES).map(([k, label]) => (
           <option key={k} value={k}>
-            {label}
+            {tr(label)}
           </option>
         ))}
       </Select>
@@ -104,27 +105,27 @@ function SourceField({ value, onChange, disabled }: { value: Source; onChange: (
 export function LostDialog({ enquiry, onClose }: { enquiry: Enquiry; onClose: () => void }) {
   const { base, refresh } = useEducation();
   const [reason, setReason] = useState('');
-  const save = useMutation({ meta: { done: 'Marked as lost' }, mutationFn: () => api.patch(`${base}/enquiries/${enquiry.id}`, { stage: 'lost', lostReason: reason }), onSuccess: () => (refresh(), onClose()) });
+  const save = useMutation({ meta: { done: tr('Marked as lost') }, mutationFn: () => api.patch(`${base}/enquiries/${enquiry.id}`, { stage: 'lost', lostReason: reason }), onSuccess: () => (refresh(), onClose()) });
   return (
-    <Modal title={`${enquiry.name}: why was it lost?`} onClose={onClose}>
+    <Modal title={tr('{name}: why was it lost?', { name: enquiry.name })} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         <div className="flex flex-wrap gap-2">
           {['Fees too high', 'Too far away', 'Joined somewhere else', 'Timing does not fit', 'No answer'].map((r) => (
             <Button key={r} type="button" variant={reason === r ? 'primary' : 'secondary'} onClick={() => setReason(r)}>
-              {r}
+              {tr(r)}
             </Button>
           ))}
         </div>
-        <Field label="Reason" htmlFor="lost-reason" error={fieldError(save.error, 'lostReason')}>
+        <Field label={tr('Reason')} htmlFor="lost-reason" error={fieldError(save.error, 'lostReason')}>
           <Input id="lost-reason" required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {save.error != null && !fieldError(save.error, 'lostReason') && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" loading={save.isPending}>
-            Mark as lost
+            {tr('Mark as lost')}
           </Button>
         </Actions>
       </form>
@@ -155,13 +156,13 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
     client.setQueryData(key(`/enquiries/${id}`), r);
     refresh();
   };
-  const edit = useMutation({ meta: { done: 'Saved' }, mutationFn: (change: object) => api.patch<{ enquiry: Enquiry }>(`${base}/enquiries/${id}`, change), onSuccess: done });
-  const next = useMutation({ meta: { done: 'Saved' }, mutationFn: (a: { note: string; dueAt: string } | null) => api.put<{ enquiry: Enquiry }>(`${base}/enquiries/${id}/next-action`, { action: a }), onSuccess: (r) => (done(r), setAction(null)) });
+  const edit = useMutation({ meta: { done: tr('Saved') }, mutationFn: (change: object) => api.patch<{ enquiry: Enquiry }>(`${base}/enquiries/${id}`, change), onSuccess: done });
+  const next = useMutation({ meta: { done: tr('Saved') }, mutationFn: (a: { note: string; dueAt: string } | null) => api.put<{ enquiry: Enquiry }>(`${base}/enquiries/${id}/next-action`, { action: a }), onSuccess: (r) => (done(r), setAction(null)) });
 
   if (!q.data)
     return (
-      <Modal title="Enquiry" onClose={onClose}>
-        {q.error ? <LoadError error={q.error} what="this enquiry" onRetry={() => void q.refetch()} /> : <Spinner />}
+      <Modal title={tr('Enquiry')} onClose={onClose}>
+        {q.error ? <LoadError error={q.error} what={tr('this enquiry')} onRetry={() => void q.refetch()} /> : <Spinner />}
       </Modal>
     );
   const e = q.data.enquiry;
@@ -198,7 +199,7 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
                 <Phone className="size-4" /> {formatPhone(e.contact.phone)}
               </a>
               <LinkButton to={`${home}/contacts/${e.contact.id}`}>
-                <UserRound className="size-4" /> Chats and profile
+                <UserRound className="size-4" />{' '}{tr('Chats and profile')}
               </LinkButton>
             </>
           )}
@@ -206,26 +207,26 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
             <>
               {e.contact && (
                 <Button variant="secondary" onClick={() => setDialog('demo')}>
-                  <CalendarPlus className="size-4" /> Book demo
+                  <CalendarPlus className="size-4" />{' '}{tr('Book demo')}
                 </Button>
               )}
               <Button onClick={() => setDialog('admit')}>
-                <GraduationCap className="size-4" /> Admit
+                <GraduationCap className="size-4" />{' '}{tr('Admit')}
               </Button>
             </>
           )}
           {e.studentId && (
             <LinkButton variant="primary" to={`${home}/education/students/${e.studentId}`}>
-              <GraduationCap className="size-4" /> Open student
+              <GraduationCap className="size-4" />{' '}{tr('Open student')}
             </LinkButton>
           )}
         </div>
         {error != null && <Alert>{errorMessage(error)}</Alert>}
-        {e.status === 'lost' && <Alert tone="info">Lost: {e.lostReason || 'no reason given'}. Move it to another stage to open it again.</Alert>}
+        {e.status === 'lost' && <Alert tone="info">{tr('Lost: {x}. Move it to another stage to open it again.', { x: e.lostReason || tr('no reason given') })}</Alert>}
 
         {e.status === 'open' && (
           <section className="rounded-xl border border-slate-200 p-4">
-            <h3 className="text-sm font-medium text-ink">Next action</h3>
+            <h3 className="text-sm font-medium text-ink">{tr('Next action')}</h3>
             {action ? (
               <form
                 className="mt-3 space-y-3"
@@ -234,14 +235,14 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
                   next.mutate({ note: action.note, dueAt: zonedLocalToIso(action.at, tz) });
                 }}
               >
-                <Input required maxLength={1000} aria-label="What has to be done" placeholder="Call about the fees" value={action.note} onChange={(ev) => setAction({ ...action, note: ev.target.value })} />
+                <Input required maxLength={1000} aria-label={tr('What has to be done')} placeholder={tr('Call about the fees')} value={action.note} onChange={(ev) => setAction({ ...action, note: ev.target.value })} />
                 <div className="flex flex-wrap gap-2">
-                  <Input type="datetime-local" required className="w-full sm:w-56" aria-label="When" value={action.at} onChange={(ev) => setAction({ ...action, at: ev.target.value })} />
+                  <Input type="datetime-local" required className="w-full sm:w-56" aria-label={tr('When')} value={action.at} onChange={(ev) => setAction({ ...action, at: ev.target.value })} />
                   <Button type="submit" loading={next.isPending}>
-                    Save
+                    {tr('Save')}
                   </Button>
                   <Button type="button" variant="ghost" onClick={() => setAction(null)}>
-                    Cancel
+                    {tr('Cancel')}
                   </Button>
                 </div>
               </form>
@@ -249,20 +250,20 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
                 {e.nextAction ? (
                   <span className={new Date(e.nextAction.dueAt) < new Date() ? 'text-red-600' : undefined}>
-                    {e.nextAction.note || 'Follow up'}, {whenLabel(e.nextAction.dueAt, tz)}
+                    {e.nextAction.note || tr('Follow up')}, {whenLabel(e.nextAction.dueAt, tz)}
                   </span>
                 ) : (
-                  <span>Nothing planned.</span>
+                  <span>{tr('Nothing planned.')}</span>
                 )}
                 {manage && (
                   <span className="flex gap-2">
                     {e.nextAction && (
                       <Button variant="secondary" loading={next.isPending} onClick={() => next.mutate(null)}>
-                        Done
+                        {tr('Done')}
                       </Button>
                     )}
                     <Button variant="secondary" onClick={() => setAction({ note: e.nextAction?.note ?? '', at: '' })}>
-                      {e.nextAction ? 'Change' : 'Plan'}
+                      {e.nextAction ? tr('Change') : tr('Plan')}
                     </Button>
                   </span>
                 )}
@@ -272,7 +273,7 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Stage" htmlFor="eq-stage">
+          <Field label={tr('Stage')} htmlFor="eq-stage">
             <Select id="eq-stage" value={e.stage} disabled={!open} onChange={(ev) => (ev.target.value === 'lost' ? setDialog('lost') : ev.target.value === 'admitted' ? setDialog('admit') : edit.mutate({ stage: ev.target.value }))}>
               {!stages.some((s) => s.key === e.stage) && <option value={e.stage}>{e.stage}</option>}
               {stages.map((s) => (
@@ -282,9 +283,9 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
               ))}
             </Select>
           </Field>
-          <Field label="Interested in" htmlFor="eq-course">
+          <Field label={tr('Interested in')} htmlFor="eq-course">
             <Select id="eq-course" value={e.course?.id ?? ''} disabled={!open} onChange={(ev) => edit.mutate({ courseId: ev.target.value || null })}>
-              <option value="">Not sure yet</option>
+              <option value="">{tr('Not sure yet')}</option>
               {courses
                 .filter((c) => c.active || c.id === e.course?.id)
                 .map((c) => (
@@ -296,27 +297,27 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
           </Field>
           <OwnerField value={e.owner} people={counsellors} disabled={!open} onChange={(ownerId) => edit.mutate({ ownerId })} />
           <SourceField value={e.source} disabled={!open} onChange={(source) => edit.mutate({ source })} />
-          <Field label="Student's name" htmlFor="eq-name">
+          <Field label={tr("Student's name")} htmlFor="eq-name">
             <Input id="eq-name" maxLength={120} disabled={!open} value={studentName ?? e.studentName} onChange={(ev) => setStudentName(ev.target.value)} onBlur={() => studentName !== null && studentName.trim() !== e.studentName && edit.mutate({ studentName })} />
           </Field>
         </div>
-        <Field label="Note" htmlFor="eq-note">
+        <Field label={tr('Note')} htmlFor="eq-note">
           <textarea id="eq-note" rows={3} maxLength={2000} className={area} disabled={!open} value={note ?? e.note} onChange={(ev) => setNote(ev.target.value)} onBlur={() => note !== null && note.trim() !== e.note && edit.mutate({ note })} />
         </Field>
         <dl className="divide-y divide-slate-100">
           {e.demo && (
-            <Row label="Demo">
-              {e.demo.service}, {whenLabel(e.demo.startAt, tz)} <Badge tone={e.demo.status === 'no_show' ? 'red' : 'blue'}>{e.demo.status.replace('_', ' ')}</Badge>
+            <Row label={tr('Demo')}>
+              {e.demo.service}, {whenLabel(e.demo.startAt, tz)} <Badge tone={e.demo.status === 'no_show' ? 'red' : 'blue'}>{demoStatus(e.demo.status)}</Badge>
             </Row>
           )}
           {e.referredBy && (
-            <Row label="Referred by">
+            <Row label={tr('Referred by')}>
               <Link className="underline" to={`${home}/education/students/${e.referredBy.id}`}>
                 {e.referredBy.name}
               </Link>
             </Row>
           )}
-          <Row label="Received">{whenLabel(e.createdAt, tz)}</Row>
+          <Row label={tr('Received')}>{whenLabel(e.createdAt, tz)}</Row>
         </dl>
       </div>
     </Modal>
@@ -325,9 +326,9 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
 
 function OwnerField({ value, people, onChange, disabled }: { value: Enquiry['owner']; people: { id: string; name: string }[]; onChange: (id: string | null) => void; disabled: boolean }) {
   return (
-    <Field label="Owner" htmlFor="eq-owner">
+    <Field label={tr('Owner')} htmlFor="eq-owner">
       <Select id="eq-owner" value={value?.id ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">No owner</option>
+        <option value="">{tr('No owner')}</option>
         {value && !people.some((p) => p.id === value.id) && <option value={value.id}>{value.name}</option>}
         {people.map((p) => (
           <option key={p.id} value={p.id}>

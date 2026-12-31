@@ -92,7 +92,7 @@ export function useRealtime(workspaceId: string) {
         return;
       }
       if (event.type === 'panel.changed') {
-        for (const key of ['education', 'clinic-panel', 'fees']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
+        for (const key of ['education', 'clinic-panel', 'fees', 'people', 'ai-calls']) void queryClient.invalidateQueries({ queryKey: [key, workspaceId] });
         return;
       }
       if (event.type === 'reminders.changed') {

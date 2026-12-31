@@ -2,13 +2,17 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { ActiveDevices } from '../../components/devices';
+import { TwoFactorRule, TwoFactorSettings } from '../../components/TwoFactor';
 import { useToast } from '../../components/feedback';
 import { Alert, Badge, Button, Field, Input, errorMessage, fieldError } from '../../components/ui';
+import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
+import { t } from '../../lib/i18n';
 import { Section } from './shared';
 
 export function ProfileTab() {
   const { user, reload } = useAuth();
+  const { workspace, membership, can } = useWorkspace();
   const toast = useToast();
   const [name, setName] = useState(user?.name ?? '');
   const [pw, setPw] = useState({ current: '', password: '' });
@@ -38,8 +42,12 @@ export function ProfileTab() {
         </form>
       </Section>
       <Section title="Two-step login">
-        <div className="flex items-start gap-3 text-sm"><Badge tone="green">On</Badge><p className="text-slate-600">After your password we email a 6-digit code to {user?.email}. This is always on, for everyone.</p></div>
+        <div className="flex items-start gap-3 text-sm"><Badge tone="green">On</Badge><p className="text-slate-600">{user?.twoFactor ? 'After your password you enter the code from your authenticator app.' : `After your password we email a 6-digit code to ${user?.email}. This is always on, for everyone.`}</p></div>
+        <div className="mt-5 border-t border-slate-100 pt-5"><TwoFactorSettings /></div>
       </Section>
+      {can('workspace:update') && (
+        <Section title={t('Login rule for this business')}><TwoFactorRule workspaceId={workspace.id} owner={membership.role === 'owner'} /></Section>
+      )}
       <div id="security" className="max-w-3xl [&>*]:max-w-none"><ActiveDevices /></div>
     </div>
   );

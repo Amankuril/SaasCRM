@@ -31,6 +31,46 @@ publicBrandingRouter.get('/logo', async (_req, res) => {
   res.send(Buffer.from(match[2]!, 'base64'));
 });
 
+/** Who the installed app says it is. The Zeta icons only under our own name (as isZeta() in the frontend). */
+publicBrandingRouter.get('/manifest.webmanifest', async (_req, res) => {
+  const b = brandingOf(await platformSettings());
+  const zeta = !b.logoUrl && (/^zeta\b/i.test(b.appName) || b.appName === DEFAULT_APP_NAME);
+  const own = `/api/branding/icon.svg?v=${createHash('sha256').update(`${b.appName}|${b.brandColor}|${b.logoUrl}`).digest('hex').slice(0, 12)}`;
+  res.set('Cache-Control', 'no-cache').type('application/manifest+json');
+  res.send(
+    JSON.stringify({
+      id: '/',
+      name: b.appName,
+      short_name: b.appName.length > 12 ? (b.appName.split(' ')[0] ?? b.appName).slice(0, 12) : b.appName,
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      background_color: '#ebedf1',
+      theme_color: '#ebedf1',
+      icons: zeta
+        ? [
+            { src: '/icons/zeta-192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/icons/zeta-512.png', sizes: '512x512', type: 'image/png' },
+            { src: '/icons/zeta-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ]
+        : [{ src: own, sizes: 'any', type: 'image/svg+xml' }],
+    }),
+  );
+});
+
+/** A square icon for platforms with their own look: the logo on white, or the first letter on the brand colour. */
+publicBrandingRouter.get('/icon.svg', async (_req, res) => {
+  const s = await platformSettings();
+  const b = brandingOf(s);
+  const logo = s.branding?.logo;
+  const letter = (b.appName.trim()[0] ?? 'A').toUpperCase().replace(/[<>&"']/g, '');
+  const inside = logo
+    ? `<rect width="512" height="512" rx="96" fill="#ffffff"/><image href="${logo.replace(/["<>&]/g, '')}" x="64" y="64" width="384" height="384"/>`
+    : `<rect width="512" height="512" rx="96" fill="${b.brandColor}"/><text x="256" y="350" font-family="Arial,sans-serif" font-size="280" font-weight="700" fill="#ffffff" text-anchor="middle">${letter}</text>`;
+  res.set({ 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" });
+  res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${inside}</svg>`);
+});
+
 const brandingSchema = z
   .object({
     appName: z.string().trim().min(1, 'Add a name.').max(40),

@@ -3,6 +3,7 @@ import { Check, UserCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, Button, Card, EmptyState, Input, LoadError, PageHeader, Select, Spinner, Tabs, cn, errorMessage } from '../../components/ui';
+import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { dayLabel, todayIn } from '../fees/shared';
 import { AttendancePct, SendReport, useBatches, useEdu, useEducation, whenLabel, type StudentMessage } from './shared';
@@ -29,34 +30,34 @@ export function AttendancePage() {
 
   return (
     <>
-      <PageHeader title="Attendance" />
+      <PageHeader title={tr('Attendance')} />
       <div className="mb-4">
-        <Tabs label="Attendance" value={tab} onChange={setTab} tabs={[{ value: 'mark', label: 'Mark' }, { value: 'low', label: 'Low attendance' }]} />
+        <Tabs label={tr('Attendance')} value={tab} onChange={setTab} tabs={[{ value: 'mark', label: tr('Mark') }, { value: 'low', label: tr('Low attendance') }]} />
       </div>
       {tab === 'low' ? (
         <Low />
       ) : batches.isPending ? (
         <Spinner />
       ) : batches.error ? (
-        <LoadError error={batches.error} what="the batches" onRetry={() => void batches.refetch()} />
+        <LoadError error={batches.error} what={tr('the batches')} onRetry={() => void batches.refetch()} />
       ) : !list.length ? (
         <Card>
-          <EmptyState icon={<UserCheck className="size-5" />} title="No batches yet">
-            {teacher ? 'Batches given to you appear here.' : <Link className="underline" to={`${home}/education/batches`}>Add a batch first</Link>}
+          <EmptyState icon={<UserCheck className="size-5" />} title={tr('No batches yet')}>
+            {teacher ? tr('Batches given to you appear here.') : <Link className="underline" to={`${home}/education/batches`}>{tr('Add a batch first')}</Link>}
           </EmptyState>
         </Card>
       ) : (
         <>
           <div className="mb-3 grid grid-cols-[1fr_auto] gap-2 sm:flex">
-            <Select className="w-full sm:w-72" aria-label="Batch" value={batchId} onChange={(e) => setParams({ batch: e.target.value }, { replace: true })}>
-              {!list.some((b) => b.id === batchId) && <option value={batchId}>Choose a batch</option>}
+            <Select className="w-full sm:w-72" aria-label={tr('Batch')} value={batchId} onChange={(e) => setParams({ batch: e.target.value }, { replace: true })}>
+              {!list.some((b) => b.id === batchId) && <option value={batchId}>{tr('Choose a batch')}</option>}
               {list.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name} ({b.course.name})
                 </option>
               ))}
             </Select>
-            <Input type="date" className="w-auto" aria-label="Day" max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            <Input type="date" className="w-auto" aria-label={tr('Day')} max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
           </div>
           <MarkSheet key={`${batchId}:${day}`} batchId={batchId} day={day} />
         </>
@@ -81,12 +82,12 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
     },
   });
   if (q.isPending) return <Spinner />;
-  if (q.error) return <LoadError error={q.error} what="this batch" onRetry={() => void q.refetch()} />;
+  if (q.error) return <LoadError error={q.error} what={tr('this batch')} onRetry={() => void q.refetch()} />;
   const { students, taken } = q.data;
   if (!students.length)
     return (
       <Card>
-        <EmptyState icon={<UserCheck className="size-5" />} title={`Nobody was in this batch on ${dayLabel(day)}`} />
+        <EmptyState icon={<UserCheck className="size-5" />} title={tr('Nobody was in this batch on {date}', { date: dayLabel(day) })} />
       </Card>
     );
   const absent = students.filter((s) => statusOf(s) === 'absent').length;
@@ -96,14 +97,14 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
-        {taken ? `Saved ${whenLabel(taken.at, tz)}${taken.by ? ` by ${taken.by}` : ''}.` : 'Not saved yet. Everyone is marked present: tap the students who are absent.'}
+        {taken ? taken.by ? tr('Saved {date} by {name}.', { date: whenLabel(taken.at, tz), name: taken.by }) : tr('Saved {date}.', { date: whenLabel(taken.at, tz) }) : tr('Not saved yet. Everyone is marked present: tap the students who are absent.')}
       </p>
       {save.data && (
         <>
           <Alert tone="success">
-            Attendance saved: {save.data.present} present, {save.data.absent} absent.{save.data.alertsSkipped && ' Parents are only told on the same day, so no messages were sent.'}
+            {tr('Attendance saved: {present} present, {absent} absent.', { present: save.data.present, absent: save.data.absent })}{save.data.alertsSkipped && ` ${tr('Parents are only told on the same day, so no messages were sent.')}`}
           </Alert>
-          <SendReport messages={save.data.messages} what="Absent alert" />
+          <SendReport messages={save.data.messages} what={tr('Absent alert')} />
         </>
       )}
       {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
@@ -114,19 +115,19 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
             const out = status === 'absent';
             return (
               <li key={s.id} className={cn('flex items-stretch', out && 'bg-red-50')}>
-                <button type="button" disabled={!may} aria-pressed={out} aria-label={`${s.name}: ${status}`} onClick={() => mark(s.id, out ? 'present' : 'absent')} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left">
+                <button type="button" disabled={!may} aria-pressed={out} aria-label={`${s.name}: ${tr(status === 'late' ? 'Late' : status === 'absent' ? 'Absent' : 'Present')}`} onClick={() => mark(s.id, out ? 'present' : 'absent')} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left">
                   <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-white', out ? 'bg-red-600' : status === 'late' ? 'bg-amber-500' : 'bg-emerald-600')}>{out ? <X className="size-4" /> : <Check className="size-4" />}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-ink">{s.name}</span>
                     <span className="block text-xs text-slate-500">
-                      {status === 'present' ? 'Present' : out ? 'Absent' : 'Late'}
-                      {s.alerted && ' · parent was told'}
+                      {status === 'present' ? tr('Present') : out ? tr('Absent') : tr('Late')}
+                      {s.alerted && ` ${tr('· parent was told')}`}
                     </span>
                   </span>
                 </button>
                 {may && !out && (
                   <button type="button" aria-pressed={status === 'late'} onClick={() => mark(s.id, status === 'late' ? 'present' : 'late')} className={cn('m-2 rounded-lg px-3 text-xs font-medium', status === 'late' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600')}>
-                    Late
+                    {tr('Late')}
                   </button>
                 )}
               </li>
@@ -138,16 +139,16 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
         <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-surface p-3 shadow-lg">
           <div className="text-sm">
             <p className="font-medium text-ink">
-              {students.length - absent} present, {absent} absent
+              {tr('{x} present, {absent} absent', { x: students.length - absent, absent })}
             </p>
             {isToday && (
               <label className="flex items-center gap-2 text-xs text-slate-600">
-                <input type="checkbox" checked={alert} onChange={(e) => setAlert(e.target.checked)} /> Tell parents of absent students
+                <input type="checkbox" checked={alert} onChange={(e) => setAlert(e.target.checked)} />{' '}{tr('Tell parents of absent students')}
               </label>
             )}
           </div>
           <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(students)}>
-            {taken ? (dirty ? 'Save changes' : 'Saved') : 'Save attendance'}
+            {taken ? (dirty ? tr('Save changes') : tr('Saved')) : tr('Save attendance')}
           </Button>
         </div>
       )}
@@ -159,10 +160,10 @@ function Low() {
   const { home } = useEducation();
   const q = useEdu<{ below: number; students: { id: string; name: string; number: number; batch: string; attendance: number }[] }>('/attendance/low');
   if (q.isPending) return <Spinner />;
-  if (q.error) return <LoadError error={q.error} what="this list" onRetry={() => void q.refetch()} />;
+  if (q.error) return <LoadError error={q.error} what={tr('this list')} onRetry={() => void q.refetch()} />;
   return (
     <Card className="overflow-hidden">
-      <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">Below {q.data.below}% in the last 30 days, once at least 3 classes were marked.</p>
+      <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">{tr('Below {below}% in the last 30 days, once at least 3 classes were marked.', { below: q.data.below })}</p>
       {q.data.students.length ? (
         <ul className="divide-y divide-slate-100">
           {q.data.students.map((s) => (
@@ -178,7 +179,7 @@ function Low() {
           ))}
         </ul>
       ) : (
-        <EmptyState title="Nobody is below the limit" />
+        <EmptyState title={tr('Nobody is below the limit')} />
       )}
     </Card>
   );

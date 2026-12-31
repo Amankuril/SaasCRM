@@ -6,6 +6,7 @@ import { commerceSettings } from '../commerce/catalog.service.js';
 import { formatMoney } from '../commerce/money.js';
 import { razorpayKeys } from '../commerce/order.service.js';
 import { createPaymentLink, getPaymentLink, type RazorpayKeys } from '../commerce/payments.js';
+import { AutopayCharge } from '../collections/collections.model.js';
 import { Contact } from '../contacts/contact.model.js';
 import { sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
 import { Counter } from '../tasks/task.model.js';
@@ -27,6 +28,11 @@ export async function nextNumber(workspaceId: Types.ObjectId, name: string): Pro
 }
 
 export const balanceOf = (i: Pick<FeeInvoiceDoc, 'status' | 'total' | 'paid'>): number => (i.status === 'cancelled' || i.status === 'refunded' ? 0 : Math.max(0, i.total - i.paid));
+
+/** While Razorpay is collecting a bill by AutoPay nobody may be asked to pay it another way. */
+async function assertNoDebit(workspaceId: Types.ObjectId, invoiceId: Types.ObjectId, what: string): Promise<void> {
+  if (await AutopayCharge.exists({ workspaceId, invoiceId, status: 'debiting' })) throw conflict('AUTOPAY_IN_PROGRESS', `AutoPay is collecting this bill now. Wait for the result before you ${what}.`);
+}
 
 export interface NewInvoice {
   subjectType: 'student' | 'patient';
@@ -167,6 +173,7 @@ export async function recordRefund(workspace: WorkspaceDoc, invoice: FeeInvoiceD
 }
 
 export async function cancelInvoice(workspaceId: Types.ObjectId, invoice: FeeInvoiceDoc, by: string | null): Promise<FeeInvoiceDoc> {
+  await assertNoDebit(workspaceId, invoice._id, 'cancel it');
   const next = await FeeInvoice.findOneAndUpdate({ _id: invoice._id, workspaceId, status: { $in: ['open', 'partial'] }, $expr: { $eq: ['$paid', '$refunded'] } }, { $set: { status: 'cancelled' }, $push: { history: log('Cancelled', by) } }, { new: true });
   if (!next) throw conflict('HAS_PAYMENTS', 'Money was already received on this bill. Record a refund first.');
   changed(workspaceId);
@@ -199,6 +206,7 @@ export async function editInvoice(workspaceId: Types.ObjectId, invoice: FeeInvoi
 export async function paymentLinkFor(workspace: WorkspaceDoc, invoice: FeeInvoiceDoc): Promise<string> {
   const balance = balanceOf(invoice);
   if (!balance) throw conflict('NOTHING_DUE', 'Nothing is due on this bill.');
+  await assertNoDebit(workspace._id, invoice._id, 'send a payment link');
   const settings = await commerceSettings(workspace._id);
   if (settings.online === 'link' && settings.paymentLink) return settings.paymentLink;
   const last = invoice.links.at(-1);
@@ -212,8 +220,11 @@ export async function paymentLinkFor(workspace: WorkspaceDoc, invoice: FeeInvoic
   return link.url;
 }
 
-/** Sends the reminder with a payment link (when online payment is set up). */
-export async function remind(workspace: WorkspaceDoc, invoice: FeeInvoiceDoc, by: string | null): Promise<SendResult & { link: string | null }> {
+/**
+ * Sends the reminder with a payment link (when online payment is set up). `dedupeKey` is for
+ * automatic reminders: the same key never sends a second message.
+ */
+export async function remind(workspace: WorkspaceDoc, invoice: FeeInvoiceDoc, by: string | null, dedupeKey: string | null = null): Promise<SendResult & { link: string | null }> {
   if (!balanceOf(invoice)) throw conflict('NOTHING_DUE', 'Nothing is due on this bill.');
   let link: string | null = null;
   try {
@@ -221,10 +232,20 @@ export async function remind(workspace: WorkspaceDoc, invoice: FeeInvoiceDoc, by
   } catch (err) {
     if (!(err instanceof AppError) || !['PAYMENT_NOT_SET_UP', 'CONTACT_MISSING'].includes(err.code)) throw err;
   }
-  const contact = invoice.contactId ? await Contact.findOne({ _id: invoice.contactId, workspaceId: workspace._id }) : null;
-  const result = await sendPanelMessage(workspace, contact, 'fee_due', { name: contact?.name || contact?.profileName || invoice.subjectName, amount: formatMoney(balanceOf(invoice), invoice.currency), title: invoice.title, date: dayLabel(invoice.dueDate), link: link ?? `contact ${workspace.name}` });
-  await FeeInvoice.updateOne({ _id: invoice._id, workspaceId: workspace._id }, { ...(result.sent ? { $set: { remindedAt: new Date() } } : {}), $push: { history: log(result.sent ? 'Reminder sent' : `Reminder not sent: ${result.reason}`, by) } });
+  // Making the link takes a moment: the bill may have been paid or changed meanwhile.
+  const now = await FeeInvoice.findOne({ _id: invoice._id, workspaceId: workspace._id });
+  if (!now || balanceOf(now) !== balanceOf(invoice)) return { sent: false, reason: 'The bill was paid or changed at the same moment.', link: null };
+  const contact = now.contactId ? await Contact.findOne({ _id: now.contactId, workspaceId: workspace._id }) : null;
+  const result = await sendPanelMessage(workspace, contact, 'fee_due', { name: contact?.name || contact?.profileName || now.subjectName, amount: formatMoney(balanceOf(now), now.currency), title: now.title, date: dayLabel(now.dueDate), link: link ?? `contact ${workspace.name}` }, dedupeKey);
+  await FeeInvoice.updateOne({ _id: now._id, workspaceId: workspace._id }, { ...(result.sent ? { $set: { remindedAt: new Date() } } : {}), $push: { history: log(result.sent ? 'Reminder sent' : `Reminder not sent: ${result.reason}`, by) } });
   return { ...result, link };
+}
+
+/** Money Razorpay collected by AutoPay. The key counts once, however often it is reported. */
+export async function recordAutopay(workspace: WorkspaceDoc, invoiceId: Types.ObjectId, o: { amount: number; orderId: string; paymentId: string }): Promise<FeeInvoiceDoc | null> {
+  const invoice = await FeeInvoice.findOne({ _id: invoiceId, workspaceId: workspace._id });
+  if (!invoice) return null;
+  return (await save(workspace, invoice, { amount: o.amount, method: 'online', reference: o.paymentId, note: 'UPI AutoPay', key: `autopay:${o.orderId}`, by: null })).invoice;
 }
 
 /** A payment link was paid (webhook or our own check). Counts once per link. */

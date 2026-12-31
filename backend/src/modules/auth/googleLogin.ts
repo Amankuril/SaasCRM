@@ -70,6 +70,7 @@ export async function googleLoginCallback(state: OAuthState, req: Request, res: 
       codeHash: hashLoginCode(newLoginCode(), tokenHash),
       expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
       verifiedAt: new Date(),
+      twoFactor: Boolean(user.twoFactor?.enabledAt),
       userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
       ip: req.ip ?? null,
     });

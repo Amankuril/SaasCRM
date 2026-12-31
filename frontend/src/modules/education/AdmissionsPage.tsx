@@ -6,6 +6,7 @@ import { STAGE_TONE } from '../../components/crm';
 import { useToast } from '../../components/feedback';
 import { Badge, Button, Card, EmptyState, LoadError, PageHeader, Select, Spinner, cn, segment } from '../../components/ui';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { EditStagesDialog } from '../../pages/audience/shared';
 import { AdmitDialog } from './AdmitDialog';
@@ -35,7 +36,7 @@ export function AdmissionsPage() {
   const q = useEdu<{ stages: Stage[]; columns?: Column[]; enquiries?: Enquiry[]; total?: number; pages?: number }>(`/enquiries?${search}`);
   const change = (c: Partial<typeof filter>) => (setFilter({ ...filter, ...c }), setPage(1));
 
-  const move = useMutation({ meta: { done: 'Saved' }, mutationFn: ({ e, to }: { e: Enquiry; to: string }) => api.patch(`${base}/enquiries/${e.id}`, { stage: to }), onError: toast.error, onSettled: refresh });
+  const move = useMutation({ meta: { done: tr('Saved') }, mutationFn: ({ e, to }: { e: Enquiry; to: string }) => api.patch(`${base}/enquiries/${e.id}`, { stage: to }), onError: toast.error, onSettled: refresh });
   /** Admitted needs a course and a batch, Lost a reason; the other stages just move. */
   const moveTo = (e: Enquiry, to: string) => {
     if (e.stage === to || e.status === 'admitted') return;
@@ -55,51 +56,51 @@ export function AdmissionsPage() {
   return (
     <>
       <PageHeader
-        title="Admissions"
+        title={tr('Admissions')}
         actions={
           <>
             {batches && (
               <Button variant="secondary" onClick={() => setStagesOpen(true)}>
-                <Settings2 className="size-4" /> Stages
+                <Settings2 className="size-4" />{' '}{tr('Stages')}
               </Button>
             )}
             {manage && (
               <Button onClick={() => setAdding(true)}>
-                <Plus className="size-4" /> New enquiry
+                <Plus className="size-4" />{' '}{tr('New enquiry')}
               </Button>
             )}
           </>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-xl bg-slate-200/60 p-1 text-sm" role="tablist" aria-label="View">
+        <div className="inline-flex rounded-xl bg-slate-200/60 p-1 text-sm" role="tablist" aria-label={tr('View')}>
           {(['board', 'list'] as const).map((v) => (
             <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cn('px-3 py-1', segment(view === v))}>
-              {v === 'board' ? 'Board' : 'List'}
+              {v === 'board' ? tr('Board') : tr('List')}
             </button>
           ))}
         </div>
-        <SearchBox placeholder="Search name or number" onSearch={(text) => change({ q: text })} />
-        <Select className="w-auto" aria-label="Course" value={filter.courseId} onChange={(e) => change({ courseId: e.target.value })}>
-          <option value="">All courses</option>
+        <SearchBox placeholder={tr('Search name or number')} onSearch={(text) => change({ q: text })} />
+        <Select className="w-auto" aria-label={tr('Course')} value={filter.courseId} onChange={(e) => change({ courseId: e.target.value })}>
+          <option value="">{tr('All courses')}</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </Select>
-        <Select className="w-auto" aria-label="Source" value={filter.source} onChange={(e) => change({ source: e.target.value })}>
-          <option value="">All sources</option>
+        <Select className="w-auto" aria-label={tr('Source')} value={filter.source} onChange={(e) => change({ source: e.target.value })}>
+          <option value="">{tr('All sources')}</option>
           {Object.entries(SOURCES).map(([k, label]) => (
             <option key={k} value={k}>
-              {label}
+              {tr(label)}
             </option>
           ))}
         </Select>
-        <Select className="w-auto" aria-label="Owner" value={filter.owner} onChange={(e) => change({ owner: e.target.value })}>
-          <option value="">All owners</option>
-          <option value="me">Mine</option>
-          <option value="none">No owner</option>
+        <Select className="w-auto" aria-label={tr('Owner')} value={filter.owner} onChange={(e) => change({ owner: e.target.value })}>
+          <option value="">{tr('All owners')}</option>
+          <option value="me">{tr('Mine')}</option>
+          <option value="none">{tr('No owner')}</option>
           {counsellors.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -107,8 +108,8 @@ export function AdmissionsPage() {
           ))}
         </Select>
         {view === 'list' && (
-          <Select className="w-auto" aria-label="Stage" value={filter.stage} onChange={(e) => change({ stage: e.target.value })}>
-            <option value="">All stages</option>
+          <Select className="w-auto" aria-label={tr('Stage')} value={filter.stage} onChange={(e) => change({ stage: e.target.value })}>
+            <option value="">{tr('All stages')}</option>
             {stages.map((s) => (
               <option key={s.key} value={s.key}>
                 {s.name}
@@ -121,12 +122,12 @@ export function AdmissionsPage() {
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
-        <LoadError error={q.error} what="the enquiries" onRetry={() => void q.refetch()} />
+        <LoadError error={q.error} what={tr('the enquiries')} onRetry={() => void q.refetch()} />
       ) : none ? (
         <Card>
-          <EmptyState icon={<GraduationCap className="size-5" />} title="No enquiries yet">
-            New WhatsApp chats, ad leads and form leads appear here on their own. Add walk-ins and phone calls yourself.
-            {manage && <Button onClick={() => setAdding(true)}>New enquiry</Button>}
+          <EmptyState icon={<GraduationCap className="size-5" />} title={tr('No enquiries yet')}>
+            {tr('New WhatsApp chats, ad leads and form leads appear here on their own. Add walk-ins and phone calls yourself.')}
+            {manage && <Button onClick={() => setAdding(true)}>{tr('New enquiry')}</Button>}
           </EmptyState>
         </Card>
       ) : q.data.columns ? (
@@ -155,11 +156,11 @@ export function AdmissionsPage() {
                   {col.enquiries.map((e) => (
                     <EnquiryCard key={e.id} e={e} stages={stages} editable={manage && e.status !== 'admitted'} onOpen={() => setOpenId(e.id)} onMove={(to) => moveTo(e, to)} onDrag={setDragging} />
                   ))}
-                  {!col.count && <li className="py-6 text-center text-sm text-slate-500">Nobody here</li>}
+                  {!col.count && <li className="py-6 text-center text-sm text-slate-500">{tr('Nobody here')}</li>}
                   {col.count > col.enquiries.length && (
                     <li>
                       <Button variant="ghost" className="w-full" onClick={() => (setView('list'), change({ stage: col.key }))}>
-                        Show all {col.count}
+                        {tr('Show all {count}', { count: col.count })}
                       </Button>
                     </li>
                   )}
@@ -171,7 +172,7 @@ export function AdmissionsPage() {
       ) : (
         <Card className="overflow-hidden">
           {!q.data.enquiries?.length ? (
-            <EmptyState title="No enquiries match">Try another filter.</EmptyState>
+            <EmptyState title={tr('No enquiries match')}>{tr('Try another filter.')}</EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
               {q.data.enquiries.map((e) => {
@@ -182,11 +183,11 @@ export function AdmissionsPage() {
                       <span className="min-w-0 flex-1 basis-48">
                         <span className="block truncate text-sm font-medium text-ink">{e.name}</span>
                         <span className="block text-xs text-slate-500">
-                          {formatPhone(e.contact?.phone)} · {e.course?.name ?? 'No course yet'}
+                          {formatPhone(e.contact?.phone)} · {e.course?.name ?? tr('No course yet')}
                         </span>
                       </span>
-                      <span className="hidden w-40 truncate text-xs text-slate-500 md:block">{SOURCES[e.source]}</span>
-                      <span className="hidden w-32 truncate text-xs text-slate-500 md:block">{e.owner?.name ?? 'No owner'}</span>
+                      <span className="hidden w-40 truncate text-xs text-slate-500 md:block">{tr(SOURCES[e.source])}</span>
+                      <span className="hidden w-32 truncate text-xs text-slate-500 md:block">{e.owner?.name ?? tr('No owner')}</span>
                       <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium', (STAGE_TONE[stage?.color ?? 'gray'] ?? STAGE_TONE.gray).soft)}>{stage?.name ?? e.stage}</span>
                     </button>
                   </li>
@@ -214,10 +215,10 @@ function EnquiryCard({ e, stages, editable, onOpen, onMove, onDrag }: { e: Enqui
     <li draggable={editable} onDragStart={() => onDrag(e)} onDragEnd={() => onDrag(null)} className="rounded-xl border border-slate-200 bg-surface p-3 shadow-card">
       <button type="button" onClick={onOpen} className="block w-full text-left">
         <span className="block truncate text-sm font-medium text-ink">{e.name}</span>
-        <span className="block truncate text-xs text-slate-500">{e.course?.name ?? 'No course yet'}</span>
+        <span className="block truncate text-xs text-slate-500">{e.course?.name ?? tr('No course yet')}</span>
         <span className="mt-2 flex flex-wrap gap-1.5">
-          <Badge>{SOURCES[e.source]}</Badge>
-          {e.demo && e.status === 'open' && <Badge tone={e.demo.status === 'no_show' ? 'red' : 'blue'}>{e.demo.status === 'no_show' ? 'Missed demo' : `Demo ${whenLabel(e.demo.startAt, tz)}`}</Badge>}
+          <Badge>{tr(SOURCES[e.source])}</Badge>
+          {e.demo && e.status === 'open' && <Badge tone={e.demo.status === 'no_show' ? 'red' : 'blue'}>{e.demo.status === 'no_show' ? tr('Missed demo') : tr('Demo {date}', { date: whenLabel(e.demo.startAt, tz) })}</Badge>}
         </span>
         {e.nextAction && (
           <span className={cn('mt-2 flex items-center gap-1.5 text-xs', late ? 'font-medium text-red-600' : 'text-slate-600')}>
@@ -228,12 +229,12 @@ function EnquiryCard({ e, stages, editable, onOpen, onMove, onDrag }: { e: Enqui
           </span>
         )}
         {e.status === 'lost' && e.lostReason && <span className="mt-2 block truncate text-xs text-slate-500">{e.lostReason}</span>}
-        <span className="mt-2 block truncate text-xs text-slate-500">{e.owner?.name ?? 'No owner'}</span>
+        <span className="mt-2 block truncate text-xs text-slate-500">{e.owner?.name ?? tr('No owner')}</span>
       </button>
       {/* Dragging needs a mouse: on phones and by keyboard the stage is picked from a list. */}
       {editable && (
-        <Select className="mt-2 text-xs" aria-label={`Move ${e.name} to another stage`} value="" onChange={(ev) => ev.target.value && onMove(ev.target.value)}>
-          <option value="">Move to…</option>
+        <Select className="mt-2 text-xs" aria-label={tr('Move {name} to another stage', { name: e.name })} value="" onChange={(ev) => ev.target.value && onMove(ev.target.value)}>
+          <option value="">{tr('Move to…')}</option>
           {stages
             .filter((s) => s.key !== e.stage)
             .map((s) => (

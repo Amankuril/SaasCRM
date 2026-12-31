@@ -28,6 +28,19 @@ import { reconcileCalls } from '../modules/calling/call.service.js';
 import { rmAutomationTick } from '../modules/rmdialer/rm.automation.js';
 import '../modules/rmdialer/rm.listeners.js';
 import { sendClinicReminders } from '../modules/appointments/clinic.service.js';
+import { processKnowledgeFile } from '../modules/ai/knowledge.service.js';
+import { aiCallsTick, processAiCallResult } from '../modules/aicalls/aicalls.service.js';
+import '../modules/aicalls/aicalls.triggers.js';
+import { removeOldRecordings } from '../modules/privacy/recordings.job.js';
+import { feeRemindersTick } from '../modules/collections/reminders.service.js';
+import { autopayTick } from '../modules/collections/autopay.service.js';
+import { leadAutomationTick } from '../modules/panelAutomations/leads.service.js';
+import { panelSummaryTick } from '../modules/panelAutomations/summary.service.js';
+import { tickLeadSync } from '../modules/leadsync/leadsync.send.js';
+import { syncAllAudiences } from '../modules/leadsync/retarget.js';
+import { checkAllGuards } from '../modules/leadsync/adGuard.js';
+import { processSocialEvent } from '../modules/social/social.engine.js';
+import { tickSocial } from '../modules/social/social.tick.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { registerProcessor, registerRepeating } from './queue.js';
@@ -128,3 +141,51 @@ registerRepeating('notices.email', 5 * 60_000);
 registerProcessor('catalog.sync', processCatalogSync);
 registerProcessor('catalog.tick', commerceTick);
 registerRepeating('catalog.tick', 5 * 60_000);
+// Education and Clinic: fee reminders, UPI AutoPay, new leads, missed appointments and the owner's summary.
+registerProcessor('collections.tick', async () => {
+  await feeRemindersTick();
+});
+registerRepeating('collections.tick', 60_000);
+registerProcessor('autopay.tick', async () => {
+  await autopayTick();
+});
+registerRepeating('autopay.tick', 60_000);
+registerProcessor('panel.automations', async () => {
+  await leadAutomationTick();
+  await panelSummaryTick();
+});
+registerRepeating('panel.automations', 60_000);
+// AI: read uploaded PDFs into the knowledge base.
+registerProcessor('ai.file', processKnowledgeFile);
+// AI calls: queue what is due, place calls that pass every check, and collect results.
+registerProcessor('aicalls.result', processAiCallResult);
+registerProcessor('aicalls.tick', async () => {
+  await aiCallsTick();
+});
+registerRepeating('aicalls.tick', 60_000);
+// Privacy: links to call recordings older than the business wants to keep them.
+registerProcessor('privacy.recordings', async () => {
+  await removeOldRecordings();
+});
+registerRepeating('privacy.recordings', 6 * 60 * 60_000);
+// Lead quality sync: what became of ad leads, back to Meta and Google (off until the owner turns it on).
+registerProcessor('leadsync.tick', async () => {
+  await tickLeadSync();
+});
+registerRepeating('leadsync.tick', 60_000);
+// Campaigns over the owner's cost-per-lead limit.
+registerProcessor('ads.guard', async () => {
+  await checkAllGuards();
+});
+registerRepeating('ads.guard', 60 * 60_000);
+// Retargeting lists at Meta: people who opted out, converted or are junk leave within the hour.
+registerProcessor('ads.audiences', async () => {
+  await syncAllAudiences();
+});
+registerRepeating('ads.audiences', 60 * 60_000);
+// Facebook and Instagram: replies to comments and messages, and planned posts.
+registerProcessor('social.event', processSocialEvent);
+registerProcessor('social.tick', async () => {
+  await tickSocial();
+});
+registerRepeating('social.tick', 30_000);

@@ -20,6 +20,9 @@ const patientSchema = new Schema(
     address: { type: String, trim: true, maxlength: 300, default: '' },
     /** Every answer about consent, the latest last. */
     consents: { type: [consentSchema], default: [] },
+    /** The patient who sent them, and when that was noted. */
+    referredBy: { type: Schema.Types.ObjectId, ref: 'Patient', default: null },
+    referredAt: { type: Date, default: null },
     archived: { type: Boolean, default: false },
     // Clinical: only for clinical:view.
     allergies: { type: String, trim: true, maxlength: 1000, default: '' },
@@ -32,6 +35,8 @@ patientSchema.plugin(tenantScoped);
 patientSchema.index({ workspaceId: 1, number: 1 }, { unique: true });
 patientSchema.index({ workspaceId: 1, contactId: 1 });
 patientSchema.index({ workspaceId: 1, archived: 1, name: 1 });
+patientSchema.index({ workspaceId: 1, phoneE164: 1 });
+patientSchema.index({ workspaceId: 1, referredBy: 1 });
 export type PatientDoc = HydratedDocument<InferSchemaType<typeof patientSchema>>;
 export const Patient = model('Patient', patientSchema);
 
@@ -114,7 +119,8 @@ export type PatientPackageDoc = HydratedDocument<InferSchemaType<typeof soldSche
 export const PatientPackage = model('PatientPackage', soldSchema);
 
 /** What a clinic notes about a lead on top of the contact. */
-const leadSchema = new Schema({ workspaceId: workspaceIdField, contactId: { type: Schema.Types.ObjectId, required: true }, lostReason: { type: String, trim: true, maxlength: 200, default: '' } }, { timestamps: true });
+const leadSchema = new Schema({ workspaceId: workspaceIdField, contactId: { type: Schema.Types.ObjectId, required: true }, lostReason: { type: String, trim: true, maxlength: 200, default: '' }, referredBy: { type: Schema.Types.ObjectId, ref: 'Patient', default: null }, referredAt: { type: Date, default: null } }, { timestamps: true });
 leadSchema.plugin(tenantScoped);
 leadSchema.index({ workspaceId: 1, contactId: 1 }, { unique: true });
+leadSchema.index({ workspaceId: 1, referredBy: 1 });
 export const ClinicLead = model('ClinicLead', leadSchema);

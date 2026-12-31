@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthInput, GoogleSignInButton, OtpInput, PasswordInput } from '../components/auth';
 import { DeviceInfo } from '../components/devices';
+import { AppCodeForm, needsAppCode } from '../components/TwoFactor';
 import { Alert, Button, cn, errorMessage } from '../components/ui';
 import { ApiError, type Device, type LoginChallenge } from '../lib/api';
 import { AuthLayout } from '../layouts/AuthLayout';
@@ -13,14 +14,54 @@ export function LoginPage() {
   const [params] = useSearchParams();
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
   const [email, setEmail] = useState(params.get('email') ?? '');
+  // The last step for accounts with an authenticator app, whichever way they started.
+  const [appToken, setAppToken] = useState<string | null>(null);
+  const restart = () => (setAppToken(null), setChallenge(null));
+  if (appToken) return <AppStep token={appToken} onRestart={restart} />;
   return challenge ? (
-    <CodeStep challenge={challenge} onRestart={() => setChallenge(null)} onResent={(c) => setChallenge(c)} />
+    <CodeStep challenge={challenge} onRestart={restart} onResent={(c) => setChallenge(c)} onAppCode={setAppToken} />
   ) : (
-    <PasswordStep email={email} setEmail={setEmail} onChallenge={setChallenge} />
+    <PasswordStep email={email} setEmail={setEmail} onChallenge={setChallenge} onAppCode={setAppToken} />
   );
 }
 
-function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmail: (v: string) => void; onChallenge: (c: LoginChallenge) => void }) {
+function AppStep({ token, onRestart }: { token: string; onRestart: () => void }) {
+  const { verifyLogin, clearEndedReason } = useAuth();
+  const [limit, setLimit] = useState<DeviceLimit | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function finish(appCode?: string, removeSessionId?: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyLogin(token, undefined, removeSessionId, appCode);
+      clearEndedReason();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') setLimit(err.details as unknown as DeviceLimit);
+      else {
+        setLimit(null);
+        setError(err);
+      }
+      setBusy(false);
+    }
+  }
+  return (
+    <AuthLayout
+      title="Enter your app code"
+      footer={
+        <button type="button" onClick={onRestart} className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-ink">
+          <ArrowLeft className="size-4" /> Use a different account
+        </button>
+      }
+    >
+      <AppCodeForm error={error} busy={busy} onSubmit={(c) => void finish(c)} onRestart={onRestart} />
+      {limit && <DeviceLimitDialog info={limit} busy={busy} onCancel={() => setLimit(null)} onRemove={(id) => void finish(undefined, id)} />}
+    </AuthLayout>
+  );
+}
+
+function PasswordStep({ email, setEmail, onChallenge, onAppCode }: { email: string; setEmail: (v: string) => void; onChallenge: (c: LoginChallenge) => void; onAppCode: (token: string) => void }) {
   const { login, verifyLogin, endedReason, clearEndedReason } = useAuth();
   const [params] = useSearchParams();
   const [password, setPassword] = useState('');
@@ -45,6 +86,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
       await verifyLogin(challengeToken, undefined, removeSessionId);
       clearEndedReason();
     } catch (err) {
+      if (needsAppCode(err)) return onAppCode(challengeToken);
       if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') setDirect({ token: challengeToken, limit: err.details as unknown as DeviceLimit });
       else {
         setDirect(null);
@@ -123,7 +165,7 @@ function PasswordStep({ email, setEmail, onChallenge }: { email: string; setEmai
           Continue <ArrowRight className="size-4" />
         </Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
-          <ShieldCheck className="size-3.5 text-brand-600" /> We'll email you a 6-digit code to confirm it's you.
+          <ShieldCheck className="size-3.5 text-brand-600" /> We ask for a 6-digit code next, to confirm it's you.
         </p>
       </form>
 
@@ -166,7 +208,7 @@ function useCountdown(seconds: number, key: unknown) {
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** The emailed 6-digit code, for login and for sign-up. */
-export function CodeStep({ challenge, onRestart, onResent, mode = 'login' }: { challenge: LoginChallenge; onRestart: () => void; onResent: (c: LoginChallenge) => void; mode?: 'login' | 'signup' }) {
+export function CodeStep({ challenge, onRestart, onResent, onAppCode, mode = 'login' }: { challenge: LoginChallenge; onRestart: () => void; onResent: (c: LoginChallenge) => void; onAppCode?: (token: string) => void; mode?: 'login' | 'signup' }) {
   const { verifyLogin, resendCode, verifySignup, resendSignupCode } = useAuth();
   const signup = mode === 'signup';
   const [code, setCode] = useState('');
@@ -188,6 +230,7 @@ export function CodeStep({ challenge, onRestart, onResent, mode = 'login' }: { c
       if (signup) await verifySignup(challenge.challengeToken, value);
       else await verifyLogin(challenge.challengeToken, removeSessionId ? undefined : value, removeSessionId);
     } catch (err) {
+      if (onAppCode && needsAppCode(err)) return onAppCode(challenge.challengeToken);
       if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') setDeviceLimit(err.details as unknown as DeviceLimit);
       else {
         setError(err);

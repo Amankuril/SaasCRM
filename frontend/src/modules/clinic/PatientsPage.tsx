@@ -6,6 +6,7 @@ import { initials } from '../../components/crm';
 import { SkeletonRows } from '../../components/feedback';
 import { Badge, Button, Card, EmptyState, Input, LoadError, PageHeader, cn } from '../../components/ui';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { dayLabel } from '../fees/shared';
 import { PatientForm } from './dialogs';
@@ -23,11 +24,11 @@ export function PatientsPage() {
   return (
     <>
       <PageHeader
-        title="Patients"
+        title={tr('Patients')}
         actions={
           manage && (
             <Button onClick={() => setAdding(true)}>
-              <Plus className="size-4" /> New patient
+              <Plus className="size-4" />{' '}{tr('New patient')}
             </Button>
           )
         }
@@ -35,11 +36,11 @@ export function PatientsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-80">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" aria-hidden />
-          <Input type="search" className="w-full pl-9" aria-label="Search patients" placeholder="Name, phone or patient number" value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
+          <Input type="search" className="w-full pl-9" aria-label={tr('Search patients')} placeholder={tr('Name, phone or patient number')} value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} />
         </div>
         {front && (
           <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={archived} onChange={(e) => (setArchived(e.target.checked), setPage(1))} /> Archived
+            <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={archived} onChange={(e) => (setArchived(e.target.checked), setPage(1))} />{' '}{tr('Archived')}
           </label>
         )}
       </div>
@@ -50,10 +51,10 @@ export function PatientsPage() {
           {list.isPending ? (
             <SkeletonRows />
           ) : list.error ? (
-            <LoadError error={list.error} what="patients" onRetry={() => void list.refetch()} />
+            <LoadError error={list.error} what={tr('patients')} onRetry={() => void list.refetch()} />
           ) : !list.data.patients.length ? (
-            <EmptyState icon={<UsersRound className="size-5" />} title={q ? 'No patient matches' : archived ? 'No archived patients' : 'No patients yet'}>
-              {!q && !archived && (manage ? 'Add the first one, or make a patient from a lead.' : 'Patients show up here once they have a visit.')}
+            <EmptyState icon={<UsersRound className="size-5" />} title={q ? tr('No patient matches') : archived ? tr('No archived patients') : tr('No patients yet')}>
+              {!q && !archived && (manage ? tr('Add the first one, or make a patient from a lead.') : tr('Patients show up here once they have a visit.'))}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -65,10 +66,10 @@ export function PatientsPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
-                      <span className="block truncate text-xs text-slate-500">{[`No. ${p.number}`, formatPhone(p.phone), aboutPatient(p)].filter(Boolean).join(' · ')}</span>
+                      <span className="block truncate text-xs text-slate-500">{[tr('No. {number}', { number: p.number }), formatPhone(p.phone), aboutPatient(p)].filter(Boolean).join(' · ')}</span>
                     </span>
-                    {front && !p.consent?.given && <Badge tone="amber">No consent</Badge>}
-                    {p.lastVisit && <span className="hidden shrink-0 text-xs text-slate-500 sm:block">Last visit {dayLabel(p.lastVisit)}</span>}
+                    {front && !p.consent?.given && <Badge tone="amber">{tr('No consent')}</Badge>}
+                    {p.lastVisit && <span className="hidden shrink-0 text-xs text-slate-500 sm:block">{tr('Last visit {date}', { date: dayLabel(p.lastVisit) })}</span>}
                   </Link>
                 </li>
               ))}
@@ -79,11 +80,11 @@ export function PatientsPage() {
       {(list.data?.pages ?? 1) > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm text-slate-600">
           <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            Back
+            {tr('Back')}
           </Button>
-          Page {page} of {list.data!.pages}
+          {tr('Page {page} of {pages}', { page, pages: list.data!.pages })}
           <Button variant="secondary" disabled={page >= list.data!.pages} onClick={() => setPage(page + 1)}>
-            Next
+            {tr('Next')}
           </Button>
         </div>
       )}

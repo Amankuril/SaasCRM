@@ -150,6 +150,9 @@ contactSchema.index({ workspaceId: 1, lists: 1 });
 contactSchema.index({ workspaceId: 1, lifecycleStage: 1 });
 contactSchema.index({ workspaceId: 1, createdAt: -1 });
 contactSchema.index({ workspaceId: 1, callingOnly: 1 });
+// Search by name (search.routes.ts): the names are read from the index alone.
+contactSchema.index({ workspaceId: 1, name: 1 });
+contactSchema.index({ workspaceId: 1, profileName: 1 });
 contactSchema.index({ workspaceId: 1, 'attribution.source': 1 });
 contactSchema.index({ workspaceId: 1, 'rm.leadId': 1 }, { sparse: true });
 contactSchema.index({ workspaceId: 1, 'rm.status': 1 });

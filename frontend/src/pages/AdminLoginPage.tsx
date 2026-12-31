@@ -2,13 +2,15 @@ import { KeyRound, Lock, ShieldAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { AuthInput, PasswordInput } from '../components/auth';
+import { AppCodeForm } from '../components/TwoFactor';
 import { Button, errorMessage } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { AdminAuthLayout } from '../layouts/AuthLayout';
 
-/** Super Admin login (/admin/login): password only, stricter lockout. Business users log in at /login. */
+/** Super Admin login (/admin/login): password, then the authenticator app if the account has one. Stricter lockout. Business users log in at /login. */
 export function AdminLoginPage() {
-  const { adminLogin } = useAuth();
+  const { adminLogin, verifyLogin } = useAuth();
+  const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
@@ -20,13 +22,39 @@ export function AdminLoginPage() {
     setError(null);
     try {
       // The server refuses non-admin accounts here; AdminGuestOnly then opens /admin.
-      await adminLogin(email.trim(), password);
+      const next = await adminLogin(email.trim(), password);
+      if (next) {
+        setToken(next);
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err);
       setPassword('');
       setSubmitting(false);
     }
   }
+
+  async function onAppCode(appCode: string) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await verifyLogin(token!, undefined, undefined, appCode);
+    } catch (err) {
+      setError(err);
+      setSubmitting(false);
+    }
+  }
+  const restart = () => (setToken(null), setPassword(''), setError(null));
+  if (token)
+    return (
+      <AdminAuthLayout>
+        <h1 className="mb-6 text-xl font-semibold text-white">Enter your app code</h1>
+        <AppCodeForm error={error} busy={submitting} onSubmit={(c) => void onAppCode(c)} onRestart={restart} />
+        <button type="button" onClick={restart} className="mt-6 text-sm text-slate-600 hover:text-white">
+          Use a different account
+        </button>
+      </AdminAuthLayout>
+    );
 
   const locked = error instanceof ApiError && (error.code === 'LOGIN_LOCKED' || error.code === 'RATE_LIMITED');
 

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "make-admin": "tsx src/scripts/makeAdmin.ts",
+    "reset-two-factor": "tsx src/scripts/resetTwoFactor.ts",
     "worker": "tsx src/worker.ts",
     "start:worker": "node dist/worker.js"
   },

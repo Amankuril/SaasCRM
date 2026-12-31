@@ -36,6 +36,8 @@ import { LoginChallenge, PasswordReset, SignupChallenge, type LoginChallengeDoc,
 import { Session } from './session.model.js';
 import { startGoogleLogin } from './googleLogin.js';
 import { accountRouter } from './account.routes.js';
+import { twoFactorRouter } from './twoFactor.routes.js';
+import { passSecondFactor } from './twoFactor.service.js';
 import { googleOAuthConfigured } from '../integrations/googleSheets.js';
 import { User, toPublicUser, type UserDoc } from './user.model.js';
 
@@ -214,15 +216,18 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
   const challengeToken = generateOpaqueToken();
   const tokenHash = hashToken(challengeToken);
   const code = newLoginCode();
-  // OTP_BYPASS_EMAILS: the challenge starts verified and no code is sent; the browser goes
-  // straight to /login/verify (which still applies the device limit).
-  const bypass = env.OTP_BYPASS_EMAILS.has(user.email);
+  // OTP_BYPASS_EMAILS, and accounts with an authenticator app: the challenge starts verified and no
+  // code is sent; the browser goes straight to /login/verify, which asks for the app's code and
+  // applies the device limit.
+  const twoFactor = Boolean(user.twoFactor?.enabledAt);
+  const bypass = twoFactor || env.OTP_BYPASS_EMAILS.has(user.email);
   const challenge = await LoginChallenge.create({
     userId: user._id,
     tokenHash,
     codeHash: hashLoginCode(code, tokenHash),
     expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
     verifiedAt: bypass ? new Date() : null,
+    twoFactor,
     userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
     ip: req.ip ?? null,
   });
@@ -234,7 +239,7 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
   res.json({ otpRequired: true, challengeToken, email: maskEmail(user.email), expiresInSeconds: CODE_TTL_MINUTES * 60, resendInSeconds: CODE_RESEND_SECONDS });
 });
 
-/** Super Admin portal: password only (no code), with a stricter lockout. */
+/** Super Admin portal: password, then the authenticator app if the account has one. Stricter lockout. */
 async function adminLogin(req: Request, res: Response, body: z.infer<typeof loginSchema>) {
   await assertNotLocked('admin', body.email);
   const user = await User.findOne({ email: body.email }).select('+passwordHash');
@@ -244,6 +249,23 @@ async function adminLogin(req: Request, res: Response, body: z.infer<typeof logi
   // Checked after the password, so it reveals nothing to someone without it. No session is created.
   if (!user.isPlatformAdmin) throw forbidden('This account does not have Super Admin access.', 'NOT_PLATFORM_ADMIN');
   await clearFailedLogins('admin', body.email);
+  if (user.twoFactor?.enabledAt) {
+    const challengeToken = generateOpaqueToken();
+    const tokenHash = hashToken(challengeToken);
+    await LoginChallenge.create({
+      userId: user._id,
+      tokenHash,
+      // Never sent; the challenge starts verified.
+      codeHash: hashLoginCode(newLoginCode(), tokenHash),
+      expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
+      verifiedAt: new Date(),
+      twoFactor: true,
+      portal: 'admin',
+      userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
+      ip: req.ip ?? null,
+    });
+    return void res.json({ otpRequired: false, challengeToken });
+  }
   user.lastLoginAt = new Date();
   await user.save();
   sendTokens(res, await startSession(user, req, 'admin'), toPublicUser(user));
@@ -271,6 +293,8 @@ async function findChallenge(token: unknown) {
 const verifySchema = z.object({
   challengeToken: z.string().min(1).max(200),
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.').optional(),
+  // From the authenticator app, or a recovery code.
+  appCode: z.string().trim().min(6, 'Enter the code.').max(20).optional(),
   // Over the device limit: the device to log out to make room.
   removeSessionId: z.string().regex(/^[a-f0-9]{24}$/).optional(),
 });
@@ -293,6 +317,15 @@ authRouter.post('/login/verify', authLimiter, async (req, res) => {
 
   const user = await User.findById(challenge.userId);
   if (!user || user.status !== 'active') throw unauthorized('Your account has been disabled.', 'ACCOUNT_INACTIVE');
+  await passSecondFactor(user, challenge, body.appCode);
+  if (challenge.portal === 'admin') {
+    if (!user.isPlatformAdmin) throw forbidden('This account does not have Super Admin access.', 'NOT_PLATFORM_ADMIN');
+    challenge.usedAt = new Date();
+    await challenge.save();
+    user.lastLoginAt = new Date();
+    await user.save();
+    return void sendTokens(res, await startSession(user, req, 'admin'), toPublicUser(user));
+  }
   // Logging in again in the same browser replaces its own session, so it never fills the limit.
   const cookie: unknown = req.cookies?.[REFRESH_COOKIE];
   if (typeof cookie === 'string' && cookie) await Session.updateOne({ tokenHash: hashToken(cookie), userId: user._id, portal: 'app', revokedAt: null }, { revokedAt: new Date(), revokedReason: 'logout' });
@@ -457,6 +490,7 @@ authRouter.get('/me', requireAuth, async (req, res) => {
   res.json({ user: toPublicUser(req.user!), workspaces: await listUserWorkspaces(req.user!._id) });
 });
 
+authRouter.use('/me/two-factor', twoFactorRouter);
 authRouter.use('/me', accountRouter);
 
 function sendTokens(res: Response, tokens: IssuedTokens, user: ReturnType<typeof toPublicUser>) {

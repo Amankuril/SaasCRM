@@ -6,6 +6,8 @@ import { logger } from '../../lib/logger.js';
 import { publish } from '../../realtime/bus.js';
 import { Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { normalizePhone } from '../contacts/contact.service.js';
+import { DATA_MANAGER_SCOPE } from '../leadsync/dataManager.client.js';
+import { recordNewLead } from '../leadsync/leadsync.outbox.js';
 import { tagId } from '../fbads/fbleads.service.js';
 import { SheetAccessError, encodeState, exchangeCode, googleAuthUrl, googleOAuthConfigured, refreshAccessToken } from '../integrations/googleSheets.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
@@ -20,21 +22,22 @@ const DAY = 86_400_000;
 const sandbox = () => env.GOOGLE_ADS_PROVIDER === 'sandbox';
 export const googleAdsConfigured = () => sandbox() || (googleOAuthConfigured() && !!env.GOOGLE_ADS_DEVELOPER_TOKEN);
 
-export function connectUrl(workspaceId: string, userId: string): string {
+/** `leadSync` also asks for the permission to send lead results back (Data Manager API). */
+export function connectUrl(workspaceId: string, userId: string, leadSync = false): string {
   if (!googleAdsConfigured()) throw conflict('GOOGLE_ADS_NOT_CONFIGURED', 'Google Ads is not set up on this server yet. The platform owner adds the Google keys and the developer token in Super Admin → Configurations.');
-  const state = encodeState({ workspaceId, userId, campaignId: '', purpose: 'ads' });
+  const state = encodeState({ workspaceId, userId, campaignId: leadSync ? 'sync' : '', purpose: 'ads' });
   if (sandbox()) return `${env.PUBLIC_API_URL}${GOOGLE_ADS_REDIRECT}?code=sandbox&state=${encodeURIComponent(state)}`;
-  return googleAuthUrl(state, [GOOGLE_ADS_SCOPE], { redirectPath: GOOGLE_ADS_REDIRECT, onlyExtra: true });
+  return googleAuthUrl(state, [GOOGLE_ADS_SCOPE, ...(leadSync ? [DATA_MANAGER_SCOPE] : [])], { redirectPath: GOOGLE_ADS_REDIRECT, onlyExtra: true });
 }
 
-export async function completeConnect(workspaceId: Types.ObjectId, userId: Types.ObjectId, code: string): Promise<void> {
-  const t = sandbox() ? { refreshToken: 'sandbox-refresh', email: 'ads@example.com', scope: GOOGLE_ADS_SCOPE } : await exchangeCode(code, GOOGLE_ADS_REDIRECT);
+export async function completeConnect(workspaceId: Types.ObjectId, userId: Types.ObjectId, code: string, leadSync = false): Promise<void> {
+  const t = sandbox() ? { refreshToken: 'sandbox-refresh', email: 'ads@example.com', scope: [GOOGLE_ADS_SCOPE, ...(leadSync ? [DATA_MANAGER_SCOPE] : [])].join(' ') } : await exchangeCode(code, GOOGLE_ADS_REDIRECT);
   // Google lets people untick single permissions.
   if (!t.scope.split(' ').includes(GOOGLE_ADS_SCOPE)) throw new SheetAccessError('GOOGLE_AUTH', 'Tick the Google Ads permission on Google’s page, then try again.');
   const old = await GoogleAdsConnection.findOne({ workspaceId }).select('customerId').lean();
   await GoogleAdsConnection.updateOne(
     { workspaceId },
-    { $set: { refreshTokenEnc: encryptSecret(t.refreshToken), email: t.email, status: old?.customerId ? 'connected' : 'pending', lastError: null, connectedBy: userId, connectedAt: new Date() } },
+    { $set: { refreshTokenEnc: encryptSecret(t.refreshToken), email: t.email, scopes: t.scope.split(' '), status: old?.customerId ? 'connected' : 'pending', lastError: null, connectedBy: userId, connectedAt: new Date() } },
     { upsert: true },
   );
 }
@@ -101,7 +104,7 @@ export async function pullLeads(workspaceId: Types.ObjectId, now = new Date()): 
     let added = 0;
     if (fresh.length) {
       const day = (d: Date) => d.toISOString().slice(0, 10);
-      const names = new Map((await googleAdsClient().campaigns(login, day(now), day(now))).map((c) => [c.id, c.name]));
+      const names = new Map((await googleAdsClient().campaigns(login, day(now), day(now))).map((c) => [c.id, c]));
       for (const row of fresh) if (await storeLead(workspace, login.customerId, row, (row.campaignId && names.get(row.campaignId)) || null)) added++;
     }
     await GoogleAdsConnection.updateOne({ workspaceId }, { leadsReadAt: now, lastError: null });
@@ -110,7 +113,8 @@ export async function pullLeads(workspaceId: Types.ObjectId, now = new Date()): 
   });
 }
 
-async function storeLead(workspace: WorkspaceDoc, customerId: string, row: GoogleLeadRow, campaignName: string | null): Promise<boolean> {
+async function storeLead(workspace: WorkspaceDoc, customerId: string, row: GoogleLeadRow, campaign: { name: string; type: string } | null): Promise<boolean> {
+  const campaignName = campaign?.name ?? null;
   const workspaceId = workspace._id;
   const name = field(row, 'FULL_NAME') ?? ([field(row, 'FIRST_NAME'), field(row, 'LAST_NAME')].filter(Boolean).join(' ') || null);
   const email = field(row, 'EMAIL', 'WORK_EMAIL')?.toLowerCase() ?? null;
@@ -118,13 +122,14 @@ async function storeLead(workspace: WorkspaceDoc, customerId: string, row: Googl
   const phoneE164 = raw ? normalizePhone(raw, workspace.country) : null;
   const saved = await GoogleAdsLead.updateOne(
     { workspaceId, customerId, leadId: row.id },
-    { $setOnInsert: { campaignId: row.campaignId, campaignName, submittedAt: row.submittedAt, fields: row.fields.slice(0, 40).map((f) => ({ name: f.name.slice(0, 300), value: f.value.slice(0, 2000) })), name, email, phoneE164 } },
+    { $setOnInsert: { campaignId: row.campaignId, campaignName, campaignType: campaign?.type ?? null, gclid: row.gclid ?? null, submittedAt: row.submittedAt, fields: row.fields.slice(0, 40).map((f) => ({ name: f.name.slice(0, 300), value: f.value.slice(0, 2000) })), name, email, phoneE164 } },
     { upsert: true },
   );
   if (phoneE164) {
     // Also on a later run, when the contact could not be saved the first time.
     const contact = await leadContact(workspaceId, { phoneE164, name, email, campaignName });
     await GoogleAdsLead.updateOne({ workspaceId, customerId, leadId: row.id }, { contactId: contact._id });
+    await recordNewLead(workspaceId, contact._id);
   }
   return saved.upsertedCount > 0;
 }

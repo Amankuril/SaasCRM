@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Modal } from '../../components/crm';
 import { useToast } from '../../components/feedback';
 import { Alert, Button, Field, Input, errorMessage, fieldError } from '../../components/ui';
+import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { todayIn } from '../fees/shared';
 import { PlanFields, newPlan, planGap, toPlan } from './PlanFields';
@@ -39,7 +40,7 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
     },
     onSuccess: (r) => {
       refresh();
-      const text = `${r.already ? 'This student was already admitted.' : target.kind === 'next' ? 'Course added.' : 'Student added.'}${sendNote(r.message, 'The welcome message')}`;
+      const text = `${r.already ? tr('This student was already admitted.') : target.kind === 'next' ? tr('Course added.') : tr('Student added.')}${sendNote(r.message, tr('The welcome message'))}`;
       if (r.message && !r.message.sent) toast.info(text);
       else toast.success(text);
       onClose();
@@ -54,23 +55,23 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
   const known = ['studentName', 'name', 'phone', 'batchId', 'installments', 'fee', 'discount'].some((f) => err(f));
 
   return (
-    <Modal title={target.kind === 'next' ? `${TITLE.next}: ${target.student.name}` : TITLE[target.kind]} onClose={onClose} wide>
+    <Modal title={target.kind === 'next' ? `${tr(TITLE.next)}: ${target.student.name}` : tr(TITLE[target.kind])} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
         {target.kind !== 'next' && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Student's name" htmlFor="ad-name" error={err('studentName') ?? err('name')}>
+            <Field label={tr("Student's name")} htmlFor="ad-name" error={err('studentName') ?? err('name')}>
               <Input id="ad-name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             {target.kind === 'new' && (
-              <Field label="Parent's WhatsApp number" htmlFor="ad-phone" error={err('phone')} hint="Alerts and fee reminders go here.">
+              <Field label={tr("Parent's WhatsApp number")} htmlFor="ad-phone" error={err('phone')} hint={tr('Alerts and fee reminders go here.')}>
                 <Input id="ad-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
               </Field>
             )}
-            <Field label="Parent's name" htmlFor="ad-guardian">
+            <Field label={tr("Parent's name")} htmlFor="ad-guardian">
               <Input id="ad-guardian" maxLength={120} value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
             </Field>
-            <Field label="Relation" htmlFor="ad-relation">
-              <Input id="ad-relation" maxLength={40} placeholder="Mother, father…" value={relation} onChange={(e) => setRelation(e.target.value)} />
+            <Field label={tr('Relation')} htmlFor="ad-relation">
+              <Input id="ad-relation" maxLength={40} placeholder={tr('Mother, father…')} value={relation} onChange={(e) => setRelation(e.target.value)} />
             </Field>
           </div>
         )}
@@ -82,20 +83,20 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
             setPlace(v);
           }}
         />
-        <Field label="Starts on" htmlFor="ad-start">
+        <Field label={tr('Starts on')} htmlFor="ad-start">
           <Input id="ad-start" type="date" required className="w-full sm:w-48" value={startedOn} onChange={(e) => setStartedOn(e.target.value)} />
         </Field>
         {place.courseId && <PlanFields value={plan} onChange={setPlan} error={err('installments') ?? err('fee') ?? err('discount')} />}
         <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" checked={welcome} onChange={(e) => setWelcome(e.target.checked)} /> Send the welcome message on WhatsApp
+          <input type="checkbox" checked={welcome} onChange={(e) => setWelcome(e.target.checked)} />{' '}{tr('Send the welcome message on WhatsApp')}
         </label>
         {save.error != null && !known && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" loading={save.isPending} disabled={!place.courseId || (fees && planGap(plan, currency) !== 0)}>
-            {TITLE[target.kind]}
+            {tr(TITLE[target.kind])}
           </Button>
         </Actions>
       </form>

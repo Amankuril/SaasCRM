@@ -6,7 +6,7 @@ import { requireAuth } from '../../middleware/auth.js';
 import { NOTICE_GROUPS } from '../workspaces/notificationGroups.js';
 import { assertNotLocked, clearFailedLogins, hashPassword, recordFailedLogin, verifyPassword } from './auth.service.js';
 import { Session } from './session.model.js';
-import { ACCENTS, FONTS, SIZES, THEMES, User, toPublicUser } from './user.model.js';
+import { ACCENTS, FONTS, LANGUAGES, SIZES, THEMES, User, toPublicUser } from './user.model.js';
 
 /** The signed-in person's own settings, at /api/auth/me. They follow the person to every device. */
 export const accountRouter = Router();
@@ -21,7 +21,7 @@ accountRouter.patch('/', async (req, res) => {
 
 const preferencesSchema = z
   .object({
-    appearance: z.object({ theme: z.enum(THEMES), accent: z.enum(ACCENTS), font: z.enum(FONTS), size: z.enum(SIZES), compact: z.boolean() }),
+    appearance: z.object({ theme: z.enum(THEMES), accent: z.enum(ACCENTS), font: z.enum(FONTS), size: z.enum(SIZES), compact: z.boolean(), language: z.enum(LANGUAGES).optional() }),
     notify: z.object({ muted: z.array(z.enum(NOTICE_GROUPS)).max(NOTICE_GROUPS.length), email: z.array(z.enum(NOTICE_GROUPS)).max(NOTICE_GROUPS.length) }),
   })
   .partial()

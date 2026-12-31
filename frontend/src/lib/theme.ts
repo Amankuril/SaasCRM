@@ -10,15 +10,20 @@ export const ACCENTS = ['brand', 'blue', 'violet', 'rose', 'orange', 'teal'] as 
 export const FONTS = ['default', 'system', 'classic', 'readable', 'serif'] as const;
 export const SIZES = ['small', 'normal', 'large'] as const;
 
+export const LANGUAGES = ['en', 'hi'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 export interface Appearance {
   theme: Theme;
   accent: (typeof ACCENTS)[number];
   font: (typeof FONTS)[number];
   size: (typeof SIZES)[number];
   compact: boolean;
+  /** Words of the app itself (lib/i18n). */
+  language: Language;
 }
 
-const DEFAULT: Appearance = { theme: 'light', accent: 'brand', font: 'default', size: 'normal', compact: false };
+const DEFAULT: Appearance = { theme: 'light', accent: 'brand', font: 'default', size: 'normal', compact: false, language: 'en' };
 const KEY = 'zc.appearance';
 const OLD_KEY = 'zc.theme';
 const listeners = new Set<() => void>();
@@ -44,6 +49,7 @@ const clean = (v: Partial<Appearance>): Appearance => ({
   font: pick(FONTS, v.font, DEFAULT.font),
   size: pick(SIZES, v.size, DEFAULT.size),
   compact: v.compact === true,
+  language: pick(LANGUAGES, v.language, DEFAULT.language),
 });
 
 function read(): Appearance {
@@ -85,6 +91,7 @@ export function setAppearance(patch: Partial<Appearance>) {
 }
 export const setTheme = (theme: Theme) => setAppearance({ theme });
 
+export const currentAppearance = () => current;
 export const useAppearance = () =>
   useSyncExternalStore(
     (l) => {

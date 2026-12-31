@@ -23,13 +23,21 @@ interface MessageDef {
 export const PANEL_MESSAGES = {
   fee_due: { panels: ['education', 'clinic'], label: 'Fee or bill reminder', text: 'Hi {{name}}, {{amount}} for {{title}} is due on {{date}}. Pay here: {{link}}', values: ['name', 'amount', 'title', 'date', 'link'] },
   fee_receipt: { panels: ['education', 'clinic'], label: 'Payment receipt', text: 'Hi {{name}}, we received {{amount}} for {{title}}. Receipt no. {{receipt}}. Balance: {{balance}}.', values: ['name', 'amount', 'title', 'receipt', 'balance'] },
+  autopay_link: { panels: ['education', 'clinic'], label: 'UPI AutoPay approval link', text: 'Hi {{name}}, you can let {{business}} collect the bills of {{person}} by UPI AutoPay, up to {{limit}} each. Approve it here: {{link}}. You pay Rs 1 to approve, your UPI app tells you before every debit, and you can cancel at any time.', values: ['name', 'business', 'person', 'limit', 'link'] },
+  lead_welcome: { panels: ['education', 'clinic'], label: 'Welcome for a new lead', text: 'Hi {{name}}, thank you for contacting {{business}}. Reply here with your question and our team will help you.', values: ['name', 'business'] },
+  lead_follow_up: { panels: ['education', 'clinic'], label: 'Follow-up when a new lead does not reply', text: 'Hi {{name}}, this is {{business}}. Do you still need any information? Reply here and we will help you.', values: ['name', 'business'] },
+  offer_slot: { panels: ['education', 'clinic'], label: 'Offer of a demo or appointment', text: 'Hi {{name}}, you can now book a {{what}} at {{business}}. Choose a time that suits you: {{link}}', values: ['name', 'what', 'business', 'link'] },
+  no_show: { panels: ['education', 'clinic'], label: 'Missed appointment or demo', text: 'Hi {{name}}, we missed you on {{date}} at {{business}}. To choose a new time: {{link}}', values: ['name', 'date', 'business', 'link'] },
+  summary_education: { panels: ['education'], label: 'Daily summary for the owner', text: 'Summary for {{date}}\nNew enquiries: {{enquiries}}\nAdmissions: {{admissions}}\nAttendance: {{attendance}}\nFees collected: {{collected}}\nDue today, not paid: {{due}}\nOverdue: {{overdue}}', values: ['date', 'enquiries', 'admissions', 'attendance', 'collected', 'due', 'overdue'] },
+  summary_clinic: { panels: ['clinic'], label: 'Daily summary for the owner', text: 'Summary for {{date}}\nNew leads: {{leads}}\nVisits: {{visits}}\nNo-shows: {{no_shows}}\nCollected: {{collected}}\nDue today, not paid: {{due}}\nOverdue: {{overdue}}', values: ['date', 'leads', 'visits', 'no_shows', 'collected', 'due', 'overdue'] },
   welcome: { panels: ['education'], label: 'Admission welcome', text: 'Welcome {{student}}! Your admission in {{course}} at {{business}} is confirmed. Batch: {{batch}}.', values: ['student', 'course', 'batch', 'business'] },
   absent: { panels: ['education'], label: 'Absent alert to parent', text: 'Hello, {{student}} was absent from {{batch}} on {{date}}. {{business}}', values: ['student', 'batch', 'date', 'business'] },
   test_marks: { panels: ['education'], label: 'Test marks to parent', text: 'Hello, {{student}} scored {{marks}} in {{test}} ({{batch}}). {{business}}', values: ['student', 'marks', 'test', 'batch', 'business'] },
   follow_up: { panels: ['clinic'], label: 'Follow-up visit reminder', text: 'Hi {{name}}, your follow-up visit at {{business}} is due on {{date}}. Book here: {{link}}', values: ['name', 'date', 'business', 'link'] },
   recall: { panels: ['clinic'], label: 'Recall', text: 'Hi {{name}}, it is time for your next visit at {{business}}. Book here: {{link}}', values: ['name', 'business', 'link'] },
   report_ready: { panels: ['clinic'], label: 'Report ready', text: 'Hi {{name}}, your report is ready. Please collect it from {{business}}.', values: ['name', 'business'] },
-  review: { panels: ['clinic'], label: 'Feedback and review request', text: 'Hi {{name}}, thank you for visiting {{business}}. Please share your feedback here: {{link}}', values: ['name', 'business', 'link'] },
+  ai_call: { panels: ['education', 'clinic'], label: 'After an AI call', text: 'Hi {{name}}, thank you for speaking with the AI assistant of {{business}}. {{next}}', values: ['name', 'business', 'next'] },
+  review: { panels: ['education', 'clinic'], label: 'Google review request', text: 'Hi {{name}}, thank you for choosing {{business}}. Please share your feedback here: {{link}}', values: ['name', 'business', 'link'] },
 } as const satisfies Record<string, MessageDef>;
 export type PanelMessageKey = keyof typeof PANEL_MESSAGES;
 

@@ -6,13 +6,17 @@ import { useAuth } from '../auth/AuthContext';
 import { AssistantPanel, openAssistant } from '../components/AssistantPanel';
 import { reducedMotion } from '../components/charts';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { GlobalSearch } from '../components/GlobalSearch';
 import { Logo } from '../components/Logo';
 import { ScrollRow } from '../components/ScrollRow';
 import { ThemeSwitch } from '../components/ThemeSwitch';
 import { TooltipLayer } from '../components/TooltipLayer';
-import { LoadError, Spinner, cn } from '../components/ui';
+import { TwoFactorSetupScreen } from '../components/TwoFactor';
+import { ZetaLoader, rememberLoaderLogo } from '../components/ZetaLoader';
+import { LoadError, cn } from '../components/ui';
 import { ApiError, api, type AppNotification, type ConnectionPayload, type InboxCounts, type WorkspaceContextPayload } from '../lib/api';
-import { ROLE_INFO } from '../lib/options';
+import { t } from '../lib/i18n';
+import { ROLE_INFO, formatDate } from '../lib/options';
 import { useRealtime } from '../lib/realtime';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { PANEL_INFO, isLimitedRole } from '../config/panels';
@@ -21,6 +25,7 @@ import { WorkspaceContext, useWorkspace, type WorkspaceContextValue } from './wo
 
 export function WorkspaceLayout() {
   const { workspaceId } = useParams();
+  const { workspaces } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   // The inbox, flow builder and templates use the full height/width instead of the padded page container.
   const inboxRoute = useMatch('/w/:workspaceId/inbox');
@@ -62,8 +67,14 @@ export function WorkspaceLayout() {
     return () => void delete d.panel;
   }, [panel]);
 
-  if (query.isPending) return <Spinner />;
+  const logo = query.data?.workspace.logoUrl;
+  useEffect(() => {
+    if (logo !== undefined) rememberLoaderLogo(logo);
+  }, [logo]);
+
+  if (query.isPending) return <ZetaLoader logo={workspaces.find((w) => w.id === workspaceId)?.logoUrl} onRetry={() => void query.refetch({ cancelRefetch: true })} />;
   if (query.error) {
+    if (query.error instanceof ApiError && query.error.code === 'TWO_FACTOR_SETUP_REQUIRED') return <TwoFactorSetupScreen onDone={() => void query.refetch()} />;
     if (query.error instanceof ApiError && query.error.status === 404) return <NotFoundPage message="This workspace doesn't exist or you are not a member of it." />;
     return (
       <LoadError error={query.error} what="this workspace" onRetry={() => void query.refetch()} />
@@ -91,6 +102,7 @@ export function WorkspaceLayout() {
             <SupportBanner />
             <AnnouncementBanner />
             <PlanBanner />
+            <TwoFactorBanner />
             {value!.workspace.status === 'suspended' && (
               <div className="border-b border-red-200 bg-red-50 px-6 py-2.5 text-sm text-red-700">
                 This workspace is suspended and read-only. Contact support to restore access.
@@ -152,6 +164,21 @@ function AnnouncementBanner() {
   return <div className={cn('border-b px-6 py-2.5 text-sm', ANNOUNCEMENT_TONE[a.tone])}>{a.text}</div>;
 }
 
+/** The business asks owners and admins for an authenticator app, and this person has none yet. */
+function TwoFactorBanner() {
+  const { workspace, twoFactorDeadline } = useWorkspace();
+  const { user } = useAuth();
+  if (!twoFactorDeadline || user?.twoFactor) return null;
+  return (
+    <div className="border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-sm text-amber-800">
+      {t('This business asks for an authenticator app at login. Set it up before {date}.', { date: formatDate(twoFactorDeadline, true) })}{' '}
+      <Link to={`/w/${workspace.id}/settings?tab=profile`} className="font-semibold underline">
+        {t('Set up now')}
+      </Link>
+    </div>
+  );
+}
+
 /** App-wide notice for trials ending, failed payments and read-only plans. */
 function PlanBanner() {
   const { workspace, subscription: s, can, membership } = useWorkspace();
@@ -184,7 +211,7 @@ function useNav() {
   const { workspace, membership } = useWorkspace();
   const { pathname } = useLocation();
   const allowed = (item: NavItem) => inMenu(item, membership.role, membership.permissions);
-  return { current: currentTool(pathname, workspace.panel), tabs: TOP_TABS[workspace.panel].filter((t) => allowed(t.item)), href: (item: NavItem) => pathOf(workspace.id, item), groups: menuOf(workspace.panel).map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length) };
+  return { current: currentTool(pathname, workspace.panel), tabs: TOP_TABS[workspace.panel].filter((x) => allowed(x.item)), href: (item: NavItem) => pathOf(workspace.id, item), groups: menuOf(workspace.panel).map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length) };
 }
 
 const roundIcon = (on: boolean) =>
@@ -205,7 +232,7 @@ function Rail({ onMenu }: { onMenu: () => void }) {
   return (
     <aside className="no-print hidden w-[4.5rem] shrink-0 flex-col items-center lg:flex" data-tip-side="right">
       <div className="flex h-16 shrink-0 items-center">
-        <button type="button" onClick={onMenu} className={roundIcon(false)} aria-label="All tools" data-tip="All tools">
+        <button type="button" onClick={onMenu} className={roundIcon(false)} aria-label={t('All tools')} data-tip={t('All tools')}>
           <Menu className="size-[18px]" strokeWidth={1.75} />
         </button>
       </div>
@@ -216,7 +243,7 @@ function Rail({ onMenu }: { onMenu: () => void }) {
             {group.items.map((item) => {
               const on = current === item;
               return (
-                <Link key={item.to} to={href(item)} aria-label={item.label} aria-current={on ? 'page' : undefined} data-tip={item.label} className={roundIcon(on)}>
+                <Link key={item.to} to={href(item)} aria-label={t(item.label)} aria-current={on ? 'page' : undefined} data-tip={t(item.label)} className={roundIcon(on)}>
                   <item.icon className="size-[18px]" strokeWidth={1.75} />
                   {item.badge === 'inbox' && <InboxBadge corner />}
                 </Link>
@@ -242,10 +269,10 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
   return (
     <div className="no-print fixed inset-0 z-50">
       <div className="fade-in absolute inset-0 bg-black/40" onClick={onClose} />
-      <aside role="dialog" aria-modal="true" aria-label="All tools" className="drawer-in absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col bg-surface shadow-xl">
+      <aside role="dialog" aria-modal="true" aria-label={t('All tools')} className="drawer-in absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col bg-surface shadow-xl">
         <div className="flex h-16 shrink-0 items-center justify-between px-4">
           <Logo />
-          <button className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={onClose} aria-label="Close menu">
+          <button className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={onClose} aria-label={t('Close menu')}>
             <X className="size-5" />
           </button>
         </div>
@@ -255,7 +282,7 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
         <nav className="flex-1 space-y-4 overflow-y-auto px-3 pt-1 pb-6" aria-label="All tools">
           {groups.map((group) => (
             <div key={group.section}>
-              <p className="px-3 pb-1 text-xs font-medium text-slate-500">{group.section}</p>
+              <p className="px-3 pb-1 text-xs font-medium text-slate-500">{t(group.section)}</p>
               <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const on = current === item;
@@ -263,7 +290,7 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
                     <li key={item.to}>
                       <Link to={href(item)} onClick={onClose} aria-current={on ? 'page' : undefined} className={cn('flex min-h-10 items-center gap-3 rounded-full px-3 text-sm transition-colors', on ? 'bg-brand-600 font-medium text-white shadow-key' : 'text-slate-700 hover:bg-slate-100 hover:text-ink')}>
                         <item.icon className="size-[18px] shrink-0" strokeWidth={1.75} />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate">{t(item.label)}</span>
                         {item.badge === 'inbox' && <InboxBadge />}
                       </Link>
                     </li>
@@ -289,7 +316,7 @@ function MobileBar({ onMenu }: { onMenu: () => void }) {
   const tabs = all.slice(0, 4);
   const cell = (on: boolean) => cn('flex min-w-0 flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium', on ? 'text-ink' : 'text-slate-500');
   const bubble = (on: boolean) => cn('relative flex h-8 w-12 items-center justify-center rounded-full transition-colors', on && 'bg-brand-600 text-white shadow-key');
-  const elsewhere = !tabs.some((t) => t.item === current);
+  const elsewhere = !tabs.some((x) => x.item === current);
   return (
     <nav aria-label="Main" className="no-print flex shrink-0 border-t border-slate-200 bg-surface px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
       {tabs.map(({ item, label }) => (
@@ -298,14 +325,14 @@ function MobileBar({ onMenu }: { onMenu: () => void }) {
             <item.icon className="size-5" strokeWidth={1.75} />
             {item.badge === 'inbox' && <InboxBadge corner />}
           </span>
-          {label}
+          {t(label)}
         </Link>
       ))}
       <button type="button" onClick={onMenu} className={cell(elsewhere)}>
         <span className={bubble(elsewhere)}>
           <Menu className="size-5" strokeWidth={1.75} />
         </span>
-        More
+        {t('More')}
       </button>
     </nav>
   );
@@ -335,10 +362,10 @@ function TopBar() {
   const conn = whatsapp.data?.connection;
   const state = whatsapp.isPending ? 'loading' : !conn ? 'none' : conn.status === 'error' ? 'error' : 'ok';
   const STATE = {
-    loading: { dot: 'bg-slate-300', text: 'Checking WhatsApp…', className: 'border-slate-200 bg-surface text-slate-500' },
-    none: { dot: 'bg-amber-500', text: can('provider:manage') ? 'Connect WhatsApp' : 'WhatsApp not connected', className: 'border-amber-200 bg-amber-50 text-amber-800' },
-    error: { dot: 'bg-red-500', text: can('provider:manage') ? 'WhatsApp disconnected · Reconnect' : 'WhatsApp disconnected', className: 'border-red-200 bg-red-50 text-red-700' },
-    ok: { dot: 'bg-emerald-500', text: conn?.displayPhoneNumber ?? 'WhatsApp connected', className: 'border-slate-200 bg-surface text-slate-700 hover:text-ink' },
+    loading: { dot: 'bg-slate-300', text: t('Checking WhatsApp…'), className: 'border-slate-200 bg-surface text-slate-500' },
+    none: { dot: 'bg-amber-500', text: can('provider:manage') ? t('Connect WhatsApp') : t('WhatsApp not connected'), className: 'border-amber-200 bg-amber-50 text-amber-800' },
+    error: { dot: 'bg-red-500', text: can('provider:manage') ? t('WhatsApp disconnected · Reconnect') : t('WhatsApp disconnected'), className: 'border-red-200 bg-red-50 text-red-700' },
+    ok: { dot: 'bg-emerald-500', text: conn?.displayPhoneNumber ?? t('WhatsApp connected'), className: 'border-slate-200 bg-surface text-slate-700 hover:text-ink' },
   }[state];
 
   return (
@@ -355,7 +382,7 @@ function TopBar() {
             aria-current={item === current ? 'page' : undefined}
             className={cn('flex h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors xl:px-4', item === current ? 'bg-brand-600 text-white shadow-key' : 'text-slate-600 hover:bg-surface hover:text-ink')}
           >
-            {label}
+            {t(label)}
           </Link>
         ))}
       </ScrollRow>
@@ -371,8 +398,9 @@ function TopBar() {
         <span className={cn('hidden', state === 'ok' ? '2xl:inline' : 'sm:inline')}>{STATE.text}</span>
       </Link>}
 
-      {!limited && <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs" aria-label="Ask the help assistant">
-        <Sparkles className="size-5 sm:size-3.5" /> <span className="hidden sm:inline">Ask</span>
+      <GlobalSearch />
+      {!limited && <button type="button" onClick={() => openAssistant()} className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs" aria-label={t('Ask the help assistant')}>
+        <Sparkles className="size-5 sm:size-3.5" /> <span className="hidden xl:inline">{t('Ask')}</span>
       </button>}
       <div className="hidden 2xl:block">
         <ThemeSwitch />
@@ -402,8 +430,8 @@ function WhatsAppMobileBanner() {
       className={cn('flex items-center gap-2 border-b px-4 py-2 text-sm sm:hidden', lost ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800')}
     >
       <MessageCircle className="size-4 shrink-0" />
-      <span className="flex-1">{lost ? 'WhatsApp disconnected' : 'WhatsApp not connected'}</span>
-      {can('provider:manage') && <span className="font-semibold underline">{lost ? 'Reconnect' : 'Connect'}</span>}
+      <span className="flex-1">{lost ? t('WhatsApp disconnected') : t('WhatsApp not connected')}</span>
+      {can('provider:manage') && <span className="font-semibold underline">{lost ? t('Reconnect') : t('Connect')}</span>}
     </Link>
   );
 }
@@ -446,7 +474,7 @@ function NotificationBell() {
 
   return (
     <div className="relative">
-      <button onClick={toggle} className="relative rounded-full p-2 text-slate-600 hover:bg-surface hover:text-ink" aria-label={unseen ? `Notifications, ${unseen} new` : 'Notifications'} aria-expanded={open}>
+      <button onClick={toggle} className="relative rounded-full p-2 text-slate-600 hover:bg-surface hover:text-ink" aria-label={unseen ? t('Notifications, {n} new', { n: unseen }) : t('Notifications')} aria-expanded={open}>
         <Bell className="size-5" />
         {unseen > 0 && <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] leading-4 font-semibold text-white">{unseen}</span>}
       </button>
@@ -454,16 +482,16 @@ function NotificationBell() {
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="sheet-in absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-xl">
-            <p className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-ink">Notifications</p>
+            <p className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-ink">{t('Notifications')}</p>
             {query.isPending ? (
-              <p className="px-4 py-6 text-center text-sm text-slate-500">Loading…</p>
+              <p className="px-4 py-6 text-center text-sm text-slate-500">{t('Loading…')}</p>
             ) : query.error ? (
-              <p className="px-4 py-6 text-center text-sm text-red-600">Could not load notifications.</p>
+              <p className="px-4 py-6 text-center text-sm text-red-600">{t('Could not load notifications.')}</p>
             ) : items.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <Bell className="mx-auto size-6 text-slate-300" />
-                <p className="mt-2 text-sm font-medium text-slate-700">You&apos;re all caught up</p>
-                <p className="text-xs text-slate-500">Alerts about your number, plan, chats and broadcasts show up here.</p>
+                <p className="mt-2 text-sm font-medium text-slate-700">{t('You are all caught up')}</p>
+                <p className="text-xs text-slate-500">{t('Alerts about your number, plan, chats and broadcasts show up here.')}</p>
               </div>
             ) : (
               <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
@@ -501,7 +529,7 @@ function ProfileMenu() {
   const item = 'flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50';
   return (
     <div className="relative">
-      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-1 hover:bg-surface 2xl:pr-2" aria-label="Profile menu" aria-expanded={open}>
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full p-1 hover:bg-surface 2xl:pr-2" aria-label={t('Profile menu')} aria-expanded={open}>
         <span className="flex size-8 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">{initials(user?.name ?? '')}</span>
         <span className="hidden max-w-32 truncate text-sm font-medium text-slate-700 2xl:block">{user?.name}</span>
         <ChevronDown className="hidden size-4 text-slate-400 2xl:block" />
@@ -513,14 +541,14 @@ function ProfileMenu() {
             <div className="border-b border-slate-100 px-4 py-3">
               <p className="truncate text-sm font-semibold text-ink">{user?.name}</p>
               <p className="truncate text-xs text-slate-500">{user?.email}</p>
-              <p className="mt-1 text-xs text-slate-500">{ROLE_INFO[membership.role].label}</p>
+              <p className="mt-1 text-xs text-slate-500">{t(ROLE_INFO[membership.role].label)}</p>
             </div>
             <Link to={`/w/${workspace.id}/settings`} className={item}>
-              <UserRound className="size-4 text-slate-400" /> Profile &amp; settings
+              <UserRound className="size-4 text-slate-400" /> {t('Profile & settings')}
             </Link>
             {!isLimitedRole(membership.role) && (
               <Link to={`/w/${workspace.id}/billing`} className={item}>
-                <CreditCard className="size-4 text-slate-400" /> Billing &amp; usage
+                <CreditCard className="size-4 text-slate-400" /> {t('Billing & usage')}
               </Link>
             )}
             {user?.isPlatformAdmin && (
@@ -529,11 +557,11 @@ function ProfileMenu() {
               </Link>
             )}
             <div className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 2xl:hidden" onClick={(e) => e.stopPropagation()}>
-              Theme <ThemeSwitch />
+              {t('Theme')} <ThemeSwitch />
             </div>
             <div className="my-1 border-t border-slate-100" />
             <button onClick={() => void logout()} className={cn(item, 'text-red-600 hover:bg-red-50')}>
-              <LogOut className="size-4" /> Log out
+              <LogOut className="size-4" /> {t('Log out')}
             </button>
           </div>
         </>
@@ -562,7 +590,7 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
         )}
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-medium text-slate-800">{workspace.name}</span>
-          {workspace.panel !== 'general' && <span className="block truncate text-[11px] text-slate-500">{PANEL_INFO[workspace.panel].label}</span>}
+          {workspace.panel !== 'general' && <span className="block truncate text-[11px] text-slate-500">{t(PANEL_INFO[workspace.panel].label)}</span>}
         </span>
         <ChevronsUpDown className="size-4 text-slate-400" />
       </button>
@@ -584,16 +612,16 @@ function WorkspaceSwitcher({ onNavigate }: { onNavigate: () => void }) {
                 <span className="min-w-0">
                   <span className="block truncate">{ws.name}</span>
                   <span className="block truncate text-xs font-normal text-slate-500">
-                    {PANEL_INFO[ws.panel].label}
-                    {ws.plan && ` · ${ws.plan.status === 'unpaid' ? 'Not paid yet' : ws.plan.name}`}
+                    {t(PANEL_INFO[ws.panel].label)}
+                    {ws.plan && ` · ${ws.plan.status === 'unpaid' ? t('Not paid yet') : ws.plan.name}`}
                   </span>
                 </span>
-                <span className="ml-2 shrink-0 text-xs text-slate-400">{ROLE_INFO[ws.role].label}</span>
+                <span className="ml-2 shrink-0 text-xs text-slate-400">{t(ROLE_INFO[ws.role].label)}</span>
               </button>
             ))}
             {membership.role === 'owner' && (
               <Link to="/onboarding" className="mt-1 flex items-center gap-2 border-t border-slate-100 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
-                <Plus className="size-4" /> Add a new panel
+                <Plus className="size-4" /> {t('Add a new panel')}
               </Link>
             )}
           </div>

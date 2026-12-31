@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { Badge, Button, Input, Spinner, errorMessage } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 
 export interface PatientRef {
@@ -84,10 +85,10 @@ export function ageOf(birthDate: string | null): string {
   const [y = 0, m = 0, d = 0] = birthDate.split('-').map(Number);
   const now = new Date();
   const months = (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m - (now.getDate() < d ? 1 : 0);
-  return months < 0 ? '' : months < 24 ? `${months} months` : `${Math.floor(months / 12)} years`;
+  return months < 0 ? '' : months < 24 ? tr('{count} months', { count: months }) : tr('{count} years', { count: Math.floor(months / 12) });
 }
 const GENDER = { '': '', female: 'Female', male: 'Male', other: 'Other' } as const;
-export const aboutPatient = (p: Patient) => [ageOf(p.birthDate), GENDER[p.gender], p.relation].filter(Boolean).join(' · ');
+export const aboutPatient = (p: Patient) => [ageOf(p.birthDate), p.gender && tr(GENDER[p.gender]), p.relation].filter(Boolean).join(' · ');
 
 const STATUS: Record<string, { label: string; tone: 'gray' | 'green' | 'amber' | 'red' | 'blue' }> = {
   requested: { label: 'Wants this time', tone: 'amber' },
@@ -103,7 +104,7 @@ const STATUS: Record<string, { label: string; tone: 'gray' | 'green' | 'amber' |
 };
 export function VisitBadge({ status }: { status: string }) {
   const s = STATUS[status] ?? { label: status, tone: 'gray' as const };
-  return <Badge tone={s.tone}>{s.label}</Badge>;
+  return <Badge tone={s.tone}>{tr(s.label)}</Badge>;
 }
 
 /** The first message of any field, for forms whose problem has no field of its own. */
@@ -117,7 +118,7 @@ export const textarea = 'block w-full rounded-xl border border-slate-300 bg-surf
 export const newKey = () => crypto.randomUUID();
 
 export function DoctorNotLinked() {
-  return <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Your login is not linked to a doctor yet, so there are no patients to show. Ask the owner to link it under Booking setup → Staff.</p>;
+  return <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{tr('Your login is not linked to a doctor yet, so there are no patients to show. Ask the owner to link it under Booking setup → Staff.')}</p>;
 }
 
 /** Finds a patient by name, phone or number. */
@@ -129,7 +130,7 @@ export function PatientPicker({ onPick, onNew, autoFocus }: { onPick: (p: Patien
     <div className="space-y-3">
       <div className="relative">
         <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400" aria-hidden />
-        <Input className="w-full pl-9" autoFocus={autoFocus} aria-label="Find a patient" placeholder="Name, phone or patient number" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="w-full pl-9" autoFocus={autoFocus} aria-label={tr('Find a patient')} placeholder={tr('Name, phone or patient number')} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {found.isPending ? (
         <Spinner />
@@ -142,17 +143,17 @@ export function PatientPicker({ onPick, onNew, autoFocus }: { onPick: (p: Patien
               <button type="button" onClick={() => onPick(p)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
-                  <span className="block truncate text-xs text-slate-500">{[`No. ${p.number}`, formatPhone(p.phone), aboutPatient(p)].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate text-xs text-slate-500">{[tr('No. {number}', { number: p.number }), formatPhone(p.phone), aboutPatient(p)].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
             </li>
           ))}
-          {!found.data.patients.length && <li className="px-3 py-6 text-center text-sm text-slate-500">{q ? 'No patient matches.' : 'No patients yet.'}</li>}
+          {!found.data.patients.length && <li className="px-3 py-6 text-center text-sm text-slate-500">{q ? tr('No patient matches.') : tr('No patients yet.')}</li>}
         </ul>
       )}
       {onNew && (
         <Button type="button" variant="secondary" onClick={onNew}>
-          Add a new patient
+          {tr('Add a new patient')}
         </Button>
       )}
     </div>

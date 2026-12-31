@@ -30,6 +30,7 @@ import { WebhookDelivery, WebhookEndpoint } from './developer.model.js';
 import { createEndpoint, createEndpointSchema, findEndpoint, rotateSecret, updateEndpoint, updateEndpointSchema } from './endpoints.js';
 import { idempotent } from './idempotency.js';
 import { apiContact, apiConversation, apiMessage } from './serializers.js';
+import { saveClick } from '../leadsync/leadsync.outbox.js';
 import { emitEvent, sendTestEvent, toPublicDelivery, toPublicEndpoint } from './webhook.service.js';
 
 /**
@@ -138,7 +139,10 @@ const contactFields = {
   external_id: z.string().trim().max(200).nullable(),
   opt_in_status: z.enum(['opted_in', 'opted_out']),
 };
-const upsertContactSchema = z.object({ phone: z.string().trim().min(5).max(30), tags: z.array(tagNameSchema).max(50).optional(), ...contactFields }).partial().required({ phone: true });
+/** The ad click that brought a website lead: copied from the address of the landing page. */
+const clickId = z.string().trim().max(500).optional();
+const clickSchema = z.object({ gclid: clickId, gbraid: clickId, wbraid: clickId, utm_source: clickId, utm_medium: clickId, utm_campaign: clickId });
+const upsertContactSchema = z.object({ phone: z.string().trim().min(5).max(30), tags: z.array(tagNameSchema).max(50).optional(), click: clickSchema.optional(), ...contactFields }).partial().required({ phone: true });
 const updateContactSchema = z.object(contactFields).partial().refine((v) => Object.keys(v).length > 0, 'Nothing to update.');
 const contactListSchema = z.object({ ...pageSchema, phone: z.string().optional(), tag: z.string().optional(), stage: stageKeySchema.optional() });
 
@@ -206,6 +210,8 @@ publicApiRouter.post('/contacts', requireScope('contacts:write'), idempotent, as
     if ((err as { code?: number }).code === 11000) throw conflict('CONTACT_CONFLICT', 'This contact was created by another request at the same time. Retry.');
     throw err;
   }
+
+  if (input.click) await saveClick(workspaceId, contact._id, { gclid: input.click.gclid, gbraid: input.click.gbraid, wbraid: input.click.wbraid, utmSource: input.click.utm_source, utmMedium: input.click.utm_medium, utmCampaign: input.click.utm_campaign });
 
   const data = await serializeContact(workspaceId, contact);
   if (created) await emitEvent(workspaceId, 'contact.created', { contact: data });

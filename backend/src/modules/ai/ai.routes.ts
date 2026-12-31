@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
+import { enqueue } from '../../jobs/queue.js';
 import { encryptSecret } from '../../lib/crypto.js';
 import { AppError, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
@@ -11,8 +12,10 @@ import { audit } from '../audit/audit.service.js';
 import { AI_MODELS, AiAgent, AiUsage, type AiAgentDoc } from './ai.model.js';
 import { runAgent } from './ai.service.js';
 import { KnowledgeChunk, KnowledgeSource, type KnowledgeSourceDoc } from './knowledge.model.js';
-import { indexSource, ingestUrl } from './knowledge.service.js';
+import { PROCESSING_TIMEOUT_MS, indexSource, ingestUrl } from './knowledge.service.js';
 import { aiProvider } from './provider.js';
+import { studioRouter } from './studio.routes.js';
+import { CONFIG_KEYS, draftAgent, ensureFirstVersion, recordSettingsChange } from './studio.service.js';
 
 const settingsSchema = z
   .object({
@@ -59,13 +62,14 @@ function serializeAgent(agent: AiAgentDoc | null) {
 }
 
 function serializeSource(s: KnowledgeSourceDoc) {
+  const stuck = s.status === 'processing' && Date.now() - s.updatedAt.getTime() > PROCESSING_TIMEOUT_MS;
   return {
     id: s.id as string,
     type: s.type,
     title: s.title,
     url: s.url,
-    status: s.status,
-    error: s.error,
+    status: stuck ? 'failed' : s.status,
+    error: stuck ? 'Reading this source took too long. Try again.' : s.error,
     chunkCount: s.chunkCount,
     preview: s.content.slice(0, 280),
     lastIngestedAt: s.lastIngestedAt,
@@ -75,6 +79,7 @@ function serializeSource(s: KnowledgeSourceDoc) {
 
 /** Mounted at /api/workspaces/:workspaceId/ai (workspace already loaded). */
 export const aiRouter = Router({ mergeParams: true });
+aiRouter.use(studioRouter);
 
 aiRouter.get('/settings', requirePermission('workspace:read'), async (req, res) => {
   const agent = await AiAgent.findOne({ workspaceId: req.workspace!._id });
@@ -84,6 +89,7 @@ aiRouter.get('/settings', requirePermission('workspace:read'), async (req, res) 
 aiRouter.put('/settings', requirePermission('ai:manage'), async (req, res) => {
   const { apiKey, ...input } = parse(settingsSchema, req.body);
   const workspaceId = req.workspace!._id;
+  await ensureFirstVersion(workspaceId);
   const agent = (await AiAgent.findOne({ workspaceId }).select('+apiKeyEncrypted')) ?? new AiAgent({ workspaceId });
   agent.set(input);
   if (agent.enabled && agent.isModified('enabled')) await assertFeature(workspaceId, 'ai');
@@ -96,7 +102,9 @@ aiRouter.put('/settings', requirePermission('ai:manage'), async (req, res) => {
     throw new AppError(400, 'AI_KEY_REQUIRED', 'Add an Anthropic API key before turning the AI agent on.');
   }
   agent.updatedBy = req.user!._id;
+  const behaviour = !agent.isNew && CONFIG_KEYS.some((k) => agent.isModified(k));
   await agent.save();
+  if (behaviour) await recordSettingsChange(agent, req.user!.name);
   await audit(req, {
     workspaceId,
     action: 'ai.settings_updated',
@@ -109,9 +117,9 @@ aiRouter.put('/settings', requirePermission('ai:manage'), async (req, res) => {
 
 /** Try the agent without sending anything to a customer. */
 aiRouter.post('/test', requirePermission('ai:manage'), async (req, res) => {
-  const { question } = parse(z.object({ question: z.string().trim().min(1).max(1000) }), req.body);
-  const agent = await AiAgent.findOne({ workspaceId: req.workspace!._id }).select('+apiKeyEncrypted');
-  const decision = await runAgent({ workspace: req.workspace!, agent: agent ?? new AiAgent({ workspaceId: req.workspace!._id }), question, purpose: 'test' });
+  const { question, version } = parse(z.object({ question: z.string().trim().min(1).max(1000), version: z.enum(['live', 'draft']).default('live') }), req.body);
+  const agent = (await AiAgent.findOne({ workspaceId: req.workspace!._id }).select('+apiKeyEncrypted')) ?? new AiAgent({ workspaceId: req.workspace!._id });
+  const decision = await runAgent({ workspace: req.workspace!, agent: version === 'draft' ? draftAgent(agent) : agent, question, purpose: 'test' });
   res.json({ decision });
 });
 
@@ -151,6 +159,8 @@ aiRouter.post('/knowledge', requirePermission('ai:manage'), async (req, res) => 
         ? { type: 'faq', title: input.question, content: `Q: ${input.question}\nA: ${input.answer}` }
         : { type: 'url', title: input.url, url: input.url }),
   });
+  source.status = 'processing';
+  await source.save();
   if (source.type === 'url') await ingestUrl(source);
   else await indexSource(source);
   await audit(req, { workspaceId, action: 'ai.knowledge_added', targetType: 'knowledge', targetId: source.id, metadata: { type: source.type, title: source.title } });
@@ -159,9 +169,13 @@ aiRouter.post('/knowledge', requirePermission('ai:manage'), async (req, res) => 
 
 aiRouter.post('/knowledge/:sourceId/refresh', requirePermission('ai:manage'), async (req, res) => {
   const source = await findSource(req.workspace!._id, req.params.sourceId);
-  if (source.type === 'url') await ingestUrl(source);
+  const pdf = source.type === 'file' && !source.content;
+  source.status = 'processing';
+  await source.save();
+  if (pdf) await enqueue('ai.file', { workspaceId: String(source.workspaceId), sourceId: source.id as string });
+  else if (source.type === 'url') await ingestUrl(source);
   else await indexSource(source);
-  res.json({ source: serializeSource(source) });
+  res.json({ source: serializeSource(pdf ? await findSource(req.workspace!._id, source.id) : source) });
 });
 
 aiRouter.delete('/knowledge/:sourceId', requirePermission('ai:manage'), async (req, res) => {

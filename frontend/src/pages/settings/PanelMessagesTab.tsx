@@ -4,6 +4,7 @@ import { useToast } from '../../components/feedback';
 import { Alert, Button, Field, Input, LoadError, Select, Spinner, Toggle, errorMessage, fieldError } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
+import { PanelAutomationSettings } from './PanelAutomationSettings';
 import { Section } from './shared';
 
 interface PanelMessage {
@@ -26,7 +27,12 @@ export function PanelMessagesTab() {
   const { workspace, can } = useWorkspace();
   const q = useQuery({ queryKey: ['panel-settings', workspace.id], queryFn: () => api.get<PanelSettings>(`/workspaces/${workspace.id}/panel/settings`), enabled: can('fees:view') });
   if (!can('fees:view')) return <Alert tone="info">Your role cannot see these settings.</Alert>;
-  return q.isPending ? <Spinner /> : q.error ? <LoadError error={q.error} onRetry={() => void q.refetch()} /> : <MessagesForm key={workspace.id} initial={q.data} />;
+  return q.isPending ? <Spinner /> : q.error ? <LoadError error={q.error} onRetry={() => void q.refetch()} /> : (
+    <div className="space-y-6" key={workspace.id}>
+      {can('workspace:update') && <PanelAutomationSettings />}
+      <MessagesForm initial={q.data} />
+    </div>
+  );
 }
 
 function MessagesForm({ initial }: { initial: PanelSettings }) {
@@ -41,14 +47,14 @@ function MessagesForm({ initial }: { initial: PanelSettings }) {
     mutationFn: () =>
       api.patch<PanelSettings>(`/workspaces/${workspace.id}/panel/settings`, {
         messages: Object.fromEntries(list.map((m) => [m.key, { enabled: m.enabled, templateId: m.templateId }])),
-        ...(workspace.panel === 'clinic' ? { reviewUrl: reviewUrl.trim() } : {}),
+        reviewUrl: reviewUrl.trim(),
       }),
-    onSuccess: (d) => (qc.setQueryData(['panel-settings', workspace.id], d), setList(d.messages), setReviewUrl(d.reviewUrl), toast.success('Saved.')),
+    onSuccess: (d) => (qc.setQueryData(['panel-settings', workspace.id], d), void qc.invalidateQueries({ queryKey: ['panel-automations', workspace.id] }), setList(d.messages), setReviewUrl(d.reviewUrl), toast.success('Saved.')),
   });
   const known = [...list.map((m) => m.key), 'reviewUrl'].some((k) => fieldError(save.error, k));
   return (
     <form className="space-y-6" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
-      <Section title="Automatic messages" description="Within 24 hours of someone's last message the text below is sent as it is. After that WhatsApp only allows an approved template, so choose one for each message you use.">
+      <Section title="Message texts and templates" description="Within 24 hours of someone's last message the text below is sent as it is. After that WhatsApp only allows an approved template, so choose one for each message you use.">
         <ul className="divide-y divide-slate-100">
           {list.map((m) => (
             <li key={m.key} className="space-y-3 py-5 first:pt-0 last:pb-0">
@@ -78,15 +84,13 @@ function MessagesForm({ initial }: { initial: PanelSettings }) {
           ))}
         </ul>
       </Section>
-      {workspace.panel === 'clinic' && (
-        <Section title="Review link" description="Every patient gets the same link, for example your Google review page.">
-          <div className="max-w-md">
-            <Field label="Link" htmlFor="pm-review" error={fieldError(save.error, 'reviewUrl')}>
-              <Input id="pm-review" type="url" placeholder="https://g.page/r/…" disabled={!editable} value={reviewUrl} onChange={(e) => setReviewUrl(e.target.value)} />
-            </Field>
-          </div>
-        </Section>
-      )}
+      <Section title="Google review link" description="Everyone gets the same link, for example your Google review page.">
+        <div className="max-w-md">
+          <Field label="Link" htmlFor="pm-review" error={fieldError(save.error, 'reviewUrl')}>
+            <Input id="pm-review" type="url" placeholder="https://g.page/r/…" disabled={!editable} value={reviewUrl} onChange={(e) => setReviewUrl(e.target.value)} />
+          </Field>
+        </div>
+      </Section>
       {save.error && !known && <div className="max-w-3xl"><Alert>{errorMessage(save.error)}</Alert></div>}
       {editable ? <Button type="submit" loading={save.isPending}>Save</Button> : <div className="max-w-3xl"><Alert tone="info">{subscription.access ? 'Only workspace owners and admins can change these settings.' : 'Choose a plan to change these settings.'}</Alert></div>}
     </form>

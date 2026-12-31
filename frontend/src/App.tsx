@@ -6,6 +6,7 @@ import { ChoosePanelPage } from './pages/ChoosePanelPage';
 import type { Panel } from './lib/api';
 import { useAuth } from './auth/AuthContext';
 import { Spinner } from './components/ui';
+import { ZetaLoader } from './components/ZetaLoader';
 import { loadFlowBuilder, loadPage } from './lib/lazyPage';
 import { WorkspaceLayout } from './layouts/WorkspaceLayout';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
@@ -18,6 +19,7 @@ import { AdminWorkspacePage } from './pages/admin/AdminWorkspacePage';
 import { AdminRevenuePage } from './pages/admin/AdminRevenuePage';
 import { AdminRatesPage } from './pages/admin/AdminRatesPage';
 import { AdminConfigPage } from './pages/admin/AdminConfigPage';
+import { AdminSecurityPage } from './pages/admin/AdminSecurityPage';
 import { AdminBrandingPage } from './pages/admin/AdminBrandingPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -39,6 +41,17 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { MessagePricingPage } from './pages/reports/MessagePricingPage';
 import { SequenceBuilderPage } from './pages/sequences/SequenceBuilderPage';
 import { FacebookLayout } from './pages/facebook/FacebookLayout';
+import { AdsReportPage } from './pages/facebook/AdsReportPage';
+import { OnlineLeadsPage } from './pages/facebook/OnlineLeadsPage';
+import { LeadSyncPage } from './pages/facebook/LeadSyncPage';
+import { AdTestsPage } from './pages/facebook/AdTestsPage';
+import { RetargetingPage } from './pages/facebook/RetargetingPage';
+import { CostAlertsPage } from './pages/facebook/CostAlertsPage';
+import { SocialCalendarPage } from './pages/social/SocialCalendarPage';
+import { SocialRepliesPage } from './pages/social/SocialRepliesPage';
+import { SocialActivityPage } from './pages/social/SocialActivityPage';
+import { BrandKitPage } from './pages/social/BrandKitPage';
+import { SocialSetupPage } from './pages/social/SocialSetupPage';
 import { AdsHomePage } from './pages/facebook/AdsHomePage';
 import { AdsListPage } from './pages/facebook/AdsListPage';
 import { NewAdSetPage, NewCampaignPage, NewCreativePage } from './pages/facebook/AdsCreatePages';
@@ -105,13 +118,13 @@ import { ReminderTypePage } from './pages/reminders/ReminderTypePage';
 import { ReminderSetupPage } from './pages/reminders/ReminderSetupPage';
 import { SessionReplacedDialog, SingleTabGuard } from './auth/SessionGuards';
 import { UpdateWatcher } from './components/UpdateWatcher';
-import { brandName } from './lib/branding';
 
 // Industry panels: loaded only in a workspace that has them.
 const EducationToday = lazy(() => loadPage(() => import('./modules/education')).then((m) => ({ default: m.EducationToday })));
 const EducationPages = lazy(() => loadPage(() => import('./modules/education')).then((m) => ({ default: m.EducationPages })));
 const ClinicToday = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicToday })));
 const ClinicPages = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicPages })));
+const AiCallsPage = lazy(() => loadPage(() => import('./pages/aicalls')).then((m) => ({ default: m.AiCallsPage })));
 const FeesPages = lazy(() => loadPage(() => import('./modules/fees')).then((m) => ({ default: m.FeesPages })));
 
 // The flow builder pulls in React Flow; load it only when opened.
@@ -119,7 +132,7 @@ const FlowBuilderPage = lazy(() => loadFlowBuilder().then((m) => ({ default: m.F
 
 export function App() {
   const { status } = useAuth();
-  if (status === 'loading') return <Spinner label={`Loading ${brandName()}…`} />;
+  if (status === 'loading') return <ZetaLoader onRetry={() => window.location.reload()} />;
 
   return (
     <>
@@ -141,6 +154,7 @@ export function App() {
         <Route path="businesses" element={<AdminBusinessesPage />} />
         <Route path="workspaces/:id" element={<AdminWorkspacePage />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="security" element={<AdminSecurityPage />} />
         <Route path="revenue" element={<AdminRevenuePage />} />
         <Route path="plans" element={<AdminPlansPage />} />
         <Route path="rates" element={<AdminRatesPage />} />
@@ -163,6 +177,7 @@ export function App() {
         <Route path="education/*" element={<PanelOnly panels={['education']}><EducationPages /></PanelOnly>} />
         <Route path="practice/*" element={<PanelOnly panels={['clinic']}><ClinicPages /></PanelOnly>} />
         <Route path="fees/*" element={<PanelOnly panels={['education', 'clinic']}><FeesPages /></PanelOnly>} />
+        <Route path="ai-calls" element={<PanelOnly panels={['education', 'clinic']}><AiCallsPage /></PanelOnly>} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditLogPage />} />
         <Route path="help" element={<HelpPage />} />
@@ -229,6 +244,17 @@ export function App() {
           <Route path="meta/leads" element={<LeadsPage />} />
           <Route path="meta/insights" element={<InsightsPage />} />
           <Route path="meta/:section" element={<AdsListPage />} />
+          <Route path="all" element={<AdsReportPage />} />
+          <Route path="all/leads" element={<OnlineLeadsPage />} />
+          <Route path="all/sync" element={<LeadSyncPage />} />
+          <Route path="all/alerts" element={<CostAlertsPage />} />
+          <Route path="all/tests" element={<AdTestsPage />} />
+          <Route path="all/retargeting" element={<RetargetingPage />} />
+          <Route path="social" element={<SocialCalendarPage />} />
+          <Route path="social/replies" element={<SocialRepliesPage />} />
+          <Route path="social/activity" element={<SocialActivityPage />} />
+          <Route path="social/brand" element={<BrandKitPage />} />
+          <Route path="social/setup" element={<SocialSetupPage />} />
           <Route path="google" element={<GoogleCampaignsPage />} />
           <Route path="google/new" element={<NewGoogleAdPage />} />
           <Route path="google/leads" element={<GoogleLeadsPage />} />

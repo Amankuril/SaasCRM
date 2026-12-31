@@ -7,6 +7,7 @@ import { Modal } from '../../components/crm';
 import { useToast } from '../../components/feedback';
 import { Alert, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Select, Spinner, Tabs, cn } from '../../components/ui';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { BookDialog, PatientForm, WalkInDialog, WithPatient } from './dialogs';
 import { DoctorNotLinked, VisitBadge, aboutPatient, firstError, useClinic, useSetup, type Patient, type PatientRef } from './shared';
@@ -55,17 +56,17 @@ export function QueuePage() {
   return (
     <>
       <PageHeader
-        title="OPD queue"
+        title={tr('OPD queue')}
         actions={
           <>
-            <Input type="date" className="w-40" aria-label="Day" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            <Input type="date" className="w-40" aria-label={tr('Day')} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
             {manage && (
               <>
                 <Button variant="secondary" onClick={() => setDialog('book')}>
-                  <CalendarPlus className="size-4" /> Book
+                  <CalendarPlus className="size-4" />{' '}{tr('Book')}
                 </Button>
                 <Button onClick={() => setDialog('walkin')}>
-                  <Footprints className="size-4" /> Walk-in
+                  <Footprints className="size-4" />{' '}{tr('Walk-in')}
                 </Button>
               </>
             )}
@@ -75,34 +76,34 @@ export function QueuePage() {
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
-        <LoadError error={q.error} what="the queue" onRetry={() => void q.refetch()} />
+        <LoadError error={q.error} what={tr('the queue')} onRetry={() => void q.refetch()} />
       ) : !q.data.linked ? (
         <DoctorNotLinked />
       ) : (
         <>
           {q.data.doctors.length > 1 && (
             <div className="mb-3">
-              <Tabs label="Doctor" value={who} onChange={setWho} tabs={[{ value: 'all', label: doctor ? 'All' : 'All doctors', count: open('all') }, ...q.data.doctors.map((d) => ({ value: d.id, label: d.name, count: open(d.id) })), ...(q.data.entries.some((e) => !e.doctor) ? [{ value: 'none', label: 'No doctor yet', count: open('none') }] : [])]} />
+              <Tabs label={tr('Doctor')} value={who} onChange={setWho} tabs={[{ value: 'all', label: doctor ? tr('All') : tr('All doctors'), count: open('all') }, ...q.data.doctors.map((d) => ({ value: d.id, label: d.name, count: open(d.id) })), ...(q.data.entries.some((e) => !e.doctor) ? [{ value: 'none', label: tr('No doctor yet'), count: open('none') }] : [])]} />
             </div>
           )}
           <Card className="overflow-hidden">
             {entries.length ? (
               <QueueList entries={entries} isToday={q.data.day === q.data.today} />
             ) : (
-              <EmptyState icon={<Stethoscope className="size-5" />} title={day === q.data.today ? 'Nobody in the queue yet' : 'Nothing on this day'}>
-                {manage ? 'Bookings show up here on their day. Add people without a booking with Walk-in.' : 'Booked and waiting patients show up here.'}
+              <EmptyState icon={<Stethoscope className="size-5" />} title={day === q.data.today ? tr('Nobody in the queue yet') : tr('Nothing on this day')}>
+                {manage ? tr('Bookings show up here on their day. Add people without a booking with Walk-in.') : tr('Booked and waiting patients show up here.')}
               </EmptyState>
             )}
           </Card>
         </>
       )}
       {dialog === 'walkin' && (
-        <WithPatient title="Who came in?" onClose={close}>
+        <WithPatient title={tr('Who came in?')} onClose={close}>
           {(p) => <WalkInDialog patient={p} onClose={close} />}
         </WithPatient>
       )}
       {dialog === 'book' && (
-        <WithPatient title="Who is the appointment for?" onClose={close}>
+        <WithPatient title={tr('Who is the appointment for?')} onClose={close}>
           {(p) => <BookDialog who={{ name: p.name, patientId: p.id }} onClose={close} />}
         </WithPatient>
       )}
@@ -120,7 +121,7 @@ export function QueueList({ entries, isToday }: { entries: QueueEntry[]; isToday
   const booking = useMutation({ mutationFn: (p: { id: string; status: string }) => api.patch(`/workspaces/${workspace.id}/appointments/${p.id}`, { status: p.status }), onSettled: refresh });
   const checkIn = useMutation({
     mutationFn: (e: QueueEntry) => api.post<{ visit: { token: number } }>(`${base}/queue/checkin`, { appointmentId: e.appointmentId }),
-    onSuccess: (r, e) => toast.success(`${e.name} has token ${r.visit.token}`),
+    onSuccess: (r, e) => toast.success(tr('{name} has token {token}', { name: e.name, token: r.visit.token })),
     onSettled: refresh,
   });
   const error = move.error ?? booking.error ?? checkIn.error;
@@ -138,13 +139,13 @@ export function QueueList({ entries, isToday }: { entries: QueueEntry[]; isToday
           const page = e.patient ? `${home}/practice/patients/${e.patient.id}` : null;
           const step = (label: string, status: string, variant: 'primary' | 'secondary' | 'ghost' = 'secondary', open?: string) => (
             <Button key={label} variant={variant} disabled={busy} onClick={() => (move.reset(), move.mutate({ id: e.visitId!, status, open }))}>
-              {label}
+              {tr(label)}
             </Button>
           );
           const needsPerson = !e.patient || (!e.doctor && !!setup.data?.doctors.length);
           return (
             <li key={e.key} className={cn('flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3', e.status === 'with_doctor' && 'bg-emerald-50/50')}>
-              <span className={cn('flex h-11 w-14 shrink-0 items-center justify-center rounded-xl text-center font-semibold tabular-nums', e.token ? 'bg-brand-600 text-lg text-white' : 'bg-slate-100 text-xs text-slate-600')} title={e.token ? `Token ${e.token}` : 'Booked time'}>
+              <span className={cn('flex h-11 w-14 shrink-0 items-center justify-center rounded-xl text-center font-semibold tabular-nums', e.token ? 'bg-brand-600 text-lg text-white' : 'bg-slate-100 text-xs text-slate-600')} title={e.token ? tr('Token {token}', { token: e.token }) : tr('Booked time')}>
                 {e.token ?? (e.startAt ? clockIn(e.startAt, tz) : '')}
               </span>
               <div className="min-w-0 flex-1 basis-44">
@@ -159,7 +160,7 @@ export function QueueList({ entries, isToday }: { entries: QueueEntry[]; isToday
                   <VisitBadge status={e.status} />
                 </p>
                 <p className="truncate text-xs text-slate-500">
-                  {[e.service, e.doctor?.name, e.token && e.startAt ? `booked ${clockIn(e.startAt, tz)}` : e.visitId && !e.appointmentId ? 'walk-in' : '', e.arrivedAt && e.status === 'waiting' ? `came ${clockIn(e.arrivedAt, tz)}` : '', formatPhone(e.phone)].filter(Boolean).join(' · ')}
+                  {[e.service, e.doctor?.name, e.token && e.startAt ? tr('booked {time}', { time: clockIn(e.startAt, tz) }) : e.visitId && !e.appointmentId ? tr('walk-in') : '', e.arrivedAt && e.status === 'waiting' ? tr('came {time}', { time: clockIn(e.arrivedAt, tz) }) : '', formatPhone(e.phone)].filter(Boolean).join(' · ')}
                 </p>
               </div>
               {act && (
@@ -176,22 +177,22 @@ export function QueueList({ entries, isToday }: { entries: QueueEntry[]; isToday
                       <>
                         {e.status === 'requested' && (
                           <Button variant="secondary" disabled={busy} onClick={() => booking.mutate({ id: e.appointmentId!, status: 'scheduled' })}>
-                            Accept
+                            {tr('Accept')}
                           </Button>
                         )}
                         {isToday && ['requested', 'booked', 'confirmed', 'arrived'].includes(e.status) && (
                           <Button disabled={busy} onClick={() => (checkIn.reset(), needsPerson ? setArriving(e) : checkIn.mutate(e))}>
-                            Check in
+                            {tr('Check in')}
                           </Button>
                         )}
                         {['booked', 'confirmed'].includes(e.status) && e.startAt && new Date(e.startAt).getTime() < Date.now() && (
                           <Button variant="ghost" disabled={busy} onClick={() => booking.mutate({ id: e.appointmentId!, status: 'no_show' })}>
-                            Did not come
+                            {tr('Did not come')}
                           </Button>
                         )}
                         {e.status === 'no_show' && (
                           <Button variant="ghost" disabled={busy} onClick={() => booking.mutate({ id: e.appointmentId!, status: 'scheduled' })}>
-                            Undo
+                            {tr('Undo')}
                           </Button>
                         )}
                       </>
@@ -221,19 +222,19 @@ function CheckInDialog({ entry, onClose }: { entry: QueueEntry; onClose: () => v
     mutationFn: () => api.post<{ visit: { token: number } }>(`${base}/queue/checkin`, { appointmentId: entry.appointmentId, patientId, doctorId: doctorId || null }),
     onSuccess: (r) => {
       refresh();
-      toast.success(`Token ${r.visit.token}`);
+      toast.success(tr('Token {token}', { token: r.visit.token }));
       onClose();
     },
   });
   if (adding) return <PatientForm contact={{ id: entry.contactId!, name: entry.name, phone: entry.phone ?? '' }} onClose={() => setAdding(false)} onSaved={(p) => (setPatientId(p.id), setAdding(false))} />;
   const needDoctor = !entry.doctor && !!setup.data?.doctors.length;
   return (
-    <Modal title={`Check in ${entry.name}`} onClose={onClose}>
+    <Modal title={tr('Check in {name}', { name: entry.name })} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         {save.error && <Alert>{firstError(save.error)}</Alert>}
         {!entry.patient && (
           <fieldset className="space-y-2">
-            <legend className="mb-1.5 text-sm font-medium text-slate-700">Who is the visit for?</legend>
+            <legend className="mb-1.5 text-sm font-medium text-slate-700">{tr('Who is the visit for?')}</legend>
             {family.isPending ? (
               <Spinner />
             ) : family.error ? (
@@ -244,21 +245,21 @@ function CheckInDialog({ entry, onClose }: { entry: QueueEntry; onClose: () => v
                   <input type="radio" name="patient" className="accent-[var(--brand)]" checked={patientId === p.id} onChange={() => setPatientId(p.id)} />
                   <span>
                     <span className="block font-medium text-ink">{p.name}</span>
-                    <span className="block text-xs text-slate-500">{[`No. ${p.number}`, aboutPatient(p)].filter(Boolean).join(' · ')}</span>
+                    <span className="block text-xs text-slate-500">{[tr('No. {number}', { number: p.number }), aboutPatient(p)].filter(Boolean).join(' · ')}</span>
                   </span>
                 </label>
               ))
             )}
-            {!family.isPending && !family.data?.patients.length && <p className="text-sm text-slate-600">This number has no patient yet.</p>}
+            {!family.isPending && !family.data?.patients.length && <p className="text-sm text-slate-600">{tr('This number has no patient yet.')}</p>}
             <Button type="button" variant="secondary" onClick={() => setAdding(true)}>
-              Add a patient on this number
+              {tr('Add a patient on this number')}
             </Button>
           </fieldset>
         )}
         {needDoctor && (
-          <Field label="Doctor" htmlFor="ci-doctor">
+          <Field label={tr('Doctor')} htmlFor="ci-doctor">
             <Select id="ci-doctor" required value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-              <option value="">Choose a doctor</option>
+              <option value="">{tr('Choose a doctor')}</option>
               {setup.data!.doctors.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -269,10 +270,10 @@ function CheckInDialog({ entry, onClose }: { entry: QueueEntry; onClose: () => v
         )}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" loading={save.isPending} disabled={!patientId || (needDoctor && !doctorId)}>
-            Give token
+            {tr('Give token')}
           </Button>
         </div>
       </form>

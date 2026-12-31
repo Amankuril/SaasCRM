@@ -5,11 +5,14 @@ import { Link, useParams } from 'react-router';
 import { confirmThen } from '../../components/confirm';
 import { Modal } from '../../components/crm';
 import { useToast } from '../../components/feedback';
+import { ParentConsentCard, PersonalData } from '../../components/privacy';
 import { Alert, Button, Card, Field, Input, LinkButton, LoadError, PageHeader, Select, Spinner, Tabs, cn, errorMessage, fieldError } from '../../components/ui';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { InvoiceList } from '../fees/InvoiceList';
 import { dayLabel, feeMoney, moneyStep, toMinor, todayIn, useFeeAccess } from '../fees/shared';
+import { Testimonials } from '../people/Testimonials';
 import { AdmitDialog } from './AdmitDialog';
 import { NewEnquiryDialog } from './EnquiryDialog';
 import { PlanFields, newPlan, planGap, toPlan } from './PlanFields';
@@ -66,18 +69,18 @@ export function StudentPage() {
     client.setQueryData(key(`/students/${studentId}`), d);
     refresh();
   };
-  const complete = useMutation({ meta: { done: 'Course completed' }, mutationFn: (e: Enrolment) => api.post<Detail>(`${url}/enrolments/${e.id}/end`, { as: 'completed' }), onSuccess: update });
+  const complete = useMutation({ meta: { done: tr('Course completed') }, mutationFn: (e: Enrolment) => api.post<Detail>(`${url}/enrolments/${e.id}/end`, { as: 'completed' }), onSuccess: update });
 
   if (q.isPending) return <Spinner />;
-  if (q.error) return <LoadError error={q.error} what="this student" onRetry={() => void q.refetch()} />;
+  if (q.error) return <LoadError error={q.error} what={tr('this student')} onRetry={() => void q.refetch()} />;
   const { student: s, enrolments, attendance, tests, files, referred, timeline } = q.data;
   const close = () => setDialog(null);
   const facts = [
-    s.contact && ['Parent', [s.guardianName, s.guardianRelation && `(${s.guardianRelation})`, formatPhone(s.contact.phone)].filter(Boolean).join(' ')],
-    s.phone && ['Own number', formatPhone(s.phone)],
-    s.birthDate && ['Date of birth', dayLabel(s.birthDate)],
-    s.address && ['Address', s.address],
-    ['Joined', dayLabel(s.joinedOn)],
+    s.contact && [tr('Parent'), [s.guardianName, s.guardianRelation && `(${s.guardianRelation})`, formatPhone(s.contact.phone)].filter(Boolean).join(' ')],
+    s.phone && [tr('Own number'), formatPhone(s.phone)],
+    s.birthDate && [tr('Date of birth'), dayLabel(s.birthDate)],
+    s.address && [tr('Address'), s.address],
+    [tr('Joined'), dayLabel(s.joinedOn)],
   ].filter((x): x is [string, string] => !!x);
 
   return (
@@ -86,24 +89,24 @@ export function StudentPage() {
         title={s.name}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            Student #{s.number} <StudentBadge status={s.status} /> <AttendancePct value={attendance.pct} />
+            {tr('Student #{number}', { number: s.number })}{' '}<StudentBadge status={s.status} /> <AttendancePct value={attendance.pct} />
           </span>
         }
         actions={
           <>
             {s.contact && (
               <a href={`tel:${s.contact.phone}`} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200 bg-surface px-3.5 py-1.5 text-sm font-medium text-slate-800 shadow-key">
-                <Phone className="size-4" /> Call
+                <Phone className="size-4" />{' '}{tr('Call')}
               </a>
             )}
             {s.contact && staff && (
               <LinkButton to={`${home}/contacts/${s.contact.id}`}>
-                <UserRound className="size-4" /> Chats
+                <UserRound className="size-4" />{' '}{tr('Chats')}
               </LinkButton>
             )}
             {manage && (
               <Button variant="secondary" onClick={() => setDialog({ kind: 'edit' })}>
-                <Pencil className="size-4" /> Edit
+                <Pencil className="size-4" />{' '}{tr('Edit')}
               </Button>
             )}
           </>
@@ -111,7 +114,7 @@ export function StudentPage() {
       />
       {!teacher && (
         <div className="mb-4">
-          <Tabs label="Student" value={tab} onChange={setTab} tabs={[{ value: 'overview', label: 'Overview' }, ...(money.view ? [{ value: 'fees' as const, label: 'Fees' }] : []), ...(timeline ? [{ value: 'timeline' as const, label: 'Timeline' }] : [])]} />
+          <Tabs label={tr('Student')} value={tab} onChange={setTab} tabs={[{ value: 'overview', label: tr('Overview') }, ...(money.view ? [{ value: 'fees' as const, label: tr('Fees') }] : []), ...(timeline ? [{ value: 'timeline' as const, label: tr('Timeline') }] : [])]} />
         </div>
       )}
 
@@ -120,7 +123,7 @@ export function StudentPage() {
           {money.manage && (
             <div className="mb-3 flex justify-end">
               <Button variant="secondary" onClick={() => setDialog({ kind: 'charge' })}>
-                <Plus className="size-4" /> Add a charge
+                <Plus className="size-4" />{' '}{tr('Add a charge')}
               </Button>
             </div>
           )}
@@ -131,11 +134,11 @@ export function StudentPage() {
       {tab === 'overview' && (
         <div className="grid items-start grid-cols-1 gap-4 lg:grid-cols-2">
           <Section
-            title="Courses"
+            title={tr('Courses')}
             action={
               manage && (
                 <Button variant="secondary" onClick={() => setDialog({ kind: 'next' })}>
-                  <Plus className="size-4" /> Next course
+                  <Plus className="size-4" />{' '}{tr('Next course')}
                 </Button>
               )
             }
@@ -148,9 +151,7 @@ export function StudentPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-ink">{e.course.name}</p>
                       <p className="text-xs text-slate-500">
-                        {e.batch?.name ?? 'No batch yet'} · from {dayLabel(e.startedOn)}
-                        {e.endedOn ? ` to ${dayLabel(e.endedOn)}` : e.endsOn ? `, batch ends ${dayLabel(e.endsOn)}` : ''}
-                        {e.endReason && ` · ${e.endReason}`}
+                        {tr('{x} · from {date}{x2}{x3}', { x: e.batch?.name ?? tr('No batch yet'), date: dayLabel(e.startedOn), x2: e.endedOn ? ` ${tr('to {date}', { date: dayLabel(e.endedOn) })}` : e.endsOn ? tr(', batch ends {date}', { date: dayLabel(e.endsOn) }) : '', x3: e.endReason && ` · ${e.endReason}` })}
                       </p>
                     </div>
                     <StudentBadge status={e.status} />
@@ -158,18 +159,18 @@ export function StudentPage() {
                   {manage && e.status === 'active' && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button variant="secondary" onClick={() => setDialog({ kind: 'move', enrolment: e })}>
-                        {e.batch ? 'Move batch' : 'Choose batch'}
+                        {e.batch ? tr('Move batch') : tr('Choose batch')}
                       </Button>
                       {!e.hasPlan && fees && (
                         <Button variant="secondary" onClick={() => setDialog({ kind: 'plan', enrolment: e })}>
-                          Add fee plan
+                          {tr('Add fee plan')}
                         </Button>
                       )}
-                      <Button variant="secondary" loading={complete.isPending} onClick={() => confirmThen(`Complete ${e.course.name}? The seat becomes free. Unpaid bills stay open.`, () => complete.mutate(e), 'Complete')}>
-                        Completed
+                      <Button variant="secondary" loading={complete.isPending} onClick={() => confirmThen(tr('Complete {name}? The seat becomes free. Unpaid bills stay open.', { name: e.course.name }), () => complete.mutate(e), 'Complete')}>
+                        {tr('Completed')}
                       </Button>
                       <Button variant="ghost" onClick={() => setDialog({ kind: 'left', enrolment: e })}>
-                        Left
+                        {tr('Left')}
                       </Button>
                     </div>
                   )}
@@ -179,7 +180,7 @@ export function StudentPage() {
           </Section>
 
           {!teacher && (
-            <Section title="Details">
+            <Section title={tr('Details')}>
               <dl className="divide-y divide-slate-100 text-sm">
                 {facts.map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-4 py-2">
@@ -189,7 +190,7 @@ export function StudentPage() {
                 ))}
                 {s.referredBy && (
                   <div className="flex justify-between gap-4 py-2">
-                    <dt className="text-slate-500">Referred by</dt>
+                    <dt className="text-slate-500">{tr('Referred by')}</dt>
                     <dd>
                       <Link className="underline" to={`${home}/education/students/${s.referredBy.id}`}>
                         {s.referredBy.name}
@@ -201,21 +202,32 @@ export function StudentPage() {
             </Section>
           )}
 
-          <Section title="Attendance">
+          {manage && (
+            <Section title={tr('Privacy')}>
+              <div className="space-y-4">
+                <ParentConsentCard studentId={s.id} guardian={s.guardianName} relation={s.guardianRelation} />
+                <PersonalData kind="student" id={s.id} name={s.name} />
+              </div>
+            </Section>
+          )}
+
+          {staff && <Testimonials kind="students" id={s.id} />}
+
+          <Section title={tr('Attendance')}>
             {attendance.recent.length ? (
               <ul className="flex flex-wrap gap-1.5">
                 {attendance.recent.map((a, i) => (
                   <li key={a.day + i} className={cn('rounded-lg px-2 py-1 text-xs', a.status === 'absent' ? 'bg-red-50 text-red-700' : a.status === 'late' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700')}>
-                    {dayLabel(a.day).replace(/ \d{4}$/, '')} {a.status}
+                    {dayLabel(a.day).replace(/ \d{4}$/, '')} {tr(a.status)}
                   </li>
                 ))}
               </ul>
             ) : (
-              <Nothing>Not marked yet.</Nothing>
+              <Nothing>{tr('Not marked yet.')}</Nothing>
             )}
           </Section>
 
-          <Section title="Test marks">
+          <Section title={tr('Test marks')}>
             {tests.length ? (
               <ul className="divide-y divide-slate-100 text-sm">
                 {tests.map((t) => (
@@ -223,12 +235,12 @@ export function StudentPage() {
                     <span className="min-w-0 truncate text-slate-700">
                       {t.name} <span className="text-xs text-slate-500">{dayLabel(t.day)}</span>
                     </span>
-                    <span className="shrink-0 font-medium text-ink tabular-nums">{t.marks === null ? 'Not taken' : `${t.marks} / ${t.maxMarks}`}</span>
+                    <span className="shrink-0 font-medium text-ink tabular-nums">{t.marks === null ? tr('Not taken') : `${t.marks} / ${t.maxMarks}`}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <Nothing>No tests yet.</Nothing>
+              <Nothing>{tr('No tests yet.')}</Nothing>
             )}
           </Section>
 
@@ -236,11 +248,11 @@ export function StudentPage() {
 
           {referred && (
             <Section
-              title="Referrals"
+              title={tr('Referrals')}
               action={
                 manage && (
                   <Button variant="secondary" onClick={() => setDialog({ kind: 'refer' })}>
-                    <Plus className="size-4" /> Add a referral
+                    <Plus className="size-4" />{' '}{tr('Add a referral')}
                   </Button>
                 )
               }
@@ -256,9 +268,9 @@ export function StudentPage() {
                   ))}
                 </ul>
               ) : (
-                <Nothing>Nobody admitted through this student yet.</Nothing>
+                <Nothing>{tr('Nobody admitted through this student yet.')}</Nothing>
               )}
-              {referred.openEnquiries > 0 && <p className="mt-2 text-xs text-slate-500">{referred.openEnquiries} open enquiries</p>}
+              {referred.openEnquiries > 0 && <p className="mt-2 text-xs text-slate-500">{tr('{openEnquiries} open enquiries', { openEnquiries: referred.openEnquiries })}</p>}
             </Section>
           )}
         </div>
@@ -282,7 +294,7 @@ function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Deta
     mutationFn: (kind: 'note' | 'complaint') => api.post<Detail & { ticket: number | null }>(`${url}/notes`, { kind, text }),
     onSuccess: (r) => {
       setText('');
-      toast.success(r.ticket ? `Complaint saved. Ticket #${r.ticket} is on the task board.` : 'Note saved.');
+      toast.success(r.ticket ? tr('Complaint saved. Ticket #{ticket} is on the task board.', { ticket: r.ticket }) : tr('Note saved.'));
       onSaved(r);
     },
   });
@@ -290,13 +302,13 @@ function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Deta
     <Card className="p-5">
       {manage && (
         <div className="mb-5 space-y-2">
-          <textarea rows={2} maxLength={2000} className={area} aria-label="Note" placeholder="Write a note or a complaint" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea rows={2} maxLength={2000} className={area} aria-label={tr('Note')} placeholder={tr('Write a note or a complaint')} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             <Button disabled={!text.trim()} loading={save.isPending && save.variables === 'note'} onClick={() => save.mutate('note')}>
-              Save note
+              {tr('Save note')}
             </Button>
             <Button variant="secondary" disabled={!text.trim()} loading={save.isPending && save.variables === 'complaint'} onClick={() => save.mutate('complaint')}>
-              Save as complaint
+              {tr('Save as complaint')}
             </Button>
           </div>
           {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
@@ -307,7 +319,7 @@ function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Deta
           {items.map((t, i) => (
             <li key={i} className="text-sm">
               <p className="text-xs text-slate-500">
-                {KIND[t.kind] ?? 'Update'} · {whenLabel(t.at, tz)}
+                {tr(KIND[t.kind] ?? 'Update')} · {whenLabel(t.at, tz)}
                 {t.by && ` · ${t.by}`}
               </p>
               <p className={cn('break-words whitespace-pre-wrap text-slate-800', t.kind === 'complaint' && 'font-medium text-red-700')}>{t.text}</p>
@@ -315,7 +327,7 @@ function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Deta
           ))}
         </ol>
       ) : (
-        <Nothing>Nothing yet.</Nothing>
+        <Nothing>{tr('Nothing yet.')}</Nothing>
       )}
     </Card>
   );
@@ -326,29 +338,29 @@ function Files({ files, url, manage }: { files: Detail['files']; url: string; ma
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [label, setLabel] = useState('');
-  const add = useMutation({ meta: { done: 'Uploaded' }, mutationFn: (file: File) => api.upload(`${url}/files?${new URLSearchParams({ label })}`, file), onSuccess: () => (setLabel(''), refresh()) });
-  const remove = useMutation({ meta: { done: 'Deleted' }, mutationFn: (id: string) => api.delete(`${url}/files/${id}`), onSuccess: refresh, onError: toast.error });
+  const add = useMutation({ meta: { done: tr('Uploaded') }, mutationFn: (file: File) => api.upload(`${url}/files?${new URLSearchParams({ label })}`, file), onSuccess: () => (setLabel(''), refresh()) });
+  const remove = useMutation({ meta: { done: tr('Deleted') }, mutationFn: (id: string) => api.delete(`${url}/files/${id}`), onSuccess: refresh, onError: toast.error });
   const pick = (file: File | undefined) => {
     if (!file) return;
-    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) return toast.error('Upload a PDF, JPG or PNG file.');
-    if (file.size > 10 * 1024 * 1024) return toast.error('Files can be up to 10 MB.');
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) return toast.error(tr('Upload a PDF, JPG or PNG file.'));
+    if (file.size > 10 * 1024 * 1024) return toast.error(tr('Files can be up to 10 MB.'));
     add.mutate(file);
   };
   return (
-    <Section title="Documents">
+    <Section title={tr('Documents')}>
       {files.length ? (
         <ul className="divide-y divide-slate-100">
           {files.map((f) => (
             <li key={f.id} className="flex items-center gap-2 py-2 text-sm">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-slate-800">{f.label || f.name}</span>
-                <span className="block text-xs text-slate-500">{Math.max(1, Math.round(f.size / 1024))} KB</span>
+                <span className="block text-xs text-slate-500">{tr('{x} KB', { x: Math.max(1, Math.round(f.size / 1024)) })}</span>
               </span>
-              <Button variant="ghost" aria-label={`Download ${f.label || f.name}`} onClick={() => void api.download(`${base.replace(/\/education$/, '')}/private-files/${f.id}`, f.name).catch(toast.error)}>
+              <Button variant="ghost" aria-label={tr('Download {x}', { x: f.label || f.name })} onClick={() => void api.download(`${base.replace(/\/education$/, '')}/private-files/${f.id}`, f.name).catch(toast.error)}>
                 <Download className="size-4" />
               </Button>
               {manage && (
-                <Button variant="ghost" aria-label={`Delete ${f.label || f.name}`} onClick={() => confirmThen(`Delete ${f.label || f.name}? This cannot be undone.`, () => remove.mutate(f.id))}>
+                <Button variant="ghost" aria-label={tr('Delete {x}', { x: f.label || f.name })} onClick={() => confirmThen(tr('Delete {x}? This cannot be undone.', { x: f.label || f.name }), () => remove.mutate(f.id))}>
                   <Trash2 className="size-4" />
                 </Button>
               )}
@@ -356,13 +368,13 @@ function Files({ files, url, manage }: { files: Detail['files']; url: string; ma
           ))}
         </ul>
       ) : (
-        <Nothing>No documents yet.</Nothing>
+        <Nothing>{tr('No documents yet.')}</Nothing>
       )}
       {manage && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Input className="w-full sm:w-44" maxLength={100} aria-label="Document name" placeholder="ID card, marksheet…" value={label} onChange={(e) => setLabel(e.target.value)} />
+          <Input className="w-full sm:w-44" maxLength={100} aria-label={tr('Document name')} placeholder={tr('ID card, marksheet…')} value={label} onChange={(e) => setLabel(e.target.value)} />
           <Button variant="secondary" loading={add.isPending} onClick={() => input.current?.click()}>
-            <Upload className="size-4" /> Upload
+            <Upload className="size-4" />{' '}{tr('Upload')}
           </Button>
           <input ref={input} type="file" hidden accept="application/pdf,image/jpeg,image/png" onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} />
         </div>
@@ -385,7 +397,7 @@ function FormDialog({ title, submit, save, disabled, onClose, wide, children }: 
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Button>
           <Button type="submit" loading={save.isPending} disabled={disabled}>
             {submit}
@@ -405,15 +417,15 @@ interface EnrolmentDialogProps {
 function MoveDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProps) {
   const batches = useBatches().data?.batches.filter((b) => b.course.id === e.course.id && b.id !== e.batch?.id) ?? [];
   const [batchId, setBatchId] = useState('');
-  const save = useMutation({ meta: { done: 'Batch changed' }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/move`, { batchId }), onSuccess: (d) => (onSaved(d), onClose()) });
+  const save = useMutation({ meta: { done: tr('Batch changed') }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/move`, { batchId }), onSuccess: (d) => (onSaved(d), onClose()) });
   return (
-    <FormDialog title={`Batch for ${e.course.name}`} submit="Save" save={save} disabled={!batchId} onClose={onClose}>
-      <Field label={e.batch ? `Move from ${e.batch.name} to` : 'Batch'} htmlFor="mv-batch" hint={batches.length ? undefined : 'There is no other running batch of this course.'}>
+    <FormDialog title={tr('Batch for {name}', { name: e.course.name })} submit={tr('Save')} save={save} disabled={!batchId} onClose={onClose}>
+      <Field label={e.batch ? tr('Move from {name} to', { name: e.batch.name }) : tr('Batch')} htmlFor="mv-batch" hint={batches.length ? undefined : tr('There is no other running batch of this course.')}>
         <Select id="mv-batch" value={batchId} onChange={(ev) => setBatchId(ev.target.value)}>
-          <option value="">Choose a batch</option>
+          <option value="">{tr('Choose a batch')}</option>
           {batches.map((b) => (
             <option key={b.id} value={b.id} disabled={b.taken >= b.seats}>
-              {b.name} ({b.taken >= b.seats ? 'full' : `${seatsLeft(b)}`})
+              {b.name} ({b.taken >= b.seats ? tr('full') : `${seatsLeft(b)}`})
             </option>
           ))}
         </Select>
@@ -424,11 +436,11 @@ function MoveDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProp
 
 function LeftDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProps) {
   const [reason, setReason] = useState('');
-  const save = useMutation({ meta: { done: 'Saved' }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/end`, { as: 'left', reason }), onSuccess: (d) => (onSaved(d), onClose()) });
+  const save = useMutation({ meta: { done: tr('Saved') }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/end`, { as: 'left', reason }), onSuccess: (d) => (onSaved(d), onClose()) });
   return (
-    <FormDialog title={`Left ${e.course.name}`} submit="Mark as left" save={save} onClose={onClose}>
-      <p className="text-sm text-slate-600">The seat becomes free. Unpaid bills stay open: cancel or refund them under Fees.</p>
-      <Field label="Reason" htmlFor="lf-reason">
+    <FormDialog title={tr('Left {name}', { name: e.course.name })} submit={tr('Mark as left')} save={save} onClose={onClose}>
+      <p className="text-sm text-slate-600">{tr('The seat becomes free. Unpaid bills stay open: cancel or refund them under Fees.')}</p>
+      <Field label={tr('Reason')} htmlFor="lf-reason">
         <Input id="lf-reason" required maxLength={300} value={reason} onChange={(ev) => setReason(ev.target.value)} />
       </Field>
     </FormDialog>
@@ -438,15 +450,15 @@ function LeftDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProp
 function PlanDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProps) {
   const courses = useCourses();
   const course = courses.data?.courses.find((c) => c.id === e.course.id);
-  if (!course) return courses.error ? <Modal title="Fee plan" onClose={onClose}><LoadError error={courses.error} what="the course" /></Modal> : null;
+  if (!course) return courses.error ? <Modal title={tr('Fee plan')} onClose={onClose}><LoadError error={courses.error} what={tr('the course')} /></Modal> : null;
   return <PlanForm fee={course.fee} enrolment={e} url={url} onClose={onClose} onSaved={onSaved} />;
 }
 function PlanForm({ fee, enrolment: e, url, onClose, onSaved }: EnrolmentDialogProps & { fee: number | null }) {
   const { currency, tz } = useEducation();
   const [plan, setPlan] = useState(() => newPlan(fee, currency, tz, true));
-  const save = useMutation({ meta: { done: 'Fee plan added' }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/plan`, { plan: toPlan(plan, currency) }), onSuccess: (d) => (onSaved(d), onClose()) });
+  const save = useMutation({ meta: { done: tr('Fee plan added') }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/plan`, { plan: toPlan(plan, currency) }), onSuccess: (d) => (onSaved(d), onClose()) });
   return (
-    <FormDialog title={`Fee plan for ${e.course.name}`} submit="Add fee plan" save={save} disabled={!plan.on || planGap(plan, currency) !== 0} onClose={onClose} wide>
+    <FormDialog title={tr('Fee plan for {name}', { name: e.course.name })} submit={tr('Add fee plan')} save={save} disabled={!plan.on || planGap(plan, currency) !== 0} onClose={onClose} wide>
       <PlanFields value={plan} onChange={setPlan} />
     </FormDialog>
   );
@@ -455,17 +467,17 @@ function PlanForm({ fee, enrolment: e, url, onClose, onSaved }: EnrolmentDialogP
 function ChargeDialog({ url, onClose }: { url: string; onClose: () => void }) {
   const { currency, tz, refresh } = useEducation();
   const [f, setF] = useState({ title: '', amount: '', dueDate: todayIn(tz) });
-  const save = useMutation({ mutationFn: () => api.post(`${url}/charges`, { ...f, amount: toMinor(f.amount, currency) }), meta: { done: 'Charge added' }, onSuccess: () => (refresh(), onClose()) });
+  const save = useMutation({ mutationFn: () => api.post(`${url}/charges`, { ...f, amount: toMinor(f.amount, currency) }), meta: { done: tr('Charge added') }, onSuccess: () => (refresh(), onClose()) });
   return (
-    <FormDialog title="Add a charge" submit={Number(f.amount) ? `Add ${feeMoney(toMinor(f.amount, currency), currency)}` : 'Add'} save={save} onClose={onClose}>
-      <Field label="For" htmlFor="ch-title">
-        <Input id="ch-title" required maxLength={200} placeholder="Books, exam fee…" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+    <FormDialog title={tr('Add a charge')} submit={Number(f.amount) ? tr('Add {amount}', { amount: feeMoney(toMinor(f.amount, currency), currency) }) : tr('Add')} save={save} onClose={onClose}>
+      <Field label={tr('For')} htmlFor="ch-title">
+        <Input id="ch-title" required maxLength={200} placeholder={tr('Books, exam fee…')} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Amount" htmlFor="ch-amount" error={fieldError(save.error, 'amount')}>
+        <Field label={tr('Amount')} htmlFor="ch-amount" error={fieldError(save.error, 'amount')}>
           <Input id="ch-amount" type="number" required min={moneyStep(currency)} step={moneyStep(currency)} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
         </Field>
-        <Field label="Due on" htmlFor="ch-due">
+        <Field label={tr('Due on')} htmlFor="ch-due">
           <Input id="ch-due" type="date" required value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />
         </Field>
       </div>
@@ -476,7 +488,7 @@ function ChargeDialog({ url, onClose }: { url: string; onClose: () => void }) {
 function EditDialog({ student: s, url, onClose, onSaved }: { student: Detail['student']; url: string; onClose: () => void; onSaved: (d: Detail) => void }) {
   const [f, setF] = useState({ name: s.name, guardianName: s.guardianName, guardianRelation: s.guardianRelation, contactPhone: s.contact?.phone ?? '', phone: s.phone ?? '', birthDate: s.birthDate ?? '', address: s.address });
   const save = useMutation({
-    meta: { done: 'Saved' },
+    meta: { done: tr('Saved') },
     // The parent's number is only sent when it changed.
     mutationFn: () => api.patch<Detail>(url, { ...f, birthDate: f.birthDate || null, contactPhone: f.contactPhone === s.contact?.phone ? undefined : f.contactPhone }),
     onSuccess: (d) => (onSaved(d), onClose()),
@@ -490,16 +502,16 @@ function EditDialog({ student: s, url, onClose, onSaved }: { student: Detail['st
     );
   };
   return (
-    <FormDialog title="Edit student" submit="Save" save={save} onClose={onClose} wide>
+    <FormDialog title={tr('Edit student')} submit={tr('Save')} save={save} onClose={onClose} wide>
       <div className="grid gap-4 sm:grid-cols-2">
-        {field('name', "Student's name", { required: true, maxLength: 120 })}
-        {field('contactPhone', "Parent's WhatsApp number", { type: 'tel', required: true, hint: 'Alerts and fee reminders go here.' })}
-        {field('guardianName', "Parent's name", { maxLength: 120 })}
-        {field('guardianRelation', 'Relation', { maxLength: 40 })}
-        {field('phone', "Student's own number", { type: 'tel' })}
-        {field('birthDate', 'Date of birth', { type: 'date' })}
+        {field('name', tr("Student's name"), { required: true, maxLength: 120 })}
+        {field('contactPhone', tr("Parent's WhatsApp number"), { type: 'tel', required: true, hint: tr('Alerts and fee reminders go here.') })}
+        {field('guardianName', tr("Parent's name"), { maxLength: 120 })}
+        {field('guardianRelation', tr('Relation'), { maxLength: 40 })}
+        {field('phone', tr("Student's own number"), { type: 'tel' })}
+        {field('birthDate', tr('Date of birth'), { type: 'date' })}
       </div>
-      {field('address', 'Address', { maxLength: 500 })}
+      {field('address', tr('Address'), { maxLength: 500 })}
     </FormDialog>
   );
 }
