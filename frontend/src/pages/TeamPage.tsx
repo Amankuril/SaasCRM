@@ -180,12 +180,14 @@ function InviteCard({ actorRole }: { actorRole: Role }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>(workspace.panel === 'education' ? 'counsellor' : workspace.panel === 'clinic' ? 'receptionist' : 'agent');
   const [link, setLink] = useState<string | null>(null);
+  const [emailed, setEmailed] = useState(true);
   const [copied, setCopied] = useState(false);
 
   const invite = useMutation({
-    mutationFn: () => api.post<{ acceptUrl: string }>(`/workspaces/${workspace.id}/invitations`, { email, role }),
+    mutationFn: () => api.post<{ acceptUrl: string; emailed: boolean }>(`/workspaces/${workspace.id}/invitations`, { email, role }),
     onSuccess: (res) => {
       setLink(res.acceptUrl);
+      setEmailed(res.emailed);
       setEmail('');
       void queryClient.invalidateQueries({ queryKey: ['invitations', workspace.id] });
     },
@@ -233,7 +235,7 @@ function InviteCard({ actorRole }: { actorRole: Role }) {
       )}
       {link && (
         <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-          <p className="text-sm text-emerald-800">Invitation sent by email. You can also share this link (valid for 7 days):</p>
+          <p className="text-sm text-emerald-800">{emailed ? 'Invitation sent by email. You can also share this link (valid for 7 days):' : 'The invitation is ready, but the email could not be sent. Share this link instead (valid for 7 days):'}</p>
           <div className="mt-2 flex gap-2">
             <Input readOnly value={link} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
             <Button

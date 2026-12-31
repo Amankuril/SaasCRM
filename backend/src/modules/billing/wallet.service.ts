@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { AppError, conflict } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
-import { mailer } from '../../services/mailer.js';
+import { sendToAll } from '../../services/mailer.js';
 import { appName } from '../admin/admin.service.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { Plan, Subscription, type PlanDoc } from './billing.model.js';
@@ -198,9 +198,9 @@ export async function notifyLowBalance(workspaceId: Types.ObjectId): Promise<voi
     const claimed = await Wallet.updateOne({ workspaceId, lowBalanceNotifiedAt: null }, { $set: { lowBalanceNotifiedAt: new Date() } });
     if (!claimed.modifiedCount) return;
     const [ws, app] = await Promise.all([Workspace.findById(workspaceId).select('name').lean(), appName()]);
-    for (const to of await ownerEmails(workspaceId)) {
-      await mailer.send({ to, subject: `Low ${app} wallet balance (${ws?.name ?? ''})`, text: `Your ${app} wallet has ${rupees(wallet.balance)} left. Add money so your plan renews on time: ${env.APP_URL}/w/${String(workspaceId)}/billing\n\nThis wallet pays for ${app} only. WhatsApp message charges are billed by Meta separately.` });
-    }
+    const sent = await sendToAll(await ownerEmails(workspaceId), { subject: `Low ${app} wallet balance (${ws?.name ?? ''})`, text: `Your ${app} wallet has ${rupees(wallet.balance)} left. Add money so your plan renews on time: ${env.APP_URL}/w/${String(workspaceId)}/billing\n\nThis wallet pays for ${app} only. WhatsApp message charges are billed by Meta separately.` });
+    // Nobody got it: the next time the balance changes it is tried again.
+    if (!sent) await Wallet.updateOne({ workspaceId }, { $set: { lowBalanceNotifiedAt: null } });
   } catch (err) {
     logger.warn({ err, workspaceId: String(workspaceId) }, 'Low balance email failed');
   }

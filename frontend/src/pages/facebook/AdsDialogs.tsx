@@ -94,7 +94,7 @@ export function NewAudienceDialog({ onClose, onDone }: { onClose: () => void; on
   const tags = useTags(workspace.id);
   const lists = useQuery({ queryKey: ['contact-lists', workspace.id, ''], queryFn: () => api.get<{ lists: ContactList[] }>(`/workspaces/${workspace.id}/contact-lists`), select: (d) => d.lists });
   const audiences = useFbRows('audience');
-  const [type, setType] = useState<'custom' | 'lookalike'>('custom');
+  const [type, setType] = useState<'custom' | 'lookalike'>(workspace.panel === 'clinic' ? 'lookalike' : 'custom');
   const [form, setForm] = useState({ name: '', from: 'all', tagId: '', listId: '', sourceAudienceId: '', country: 'IN', percent: 1 });
   const save = useMutation({
     mutationFn: () =>
@@ -111,9 +111,12 @@ export function NewAudienceDialog({ onClose, onDone }: { onClose: () => void; on
     },
   });
   return (
-    <Dialog icon={<UserRoundSearch className="size-5" strokeWidth={1.5} />} title="New audience" subtitle="Retarget your contacts, or find people like them." onClose={onClose} footer={<Footer onClose={onClose} onSave={() => save.mutate()} saving={save.isPending} disabled={!form.name.trim() || (type === 'lookalike' && !form.sourceAudienceId)} label="Create audience" />}>
+    <Dialog icon={<UserRoundSearch className="size-5" strokeWidth={1.5} />} title="New audience" subtitle={workspace.panel === 'clinic' ? 'Find people like an audience you already have.' : 'Retarget your contacts, or find people like them.'} onClose={onClose} footer={<Footer onClose={onClose} onSave={() => save.mutate()} saving={save.isPending} disabled={!form.name.trim() || (type === 'lookalike' && !form.sourceAudienceId)} label="Create audience" />}>
       <div className="space-y-3">
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
+        {workspace.panel === 'clinic' ? (
+          <p className="text-sm text-slate-500">Clinics cannot upload contacts: the list would tell Meta something about people's health.</p>
+        ) : (
         <div className="flex rounded-lg bg-slate-200/60 p-0.5 text-sm" role="group" aria-label="Audience type">
           {(['custom', 'lookalike'] as const).map((t) => (
             <button key={t} onClick={() => setType(t)} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${type === t ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500'}`}>
@@ -121,6 +124,7 @@ export function NewAudienceDialog({ onClose, onDone }: { onClose: () => void; on
             </button>
           ))}
         </div>
+        )}
         <Field label="Name" htmlFor="aud-name">
           <Input id="aud-name" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Field>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getMailer, setMailer, type MailMessage } from '../src/lib/mailer.js';
 import { addMember, api, createWorkspace, signup, type TestUser } from './helpers.js';
 
 const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
@@ -9,6 +10,28 @@ async function members(user: TestUser, workspaceId: string) {
 }
 
 describe('invitations', () => {
+  it('emails the link, and still gives it when the email fails', async () => {
+    const owner = await signup();
+    const ws = await createWorkspace(owner, 'Mehta <b>Clinic</b>');
+    const invite = (email: string) => api().post(`/api/workspaces/${ws.id}/invitations`).set(auth(owner)).send({ email, role: 'agent' }).expect(201);
+    const sent: MailMessage[] = [];
+    const previous = getMailer();
+    try {
+      setMailer({ send: async (m) => void sent.push(m) });
+      const ok = await invite('one@example.com');
+      expect(ok.body.emailed).toBe(true);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!).toMatchObject({ to: 'one@example.com', text: expect.stringContaining(ok.body.acceptUrl) });
+      expect(sent[0]!.html).toContain(`<a href="${ok.body.acceptUrl}">`);
+      expect(sent[0]!.html).not.toContain('<b>');
+      setMailer({ send: () => Promise.reject(new Error('down')) });
+      const failed = await invite('two@example.com');
+      expect(failed.body).toMatchObject({ emailed: false, acceptUrl: expect.stringContaining('/invite/') });
+    } finally {
+      setMailer(previous);
+    }
+  });
+
   it('invites, previews and accepts with the matching account', async () => {
     const owner = await signup();
     const ws = await createWorkspace(owner, 'Mehta Clinic');

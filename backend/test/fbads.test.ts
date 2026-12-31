@@ -16,9 +16,9 @@ beforeEach(() => {
 });
 afterEach(() => setAdsTransport(null));
 
-async function connected(pick = 'act_1001') {
+async function connected(pick = 'act_1001', panel?: string) {
   const owner = await signup();
-  const ws = await createWorkspace(owner);
+  const ws = panel ? ((await api().post('/api/workspaces').set(auth(owner)).send({ name: 'Smile Clinic', timezone: 'Asia/Kolkata', country: 'IN', currency: 'INR', panel }).expect(201)).body.workspace as { id: string }) : await createWorkspace(owner);
   const base = `/api/workspaces/${ws.id}/facebook-ads`;
   const cb = await api().get(`/api/facebook-ads/oauth/callback?code=abc&state=${encodeURIComponent(signState(ws.id, owner.id))}`).expect(302);
   expect(cb.headers.location).toContain(`/w/${ws.id}/ads-manager/setup?fb=choose`);
@@ -162,6 +162,20 @@ describe('Facebook Ads', () => {
     expect(conn!.sync).toMatchObject({ status: 'queued', error: 'Waiting: Facebook rate limit' });
     expect(await FbEntity.countDocuments({ workspaceId: ws.id, kind: 'campaign', deletedAt: null })).toBe(122);
     expect(await FbApiLog.countDocuments({ workspaceId: ws.id })).toBeGreaterThan(5);
+  });
+
+  it('a clinic cannot upload its contacts, but keeps lookalikes', async () => {
+    const { owner, ws, base } = await connected('act_1001', 'clinic');
+    await Contact.create({ workspaceId: ws.id, phoneE164: '+919811112222' });
+    const paths: string[] = [];
+    setAdsTransport(async (t, req) => {
+      paths.push(req.path);
+      return sandboxTransport(t, req);
+    });
+    const no = await api().post(`${base}/audiences`).set(auth(owner)).send({ subtype: 'custom', name: 'Patients' }).expect(409);
+    expect(no.body.error.code).toBe('NOT_FOR_CLINICS');
+    expect(paths).toEqual([]);
+    await api().post(`${base}/audiences`).set(auth(owner)).send({ subtype: 'lookalike', name: 'Alike', sourceAudienceId: '123', country: 'in', percent: 1 }).expect((r) => expect(r.body.error?.code).not.toBe('NOT_FOR_CLINICS'));
   });
 
   it('custom audiences upload only SHA-256 hashes of contacts', async () => {

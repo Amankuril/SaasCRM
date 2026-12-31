@@ -96,6 +96,21 @@ describe('trial and plans', () => {
 });
 
 describe('expiry and reminders', () => {
+  it('a reminder is tried again only when nobody got it', async () => {
+    const ctx = await setup();
+    const second = await signup();
+    await addMember(ctx.owner, ctx.ws.id, second, 'owner');
+    await Subscription.updateOne({ workspaceId: ctx.ws.id }, { trialEndsAt: new Date(Date.now() + 2 * DAY), currentPeriodEnd: new Date(Date.now() + 2 * DAY) });
+    const mails = vi.spyOn(mailer, 'send').mockRejectedValue(new Error('down'));
+    await processBillingSweep();
+    expect(mails).toHaveBeenCalledTimes(2);
+    mails.mockImplementation((m) => (m.to === second.email ? Promise.reject(new Error('bad address')) : Promise.resolve()));
+    await processBillingSweep();
+    await processBillingSweep();
+    expect(mails).toHaveBeenCalledTimes(4);
+    mails.mockRestore();
+  });
+
   it('trial reminders go out once, then the trial expires and sending stops (data stays readable)', async () => {
     const ctx = await setup();
     await say('hi');

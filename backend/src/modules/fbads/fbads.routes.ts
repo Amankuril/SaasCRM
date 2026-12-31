@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
-import { AppError, badRequest, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { uploadFileName } from '../../lib/fileName.js';
 import { logger } from '../../lib/logger.js';
 import { parse } from '../../lib/validate.js';
@@ -452,6 +452,7 @@ fbAdsRouter.post('/audiences', manage, async (req, res) => {
   const v = parse(audienceSchema, req.body);
   const workspaceId = req.workspace!._id;
   if (v.subtype === 'custom') {
+    if (req.workspace!.panel === 'clinic') throw conflict('NOT_FOR_CLINICS', "A list of a clinic's contacts tells Meta something about their health. Meta does not allow it, so clinics cannot upload contacts.");
     const out = await createCustomAudience(workspaceId, v);
     await audit(req, { workspaceId, action: 'fbads.audience_created', targetType: 'fb_audience', targetId: out.id, metadata: { name: v.name, uploaded: out.uploaded } });
     return void res.status(201).json(out);

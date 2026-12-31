@@ -7,7 +7,7 @@ import { generateOpaqueToken, hashToken } from '../../lib/tokens.js';
 import { emailSchema, objectId, parse } from '../../lib/validate.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/workspace.js';
-import { mailer } from '../../services/mailer.js';
+import { sendToAll } from '../../services/mailer.js';
 import { audit } from '../audit/audit.service.js';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { User } from '../auth/user.model.js';
@@ -77,8 +77,7 @@ invitationRouter.post('/', async (req, res) => {
     expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000),
   });
 
-  await mailer.send({
-    to: email,
+  const emailed = await sendToAll([email], {
     subject: `${req.user!.name} invited you to ${workspace.name} on ${await appName()}`,
     text: `You have been invited to join ${workspace.name} as ${role}.\n\nAccept the invitation: ${acceptUrl(token)}\n\nThis link expires in ${INVITE_TTL_DAYS} days.`,
   });
@@ -90,8 +89,8 @@ invitationRouter.post('/', async (req, res) => {
     metadata: { email, role },
   });
 
-  // The inviter may also copy the link directly (useful until a real mail provider is set up).
-  res.status(201).json({ invitation: serialize(invitation), acceptUrl: acceptUrl(token) });
+  // The invitation counts even when the email failed: the inviter can share the link.
+  res.status(201).json({ invitation: serialize(invitation), acceptUrl: acceptUrl(token), emailed });
 });
 
 invitationRouter.delete('/:invitationId', async (req, res) => {

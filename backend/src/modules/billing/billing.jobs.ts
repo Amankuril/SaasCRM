@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { logger } from '../../lib/logger.js';
 import type { JobContext } from '../../jobs/queue.js';
-import { mailer } from '../../services/mailer.js';
+import { sendToAll } from '../../services/mailer.js';
 import { User } from '../auth/user.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Workspace } from '../workspaces/workspace.model.js';
@@ -90,10 +90,11 @@ export async function processBillingSweep(_data: unknown = {}, _ctx?: JobContext
       const workspace = await Workspace.findById(sub.workspaceId).select('name').lean();
       const to = await ownerEmails(sub.workspaceId as unknown as Types.ObjectId);
       for (const n of notices) {
-        for (const email of to) await mailer.send({ to: email, subject: `${n.subject}${workspace ? ` (${workspace.name})` : ''}`, text: n.text });
+        // Nobody got it (the mail server is down): tried again in an hour.
+        if (to.length && !(await sendToAll(to, { subject: `${n.subject}${workspace ? ` (${workspace.name})` : ''}`, text: n.text }))) continue;
+        await Subscription.updateOne({ _id: sub._id, workspaceId: sub.workspaceId }, { $addToSet: { notices: n.key } });
         sent++;
       }
-      await Subscription.updateOne({ _id: sub._id, workspaceId: sub.workspaceId }, { $addToSet: { notices: { $each: notices.map((n) => n.key) } } });
     } catch (err) {
       logger.error({ err, workspaceId: sub.workspaceId.toString() }, 'Billing sweep failed for a workspace');
     }
