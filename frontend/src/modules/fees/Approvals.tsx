@@ -54,7 +54,7 @@ export function Approvals() {
             </ul>
           ) : (
             <EmptyState icon={<ShieldCheck className="size-5" />} title={status === 'pending' ? tr('Nothing is waiting for approval') : tr('Nothing here')}>
-              {status === 'pending' && tr('The owner can switch on approvals for discounts and refunds in Settings, Automations.')}
+              {status === 'pending' && tr('Requests for discounts, refunds and cancelled bills appear here, when approval is switched on under Settings, Automatic messages.')}
             </EmptyState>
           )}
         </Card>

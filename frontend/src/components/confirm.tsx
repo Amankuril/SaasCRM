@@ -12,7 +12,7 @@ interface Ask {
 }
 let show: ((ask: Ask) => void) | null = null;
 
-const LABELS: Record<string, string> = { Cancel: 'Yes, cancel', Turn: 'Turn off', Leave: 'Leave', Create: 'Create', Pay: 'Pay' };
+const LABELS: Record<string, string> = { Cancel: 'Yes, cancel', Turn: 'Turn off', Leave: 'Yes, leave', Create: 'Create', Pay: 'Pay' };
 const SAFE = new Set(['Edit', 'Create', 'Pay', 'Roll']);
 
 /** "Are you sure?" in the app's own style. The first word of the message names the button ("Delete …?" → Delete). */

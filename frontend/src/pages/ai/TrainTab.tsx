@@ -115,7 +115,7 @@ export function TrainTab({ studio, form, set, error, saveDraft }: { studio: Stud
       </section>
 
       <section aria-label={tr('Test chat')} className="min-w-0">
-        <Column n={3} title={tr('Test chat')} text={tr('Ask like a parent would. Then publish.')} />
+        <Column n={3} title={tr('Test chat')} text={workspace.panel === 'education' ? tr('Ask like a parent would. Then publish.') : tr('Ask like a customer would. Then publish.')} />
         <TestTab studio={studio} saveDraft={saveDraft} onFix={setFixing} />
       </section>
       {fixing !== null && <FixDialog question={fixing} onClose={() => setFixing(null)} />}
