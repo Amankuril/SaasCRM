@@ -21,7 +21,7 @@ const doctorSchema = new Schema(
     /** Own hours; null = the clinic's hours. */
     hours: { type: hoursSchema, default: null },
     active: { type: Boolean, default: true },
-    /** Clinic panel: the team member who signs in as this doctor. */
+    /** Clinic and Education: the team member who is this doctor or teacher. */
     userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true },
@@ -29,6 +29,8 @@ const doctorSchema = new Schema(
 doctorSchema.plugin(tenantScoped);
 doctorSchema.index({ workspaceId: 1, name: 1 });
 doctorSchema.index({ workspaceId: 1, userId: 1 });
+
+export const SERVICE_KINDS = ['other', 'demo', 'counselling', 'parent_meeting'] as const;
 
 const serviceSchema = new Schema(
   {
@@ -39,6 +41,10 @@ const serviceSchema = new Schema(
     /** Doctors who do this service; empty = any doctor. */
     doctorIds: { type: [Schema.Types.ObjectId], default: [] },
     bookable: { type: Boolean, default: true },
+    /** parent_meeting: only a registered parent can book it, and only with their child's teacher. */
+    kind: { type: String, enum: SERVICE_KINDS, default: 'other' },
+    /** Offer payment while booking. Off = pay at the visit. */
+    onlinePayment: { type: Boolean, default: false },
     active: { type: Boolean, default: true },
   },
   { timestamps: true },
@@ -74,6 +80,11 @@ const settingsSchema = new Schema(
     maxDaysAhead: { type: Number, min: 1, max: 180, default: 30 },
     /** Patients at the same time when no doctors are set up. */
     parallel: { type: Number, min: 1, max: 50, default: 1 },
+    /** Customers can move or cancel until this many minutes before. */
+    changeCutoffMinutes: { type: Number, min: 0, max: 7 * 24 * 60, default: 0 },
+    language: { type: String, enum: ['en', 'hi', 'hinglish'], default: 'en' },
+    /** BOOK, DEMO and APPOINTMENT on WhatsApp start a booking when no keyword rule or flow answers them. */
+    chatKeywords: { type: Boolean, default: true },
     intro: { type: String, trim: true, maxlength: 500, default: '' },
     address: { type: String, trim: true, maxlength: 300, default: '' },
     reminder24h: { type: reminderSchema, default: () => ({}) },

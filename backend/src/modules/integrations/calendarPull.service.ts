@@ -3,6 +3,7 @@ import { logger } from '../../lib/logger.js';
 import { publish } from '../../realtime/bus.js';
 import { Appointment, type AppointmentDoc } from '../appointments/appointment.model.js';
 import { notifyCustomer } from '../appointments/booking.service.js';
+import { recordChange } from '../appointments/booking.service.js';
 import { onAppointmentChanged } from '../appointments/clinic.service.js';
 import { localTime } from '../appointments/slots.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
@@ -27,6 +28,7 @@ async function applyToAppointment(ws: WorkspaceDoc, a: AppointmentDoc, e: Calend
   if (e.cancelled) {
     if (a.startAt.getTime() < Date.now()) return; // tidying up old events is not a cancellation
     a.set({ status: 'cancelled', statusChangedAt: new Date(), googleEventId: null, googleStartAt: null, googleEndAt: null });
+    recordChange(a, 'cancelled', 'Google Calendar');
     await a.save();
     await onAppointmentChanged(ws._id, a, previous, 'Google Calendar');
     await notifyCustomer(ws, a, 'cancelled');
@@ -43,7 +45,11 @@ async function applyToAppointment(ws: WorkspaceDoc, a: AppointmentDoc, e: Calend
     }
     const moved = start.getTime() !== a.startAt.getTime();
     a.set({ googleStartAt: start, googleEndAt: end, durationMinutes: Math.min(24 * 60, Math.max(5, Math.round((end.getTime() - start.getTime()) / 60_000))) });
-    if (moved) a.set({ rescheduledFrom: a.startAt, startAt: start, reminder24At: null, reminder2At: null, remindedAt: null, whatsappReminderAt: null, reply: null });
+    if (moved) {
+      const from = a.startAt;
+      a.set({ rescheduledFrom: from, startAt: start, reminder24At: null, reminder2At: null, remindedAt: null, whatsappReminderAt: null, reply: null });
+      recordChange(a, 'rescheduled', 'Google Calendar', from);
+    }
     await a.save();
     if (moved) await notifyCustomer(ws, a, 'rescheduled');
   }

@@ -66,10 +66,11 @@ describe('clinic booking', () => {
     const ctx = await setup();
     const template = await MessageTemplate.create({ workspaceId: ctx.ws.id, name: 'appt_24h', language: 'en', category: 'UTILITY', status: 'APPROVED', providerTemplateId: 'r24', components: [{ type: 'BODY', text: 'Hi {{1}}, your {{2}} is on {{3}} with {{4}}.' }] });
     await api().put(`${ctx.base}/settings`).set(ctx.as).send({ reminder24h: { enabled: true, templateId: template.id } }).expect(200);
-    const startAt = new Date(Date.now() + 22 * 3_600_000).toISOString();
+    const startAt = new Date(Date.now() + 26 * 3_600_000).toISOString();
+    const due = new Date(Date.now() + 3 * 3_600_000);
     const appt = (await api().post(`/api/workspaces/${ctx.ws.id}/appointments`).set(ctx.as).send({ phone: '+919876533333', name: 'Priya', service: 'Cleaning', startAt, doctorId: ctx.doc, serviceId: ctx.svc }).expect(201)).body.appointment;
-    expect(await sendClinicReminders()).toBe(1);
-    expect(await sendClinicReminders()).toBe(0);
+    expect(await sendClinicReminders(due)).toBe(1);
+    expect(await sendClinicReminders(due)).toBe(0);
     expect(JSON.stringify(fake.sent.at(-1)!.message)).toContain('Dr. Mishra');
 
     const contact = await Contact.findOne({ workspaceId: ctx.ws.id, phoneE164: '+919876533333' });

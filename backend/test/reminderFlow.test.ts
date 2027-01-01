@@ -49,14 +49,15 @@ describe('reminder flow', () => {
     expect(flow.active).toBe(false);
     expect(flow.steps.map((s) => [s.kind, s.minutes])).toEqual([['booked', 0], ['before', 1440], ['before', 120], ['rescheduled', 0], ['cancelled', 0]]);
     await say('hi');
-    await ctx.book(new Date(Date.now() + 90 * 60_000));
-    expect(await sendClinicReminders()).toBe(0);
+    await ctx.book(new Date(Date.now() + 3 * HOUR));
+    const due = new Date(Date.now() + 1.5 * HOUR);
+    expect(await sendClinicReminders(due)).toBe(0);
     expect(fake.sent).toHaveLength(0);
 
     // A workspace from before the flow existed: only what was on stays on.
     await ReminderFlow.deleteOne({ workspaceId: ctx.ws.id });
     await BookingSettings.updateOne({ workspaceId: ctx.ws.id }, { $set: { reminder2h: { enabled: true, templateId: null } } });
-    expect(await sendClinicReminders()).toBe(1);
+    expect(await sendClinicReminders(due)).toBe(1);
     const taken = await ctx.flow();
     expect(taken.active).toBe(true);
     expect(taken.steps.filter((s) => s.enabled).map((s) => s.key)).toEqual(['hours']);

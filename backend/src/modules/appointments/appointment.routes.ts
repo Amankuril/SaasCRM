@@ -14,7 +14,7 @@ import { WorkspaceMember } from '../workspaces/member.model.js';
 import { syncAppointmentLater } from '../integrations/calendar.service.js';
 import { APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, Appointment, type AppointmentDoc } from './appointment.model.js';
 import { ClinicService, Doctor } from './clinic.model.js';
-import { isTaken, notifyCustomer, withBookingLock } from './booking.service.js';
+import { isTaken, notifyCustomer, recordChange, withBookingLock } from './booking.service.js';
 import { BUSY } from './slots.js';
 import { onAppointmentChanged } from './clinic.service.js';
 
@@ -115,6 +115,8 @@ async function serialize(workspaceId: Types.ObjectId, items: AppointmentDoc[]) {
       reply: a.reply ?? null,
       reminders: a.reminders ? a.reminders.map((r) => ({ key: r.key, templateId: r.templateId ? r.templateId.toString() : null })) : null,
       rescheduledFrom: a.rescheduledFrom ?? null,
+      history: a.history.map((h) => ({ at: h.at, kind: h.kind, from: h.from ?? null, to: h.to ?? null, status: h.status ?? null, by: h.by ?? null })),
+      payment: a.payment ? { status: a.payment.status, amount: a.payment.amount, currency: a.payment.currency } : null,
       leadStatus: c?.rm?.status ?? null,
     };
   });
@@ -223,7 +225,7 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     const at = { startAt: new Date(input.startAt), durationMinutes: input.durationMinutes };
     const doctorId = clinic ? await clinicDoctor(workspaceId, { ...at, doctorId: input.doctorId, serviceId: input.serviceId }) : input.doctorId;
     if (!clinic) await checkFree(workspaceId, { ...at, doctorId }, input.allowOverlap);
-    return Appointment.create({
+    const booking = new Appointment({
     workspaceId,
     contactId,
     service: input.service,
@@ -239,6 +241,9 @@ appointmentRouter.post('/', requirePermission('contacts:manage'), async (req, re
     createdBy: req.user!._id,
     reminders: input.reminders,
     });
+    recordChange(booking, 'booked', req.user!.name);
+    await booking.save();
+    return booking;
   });
   syncAppointmentLater(workspaceId, appointment._id);
   await onAppointmentChanged(workspaceId, appointment, null, req.user!.name);
@@ -254,18 +259,27 @@ appointmentRouter.patch('/:appointmentId', requirePermission('contacts:manage'),
   await checkClinic(req.workspace!._id, input);
   const previous = appointment.status;
   const { startAt, status, allowOverlap, ...rest } = input;
+  // Cancelled is final: its time may be someone else's by now. Notes can still be written.
+  if (previous === 'cancelled' && ((status && status !== 'cancelled') || (startAt && new Date(startAt).getTime() !== appointment.startAt.getTime()))) {
+    throw conflict('BOOKING_CANCELLED', 'A cancelled booking cannot be opened or moved again. Make a new booking.');
+  }
   const before = { startAt: appointment.startAt.getTime(), doctorId: String(appointment.doctorId ?? ''), durationMinutes: appointment.durationMinutes };
   appointment.set(rest);
   if (startAt && new Date(startAt).getTime() !== appointment.startAt.getTime()) {
-    appointment.rescheduledFrom = appointment.startAt;
+    const from = appointment.startAt;
+    appointment.rescheduledFrom = from;
     appointment.startAt = new Date(startAt);
     appointment.set({ reminder24At: null, reminder2At: null, remindedAt: null, reply: null });
+    recordChange(appointment, 'rescheduled', req.user!.name, from);
   }
-  if (status && status !== appointment.status) appointment.set({ status, statusChangedAt: new Date() });
+  if (status && status !== appointment.status) {
+    appointment.set({ status, statusChangedAt: new Date() });
+    recordChange(appointment, status === 'cancelled' ? 'cancelled' : 'status', req.user!.name);
+  }
   // A new time means a new reminder.
   if (startAt) appointment.whatsappReminderAt = null;
   const moved = appointment.startAt.getTime() !== before.startAt;
-  const takesTime = moved || String(appointment.doctorId ?? '') !== before.doctorId || appointment.durationMinutes > before.durationMinutes || (previous === 'cancelled' && appointment.status !== 'cancelled') || (req.workspace!.panel === 'clinic' && !BUSY.includes(previous));
+  const takesTime = moved || String(appointment.doctorId ?? '') !== before.doctorId || appointment.durationMinutes > before.durationMinutes || (req.workspace!.panel === 'clinic' && !BUSY.includes(previous));
   if (takesTime && BUSY.includes(appointment.status)) {
     await withBookingLock(req.workspace!._id, async () => {
       const slot = { startAt: appointment.startAt, durationMinutes: appointment.durationMinutes, doctorId: appointment.doctorId ?? null };

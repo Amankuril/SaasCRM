@@ -1,6 +1,6 @@
 import type { Types } from 'mongoose';
 import { logger } from '../../lib/logger.js';
-import { handleBookingTap, isBookingReply } from '../appointments/bookingChat.js';
+import { handleBookingTap, handleBookingWord, isBookingReply } from '../appointments/bookingChat.js';
 import { autoReply } from '../ai/ai.service.js';
 import { findEventAutoReply, findKeywordAutoReply, fireAutoReply, messageSource } from '../autoreplies/autoReply.service.js';
 import { hasAccess } from '../billing/billing.service.js';
@@ -64,6 +64,9 @@ export async function onInboundMessage(
       if (ws && ws.status !== 'suspended' && (await handleBookingTap(ws, contact, tapped, `booking:${message.id}`))) return true;
     }
 
+    // A reminder's button is answered by the reminder (clinic.service), not by a flow or the AI as well.
+    if (typeof tapped === 'string' && tapped.startsWith('rem:')) return true;
+
     const waiting = await FlowExecution.findOne({ workspaceId, contactId: contact._id, status: 'waiting', 'waiting.kind': 'reply' }).sort({ updatedAt: -1 });
     if (waiting && (await deliverReply(waiting, message))) return true;
 
@@ -103,6 +106,8 @@ export async function onInboundMessage(
       await startExecution(keyword, contact._id, { type: 'keyword', messageId: message.id, text: text.slice(0, 200) });
       return true;
     }
+
+    if (workspace && (await handleBookingWord(workspace, contact, text, `booking:${message.id}`))) return true;
 
     const eventReply = workspace ? await findEventAutoReply(workspaceId, createdContact, source) : null;
     if (workspace && eventReply && (await fireAutoReply(workspace, contact, eventReply, inbound))) return true;

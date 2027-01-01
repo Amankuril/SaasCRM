@@ -18,6 +18,7 @@ export function sourceOf(contact: Pick<ContactDoc, 'source' | 'attribution'>, ev
   if (s.startsWith('whatsapp') || s === 'direct') return 'whatsapp';
   if (['form', 'website', 'booking_page', 'api'].includes(s)) return 'website';
   if (['calling', 'rmdialer', 'call'].includes(s)) return 'call';
+  if (s === 'appointment') return 'walk_in';
   return 'other';
 }
 
