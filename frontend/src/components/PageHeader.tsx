@@ -1,5 +1,5 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react';
-import { useContext, type ReactNode } from 'react';
+import { useContext, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { currentTool } from '../layouts/nav';
 import { WorkspaceContext } from '../layouts/workspaceContext';
@@ -30,7 +30,8 @@ export function PageHeader({
   className?: string;
 }) {
   const { pathname } = useLocation();
-  const tool = currentTool(pathname, useContext(WorkspaceContext)?.workspace.panel);
+  const workspace = useContext(WorkspaceContext)?.workspace;
+  const tool = currentTool(pathname, workspace);
   const Icon = icon ?? tool?.icon;
   const home = /^\/w\/[^/]+/.exec(pathname)?.[0];
   const toolPath = tool ? `${home}${tool.to ? `/${tool.to}` : ''}` : '';
@@ -39,9 +40,9 @@ export function PageHeader({
   const name = typeof title === 'string' ? title : null;
   const trail = home && pathname !== home ? [{ label: t('Home'), to: home }, ...(tool && pathname !== toolPath && tool.label !== name ? [{ label: t(tool.label), to: toolPath }] : []), ...crumbs] : crumbs;
   return (
-    <header className={cn('relative flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-surface shadow-card', compact ? 'px-3 py-2' : 'mb-5 px-4 py-3.5 sm:px-5', className)}>
+    <header className={cn('zc-page-header relative flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-surface shadow-card', compact ? 'px-3 py-2' : 'zc-page-header-full mb-5 px-4 py-3.5 sm:px-5', className)}>
       {Icon && (
-        <span className={cn('flex shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key', compact ? 'size-9' : 'size-11')} aria-hidden>
+        <span className={cn('zc-page-icon flex shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-key', compact ? 'size-9' : 'size-11')} style={tool?.color ? ({ '--c': tool.color } as CSSProperties) : undefined} aria-hidden>
           <Icon className={compact ? 'size-4' : 'size-5'} strokeWidth={1.75} />
         </span>
       )}

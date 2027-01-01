@@ -167,7 +167,7 @@ async function uploadWithProgress<T>(path: string, file: File | Blob, onProgress
 }
 
 /** Authenticated file download (e.g. CSV export) that saves via a temporary link. */
-async function download(path: string, fallbackName: string): Promise<void> {
+async function fetchFile(path: string): Promise<Response> {
   const go = () => fetch(`/api${path}`, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}, credentials: 'include' });
   let res = await go();
   if (res.status === 401 && (await refreshAccessToken())) res = await go();
@@ -175,6 +175,20 @@ async function download(path: string, fallbackName: string): Promise<void> {
     const data = await res.json().catch(() => null);
     throw new ApiError(res.status, data?.error?.code ?? 'UNKNOWN', data?.error?.message ?? 'Download failed.');
   }
+  return res;
+}
+/** A private picture as a data: address, for <img>. */
+async function dataUrl(path: string): Promise<string> {
+  const blob = await (await fetchFile(path)).blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the picture.'));
+    reader.readAsDataURL(blob);
+  });
+}
+async function download(path: string, fallbackName: string): Promise<void> {
+  const res = await fetchFile(path);
   const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
@@ -193,14 +207,15 @@ export const api = {
   /** Same as upload, with an upload-progress callback (0..1). */
   uploadWithProgress,
   download,
+  dataUrl,
 };
 
 // ---- Shared API types ----
 
 export type Panel = 'general' | 'education' | 'clinic';
-export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant';
+export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant' | 'principal' | 'admission_manager' | 'front_desk';
 /** Every role; a workspace offers only those of its panel (PANEL_ROLES). */
-export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant'];
+export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk'];
 
 export type Permission =
   | 'workspace:read'
@@ -234,8 +249,14 @@ export type Permission =
   | 'fees:view'
   | 'fees:link'
   | 'fees:manage'
+  | 'finance:view'
+  | 'recordings:view'
   | 'students:view'
   | 'students:manage'
+  | 'students:archive'
+  | 'students:import'
+  | 'students:export'
+  | 'admissions:approve'
   | 'batches:manage'
   | 'attendance:mark'
   | 'patients:view'
@@ -259,6 +280,21 @@ export interface User {
 
 export type WorkspaceStatus = 'setup' | 'active' | 'suspended';
 
+/** How an education workspace works: wording, layout and the institute's own details. */
+export interface Institute {
+  mode: 'coaching' | 'school';
+  /** The institute layout (hover sidebar, role dashboards). */
+  newUi: boolean;
+  showCatalog: boolean;
+  requirePayment: boolean;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  workingDays: number[];
+  years: { id: string; name: string; start: string; end: string; current: boolean }[];
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -274,6 +310,8 @@ export interface Workspace {
   logoUrl: string | null;
   /** Language new message templates start with. */
   language: string;
+  /** Null outside education. */
+  institute?: Institute | null;
 }
 
 export interface WorkspaceSummary extends Workspace {
@@ -284,7 +322,7 @@ export interface WorkspaceSummary extends Workspace {
 
 export interface WorkspaceContextPayload {
   workspace: Workspace;
-  membership: { id: string; role: Role; permissions: Permission[] };
+  membership: { id: string; role: Role; /** Name of a custom role; `role` is then the one it is based on. */ roleName?: string | null; permissions: Permission[]; /** Empty: all branches. */ branchIds?: string[] };
   subscription: SubscriptionSummary;
   /** A platform admin inside a business they are not a member of. */
   supportAccess?: boolean;

@@ -11,12 +11,12 @@ export const PANEL_INFO: Record<Panel, { label: string; short: string; descripti
 const BASE: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst'];
 export const PANEL_ROLES: Record<Panel, Role[]> = {
   general: BASE,
-  education: [...BASE, 'counsellor', 'teacher', 'accountant'],
+  education: [...BASE, 'principal', 'admission_manager', 'counsellor', 'front_desk', 'teacher', 'accountant'],
   clinic: [...BASE, 'receptionist', 'doctor', 'accountant'],
 };
 
 /** Work in one corner of the app: the server answers 403 to everything outside it (reaches() in roles.ts). */
-export const isLimitedRole = (role: Role): boolean => role === 'teacher' || role === 'doctor' || role === 'accountant';
+export const isLimitedRole = (role: Role): boolean => role === 'teacher' || role === 'doctor' || role === 'accountant' || role === 'principal';
 
 /** Roles that can answer chats, so they can be given one. */
 export const canChat = (role: Role): boolean => !isLimitedRole(role) && role !== 'analyst';

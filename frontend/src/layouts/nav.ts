@@ -16,6 +16,7 @@ import {
   FileText,
   Filter,
   GraduationCap,
+  HeartHandshake,
   LayoutDashboard,
   ListOrdered,
   Megaphone,
@@ -31,6 +32,8 @@ import {
   RotateCcw,
   Stethoscope,
   Target,
+  Trophy,
+  Upload,
   UserCheck,
   UsersRound,
   Workflow,
@@ -38,7 +41,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { isLimitedRole } from '../config/panels';
-import type { Panel, Permission, Role } from '../lib/api';
+import type { Institute, Panel, Permission, Role } from '../lib/api';
 
 /** One tool of the business app. The rail, the full menu, the top tabs and every page banner read this list. */
 export interface NavItem {
@@ -54,6 +57,12 @@ export interface NavItem {
   badge?: 'inbox';
   /** Other sections (path under the workspace) that also belong to this tool. */
   also?: string[];
+  /** Colour of the tool's icon in the institute layout. */
+  color?: string;
+  /** Any one of these is enough, instead of `permission`. */
+  anyOf?: Permission[];
+  /** A page with its own name and icon that is opened from a button, not from the menu. */
+  hidden?: boolean;
 }
 
 export const NAV: { section: string; items: NavItem[] }[] = [
@@ -170,11 +179,94 @@ const MENUS: Record<Panel, Groups> = {
   education: [...PANEL_NAV.education, ...NAV.slice(1).map((g) => ({ ...g, items: g.items.map((i) => rename('education', i)) }))],
   clinic: [...PANEL_NAV.clinic, ...NAV.slice(1)],
 };
-export const menuOf = (panel: Panel): Groups => MENUS[panel];
+
+/** One colour per module, the same in the menu, on page titles and on the dashboard. */
+export const MODULE = {
+  dashboard: '#6366f1',
+  crm: '#f97316',
+  students: '#0ea5e9',
+  parents: '#ec4899',
+  staff: '#8b5cf6',
+  attendance: '#10b981',
+  academics: '#3b82f6',
+  fees: '#eab308',
+  whatsapp: '#25d366',
+  calling: '#06b6d4',
+  marketing: '#ef4444',
+  exams: '#a855f7',
+  events: '#f59e0b',
+  reports: '#14b8a6',
+  settings: '#64748b',
+  ai: '#d946ef',
+} as const;
+
+const shared = new Map(NAV.flatMap((g) => g.items).map((i) => [i.to, i]));
+const own = new Map(PANEL_NAV.education.flatMap((g) => g.items).map((i) => [i.to, i]));
+const take = (to: string, color: string, change: Partial<NavItem> = {}): NavItem => ({ ...(own.get(to) ?? shared.get(to))!, color, ...change });
+
+/** The institute layout: the same pages, grouped the way an institute works. */
+const INSTITUTE: Groups = [
+  { section: '', items: [take('', MODULE.dashboard, { label: 'Dashboard', purpose: 'How the institute is doing, and what needs you now.', limited: ['teacher', 'accountant', 'principal'] })] },
+  {
+    section: 'Conversations',
+    items: [
+      take('inbox', MODULE.whatsapp),
+      take('audience', MODULE.whatsapp),
+      take('audience/appointments', MODULE.events, { label: 'Demo & counselling slots' }),
+      take('audience/appointments/desk', MODULE.events),
+      take('reminder-flow', MODULE.whatsapp),
+      take('calling', MODULE.calling),
+      take('ai-calls', MODULE.calling),
+    ],
+  },
+  {
+    section: 'Education',
+    items: [
+      take('education/admissions', MODULE.crm, { label: 'CRM & Admissions' }),
+      take('education/students', MODULE.students, { limited: ['teacher', 'accountant', 'principal'] }),
+      { to: 'education/parents', label: 'Parents', icon: HeartHandshake, permission: 'students:manage', color: MODULE.parents, purpose: 'Families, their numbers, their children and what they owe.' },
+      take('education/attendance', MODULE.attendance, { limited: ['teacher', 'principal'] }),
+      take('education/batches', MODULE.academics, { label: 'Academics', limited: ['teacher', 'principal'] }),
+      take('fees', MODULE.fees, { label: 'Fees & Payments' }),
+      take('education/tests', MODULE.exams, { label: 'Exams & Results', icon: Trophy, limited: ['teacher', 'principal'] }),
+      { to: 'education/imports', label: 'Bulk upload', icon: Upload, hidden: true, anyOf: ['students:import', 'fees:manage', 'attendance:mark', 'members:manage'], limited: ['teacher', 'accountant', 'principal'], color: MODULE.dashboard, purpose: 'Bring in leads, students, parents, staff, fees, attendance or marks from a file.' },
+    ],
+  },
+  { section: 'Marketing', items: [take('broadcast', MODULE.marketing), take('templates', MODULE.marketing), { to: 'broadcast/campaigns', label: 'Campaigns', icon: Target, color: MODULE.marketing, also: ['campaigns'], purpose: 'Every broadcast you sent, with its results.' }] },
+  { section: 'Commerce', items: [take('catalog', MODULE.settings, { label: 'Course catalog' }), take('orders', MODULE.settings)] },
+  { section: 'Automation', items: ['auto-replies', 'flows', 'sequences', 'ads-manager', 'reminders', 'forms', 'ai', 'integrations'].map((to) => take(to, to === 'ai' ? MODULE.ai : to === 'ads-manager' ? MODULE.marketing : MODULE.staff)) },
+  {
+    section: 'Insights',
+    items: [
+      take('analytics', MODULE.reports),
+      take('education/reports', MODULE.reports, { label: 'Reports', limited: ['principal'] }),
+      { ...OVERVIEW, color: MODULE.whatsapp },
+      take('reports/message-pricing', MODULE.reports),
+    ],
+  },
+  {
+    section: 'Workspace',
+    items: [
+      take('team', MODULE.staff, { limited: ['principal'] }),
+      take('whatsapp', MODULE.whatsapp),
+      take('developer', MODULE.settings),
+      take('billing', MODULE.settings),
+      take('settings', MODULE.settings, { limited: ['teacher', 'accountant', 'principal'] }),
+      take('audit', MODULE.settings),
+      take('help', MODULE.settings),
+    ],
+  },
+];
+/** Catalog and Orders are for shops: an institute sees them only when it asks for them in Settings. */
+const INSTITUTE_PLAIN = INSTITUTE.filter((g) => g.section !== 'Commerce');
+
+/** What decides which menu a workspace has. */
+type Place = { panel: Panel; institute?: Pick<Institute, 'newUi' | 'showCatalog'> | null };
+export const menuOf = (w: Place): Groups => (w.institute?.newUi ? (w.institute.showCatalog ? INSTITUTE : INSTITUTE_PLAIN) : MENUS[w.panel]);
 
 /** Whether this person's menu has the tool. */
 export const inMenu = (item: NavItem, role: Role, permissions: Permission[]): boolean =>
-  (!item.permission || permissions.includes(item.permission)) && (!isLimitedRole(role) || !!item.limited?.includes(role));
+  (!item.permission || permissions.includes(item.permission)) && (!item.anyOf || item.anyOf.some((p) => permissions.includes(p))) && (!isLimitedRole(role) || !!item.limited?.includes(role));
 
 const tabs = (panel: Panel, list: [to: string, label: string][]) => list.map(([to, label]) => ({ item: MENUS[panel].flatMap((g) => g.items).find((i) => i.to === to)!, label }));
 /** The tools people open all day, as pills on top (and in the bottom bar on phones). */
@@ -185,8 +277,8 @@ export const TOP_TABS: Record<Panel, { item: NavItem; label: string }[]> = {
 };
 
 /** The tool a path belongs to: the longest match wins, so Appointments is not read as Audience. */
-export function currentTool(pathname: string, panel: Panel = 'general'): NavItem | null {
-  const items = MENUS[panel].flatMap((g) => g.items);
+export function currentTool(pathname: string, place: Place = { panel: 'general' }): NavItem | null {
+  const items = menuOf(place).flatMap((g) => g.items);
   const rest = /^\/w\/[^/]+\/?(.*)$/.exec(pathname)?.[1];
   if (rest === undefined) return null;
   if (!rest) return items[0]!;
