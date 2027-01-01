@@ -11,6 +11,7 @@ import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { InvoiceList } from '../fees/InvoiceList';
+import { MARKS, markLabel } from '../staff/marks';
 import { dayLabel, feeMoney, moneyStep, toMinor, todayIn, useFeeAccess } from '../fees/shared';
 import { Testimonials } from '../people/Testimonials';
 import { AdmitDialog } from './AdmitDialog';
@@ -239,8 +240,8 @@ export function StudentPage() {
             {attendance.recent.length ? (
               <ul className="flex flex-wrap gap-1.5">
                 {attendance.recent.map((a, i) => (
-                  <li key={a.day + i} className={cn('rounded-lg px-2 py-1 text-xs', a.status === 'absent' ? 'bg-red-50 text-red-700' : a.status === 'late' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700')}>
-                    {dayLabel(a.day).replace(/ \d{4}$/, '')} {tr(a.status)}
+                  <li key={a.day + i} className={cn('rounded-lg px-2 py-1 text-xs', MARKS[a.status].cell)}>
+                    {dayLabel(a.day).replace(/ \d{4}$/, '')} {markLabel(a.status)}
                   </li>
                 ))}
               </ul>

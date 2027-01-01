@@ -35,7 +35,7 @@ export interface StudentDetail {
     referredBy: { id: string; name: string } | null;
   };
   enrolments: Enrolment[];
-  attendance: { pct: number | null; recent: { day: string; status: 'present' | 'absent' | 'late' }[] };
+  attendance: { pct: number | null; recent: { day: string; status: 'present' | 'absent' | 'late' | 'half_day' | 'leave' }[] };
   tests: { id: string; name: string; day: string; maxMarks: number; marks: number | null }[];
   files: { id: string; label: string; name: string; size: number; createdAt: string }[];
   referred: { students: { id: string; name: string }[]; openEnquiries: number } | null;

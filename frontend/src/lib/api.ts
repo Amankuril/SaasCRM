@@ -250,6 +250,10 @@ export type Permission =
   | 'fees:link'
   | 'fees:manage'
   | 'finance:view'
+  | 'fees:approve'
+  | 'staff:view'
+  | 'staff:manage'
+  | 'salary:manage'
   | 'recordings:view'
   | 'students:view'
   | 'students:manage'
@@ -633,7 +637,7 @@ export interface Contact {
   lifecycleStage: LifecycleStage;
   ownerId: string | null;
   customFields: Record<string, string>;
-  consent: { status: ConsentStatus; source: string | null; updatedAt: string | null };
+  consent: { status: ConsentStatus; source: string | null; updatedAt: string | null; /** Opted out of offers only, or of everything. */ scope?: 'offers' | 'all' | null };
   source: string | null;
   attribution: { source: ChatSource; campaignId: string | null; campaignName: string | null; adTitle: string | null; at: string | null } | null;
   lastInboundAt: string | null;
@@ -1214,7 +1218,10 @@ export interface AutoReply {
 }
 
 export interface TryResult {
-  outcome: 'auto_reply' | 'flow' | 'ai' | 'none';
+  outcome: 'auto_reply' | 'flow' | 'ai' | 'parent_word' | 'none';
+  /** With parent_word: the built-in keyword that answers. */
+  word?: string;
+  label?: string;
   matchedBy?: string | null;
   matchedKeyword?: string | null;
   autoReply: AutoReply | null;

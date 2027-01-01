@@ -7,6 +7,7 @@ import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Card, LoadError, PageHeader, cn } from '../../components/ui';
 import { api, type ReminderOverview, type ReminderSetup } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { FeeReminders } from './FeeReminders';
 import { CategoryIcon, dateTime, scheduleText } from './shared';
 import { UnlockPanel } from './UnlockPanel';
 
@@ -78,6 +79,8 @@ export function RemindersPage() {
           <Alert tone="info">Date reminders are turned off on this platform. Contact support to enable them.</Alert>
         </div>
       )}
+
+      <FeeReminders />
 
       {d && d.setups.length > 0 && (
         <section className="mb-8" aria-label="Your reminders">

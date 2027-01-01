@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellRing, Copy, Link2, Pencil, Printer } from 'lucide-react';
+import { BellRing, Copy, Download, Link2, Pencil, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { confirmThen } from '../../components/confirm';
 import { Modal } from '../../components/crm';
@@ -9,6 +9,7 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
 import { Drawer, when } from '../../pages/calling/shared';
+import { ApprovalBadge, approvalText } from './Approvals';
 import { BillCollection } from './BillCollection';
 import { printReceipt } from './receipt';
 import { FeeBadge, METHOD_LABEL, dayLabel, feeMoney, fromMinor, moneyStep, toMinor, todayIn, useFeeAccess, type FeeInvoice, type FeeMethod, type InvoiceDetail } from './shared';
@@ -24,12 +25,12 @@ export function InvoiceDrawer({ id, onOpen, onClose }: { id: string; /** Opens a
   );
 }
 
-function Detail({ data: { invoice: i, payments }, onOpen }: { data: InvoiceDetail; onOpen?: (id: string) => void }) {
+function Detail({ data: { invoice: i, payments, approvals, needsApproval }, onOpen }: { data: InvoiceDetail; onOpen?: (id: string) => void }) {
   const { workspace } = useWorkspace();
   const access = useFeeAccess();
   const qc = useQueryClient();
   const toast = useToast();
-  const [dialog, setDialog] = useState<'payment' | 'refund' | 'edit' | null>(null);
+  const [dialog, setDialog] = useState<'payment' | 'refund' | 'edit' | 'cancel' | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const base = `/workspaces/${workspace.id}/fees/invoices/${i.id}`;
   const m = (n: number) => feeMoney(n, i.currency);
@@ -105,11 +106,28 @@ function Detail({ data: { invoice: i, payments }, onOpen }: { data: InvoiceDetai
           {access.manage && open && <Button variant="secondary" onClick={() => run(() => setDialog('edit'))}><Pencil className="size-4" />{' '}{tr('Edit')}</Button>}
           {access.manage && refundable > 0 && <Button variant="secondary" onClick={() => run(() => setDialog('refund'))}>{tr('Refund')}</Button>}
           {access.manage && open && refundable === 0 && (
-            <Button variant="danger" loading={cancel.isPending} onClick={() => confirmThen(tr('Cancel bill #{number}? It stays in the list as cancelled.', { number: i.number }), () => run(() => cancel.mutate()))}>{tr('Cancel bill')}</Button>
+            <Button variant="danger" loading={cancel.isPending} onClick={() => needsApproval ? run(() => setDialog('cancel')) : confirmThen(tr('Cancel bill #{number}? It stays in the list as cancelled.', { number: i.number }), () => run(() => cancel.mutate()))}>{tr('Cancel bill')}</Button>
           )}
         </div>
       )}
       {i.remindedAt && i.balance > 0 && <p className="text-xs text-slate-500">{tr('Last reminder: {date}', { date: when(i.remindedAt) })}</p>}
+
+      {approvals.length > 0 && (
+        <section>
+          <h3 className="mb-2 font-medium text-ink">{tr('Approvals')}</h3>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {approvals.map((a) => (
+              <li key={a.id} className="flex items-center gap-3 px-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-ink">{approvalText(a)}</span>
+                  <span className="block text-xs text-slate-500">{[a.reason, tr('asked by {name}', { name: a.by }), a.decidedBy && tr('answered by {name}', { name: a.decidedBy }), a.note].filter(Boolean).join(' · ')}</span>
+                </span>
+                <ApprovalBadge status={a.status} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <BillCollection invoice={i} />
 
@@ -131,6 +149,9 @@ function Detail({ data: { invoice: i, payments }, onOpen }: { data: InvoiceDetai
                 <button type="button" aria-label={tr('Print receipt {receipt}', { receipt: p.receipt })} title={tr('Print receipt')} className="shrink-0 rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={() => printReceipt(workspace.name, i, p) || toast.error(tr('Your browser blocked the receipt window. Allow pop-ups for this site and try again.'))}>
                   <Printer className="size-4" />
                 </button>
+                <button type="button" aria-label={tr('Download receipt {receipt}', { receipt: p.receipt })} title={tr('Download PDF')} className="shrink-0 rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={() => void api.download(`/workspaces/${workspace.id}/fees/payments/${p.id}/receipt.pdf`, `receipt-${p.receipt}.pdf`).catch(toast.error)}>
+                  <Download className="size-4" />
+                </button>
               </li>
             ))}
           </ul>
@@ -149,8 +170,9 @@ function Detail({ data: { invoice: i, payments }, onOpen }: { data: InvoiceDetai
         </ol>
       </section>
 
-      {(dialog === 'payment' || dialog === 'refund') && <MoneyDialog kind={dialog} invoice={i} max={dialog === 'payment' ? i.balance : refundable} onClose={() => setDialog(null)} onDone={() => (setDialog(null), setUrl(null), refresh())} />}
-      {dialog === 'edit' && <EditDialog invoice={i} onClose={() => setDialog(null)} onDone={() => (setDialog(null), setUrl(null), refresh())} />}
+      {(dialog === 'payment' || dialog === 'refund') && <MoneyDialog kind={dialog} asks={needsApproval && dialog === 'refund'} invoice={i} max={dialog === 'payment' ? i.balance : refundable} onClose={() => setDialog(null)} onDone={() => (setDialog(null), setUrl(null), refresh())} />}
+      {dialog === 'cancel' && <CancelDialog invoice={i} onClose={() => setDialog(null)} onDone={() => (setDialog(null), refresh())} />}
+      {dialog === 'edit' && <EditDialog asks={needsApproval} invoice={i} onClose={() => setDialog(null)} onDone={() => (setDialog(null), setUrl(null), refresh())} />}
     </div>
   );
 }
@@ -182,7 +204,29 @@ function Installments({ invoice, onOpen }: { invoice: FeeInvoice; onOpen?: (id: 
   );
 }
 
-function MoneyDialog({ kind, invoice: i, max, onClose, onDone }: { kind: 'payment' | 'refund'; invoice: FeeInvoice; max: number; onClose: () => void; onDone: () => void }) {
+const asksText = (): string => tr('This goes to the owner or an admin for approval first.');
+
+/** Somebody who has to ask cannot cancel a bill alone. */
+function CancelDialog({ invoice: i, onClose, onDone }: { invoice: FeeInvoice; onClose: () => void; onDone: () => void }) {
+  const { workspace } = useWorkspace();
+  const [reason, setReason] = useState('');
+  const save = useMutation({ meta: { done: tr('Sent for approval') }, mutationFn: () => api.post<InvoiceDetail>(`/workspaces/${workspace.id}/fees/invoices/${i.id}/cancel`, { reason }), onSuccess: onDone });
+  return (
+    <Modal title={tr('Cancel bill #{number}', { number: i.number })} onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+        <Alert tone="info">{asksText()}</Alert>
+        <Field label={tr('Reason')} htmlFor="fc-why" error={fieldError(save.error, 'reason')}><Input id="fc-why" required autoFocus maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        {save.error && !fieldError(save.error, 'reason') && <Alert>{errorMessage(save.error)}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>{tr('Close')}</Button>
+          <Button type="submit" loading={save.isPending}>{tr('Ask for approval')}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function MoneyDialog({ kind, asks, invoice: i, max, onClose, onDone }: { kind: 'payment' | 'refund'; /** Needs approval. */ asks: boolean; invoice: FeeInvoice; max: number; onClose: () => void; onDone: () => void }) {
   const { workspace } = useWorkspace();
   const toast = useToast();
   const today = todayIn(workspace.timezone);
@@ -194,6 +238,7 @@ function MoneyDialog({ kind, invoice: i, max, onClose, onDone }: { kind: 'paymen
   const save = useMutation({
     mutationFn: () => api.post<InvoiceDetail & { receipt?: { sent: boolean; reason?: string } | null }>(`/workspaces/${workspace.id}/fees/invoices/${i.id}/${kind}s`, { ...f, amount: toMinor(f.amount, i.currency), key, ...(refund ? { mistake } : {}) }),
     onSuccess: (r) => {
+      if (asks) return toast.success(tr('Sent for approval')), onDone();
       toast.success(mistake ? tr('Payment removed. The amount is due again.') : refund ? tr('Refund recorded.') : r.receipt?.sent ? tr('Payment recorded. Receipt sent on WhatsApp.') : tr('Payment recorded.'));
       if (r.receipt && !r.receipt.sent) toast.info(tr('The receipt was not sent: {reason}', { reason: r.receipt.reason ?? '' }));
       onDone();
@@ -228,26 +273,29 @@ function MoneyDialog({ kind, invoice: i, max, onClose, onDone }: { kind: 'paymen
             <Input id="fee-ref" maxLength={100} placeholder={tr('UPI or cheque number')} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />
           </Field>
         </div>
-        <Field label={refund ? tr('Reason (optional)') : tr('Note (optional)')} htmlFor="fee-note">
-          <Input id="fee-note" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        {asks && <Alert tone="info">{asksText()}</Alert>}
+        <Field label={asks ? tr('Reason') : refund ? tr('Reason (optional)') : tr('Note (optional)')} htmlFor="fee-note" error={err('reason')}>
+          <Input id="fee-note" required={asks} maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         </Field>
-        {save.error && !err('amount') && !err('day') && <Alert>{errorMessage(save.error)}</Alert>}
+        {save.error && !err('amount') && !err('day') && !err('reason') && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>{tr('Cancel')}</Button>
-          <Button type="submit" loading={save.isPending}>{mistake ? tr('Remove payment') : refund ? tr('Record refund') : tr('Record payment')}</Button>
+          <Button type="submit" loading={save.isPending}>{asks ? tr('Ask for approval') : mistake ? tr('Remove payment') : refund ? tr('Record refund') : tr('Record payment')}</Button>
         </div>
       </form>
     </Modal>
   );
 }
 
-function EditDialog({ invoice: i, onClose, onDone }: { invoice: FeeInvoice; onClose: () => void; onDone: () => void }) {
+function EditDialog({ asks, invoice: i, onClose, onDone }: { asks: boolean; invoice: FeeInvoice; onClose: () => void; onDone: () => void }) {
   const { workspace } = useWorkspace();
   const toast = useToast();
-  const [f, setF] = useState({ title: i.title, discount: fromMinor(i.discount, i.currency), lateFee: fromMinor(i.lateFee, i.currency), dueDate: i.dueDate });
+  const [f, setF] = useState({ title: i.title, discount: fromMinor(i.discount, i.currency), lateFee: fromMinor(i.lateFee, i.currency), dueDate: i.dueDate, reason: '' });
+  const more = toMinor(f.discount, i.currency) > i.discount;
+  const waits = asks && more;
   const save = useMutation({
-    mutationFn: () => api.patch<InvoiceDetail>(`/workspaces/${workspace.id}/fees/invoices/${i.id}`, { title: f.title, dueDate: f.dueDate, discount: toMinor(f.discount, i.currency), lateFee: toMinor(f.lateFee, i.currency) }),
-    onSuccess: () => (toast.success(tr('Bill changed.')), onDone()),
+    mutationFn: () => api.patch<InvoiceDetail>(`/workspaces/${workspace.id}/fees/invoices/${i.id}`, { title: f.title, dueDate: f.dueDate, discount: toMinor(f.discount, i.currency), lateFee: toMinor(f.lateFee, i.currency), ...(f.reason.trim() ? { reason: f.reason } : {}) }),
+    onSuccess: () => (toast.success(waits ? tr('The discount was sent for approval.') : tr('Bill changed.')), onDone()),
   });
   const err = (k: string) => fieldError(save.error, k);
   const total = i.subtotal - toMinor(f.discount, i.currency) + toMinor(f.lateFee, i.currency);
@@ -260,8 +308,10 @@ function EditDialog({ invoice: i, onClose, onDone }: { invoice: FeeInvoice; onCl
           <Field label={tr('Late fee ({currency})', { currency: i.currency })} htmlFor="fe-late" error={err('lateFee')}><Input id="fe-late" type="number" inputMode="decimal" required min={0} step={moneyStep(i.currency)} value={f.lateFee} onChange={(e) => setF({ ...f, lateFee: e.target.value })} /></Field>
         </div>
         <Field label={tr('Due date')} htmlFor="fe-due" error={err('dueDate')}><Input id="fe-due" type="date" required value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></Field>
+        {waits && <Alert tone="info">{tr('The discount goes to the owner or an admin for approval first. Other changes are saved now.')}</Alert>}
+        {more && <Field label={waits ? tr('Reason for the discount') : tr('Reason for the discount (optional)')} htmlFor="fe-why" error={err('reason')} hint={tr('For example: scholarship, brother or sister, fee waiver.')}><Input id="fe-why" required={waits} maxLength={200} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>}
         {total >= 0 && <p className="flex justify-between text-sm font-medium text-ink"><span>{tr('New total')}</span><span className="tabular-nums">{feeMoney(total, i.currency)}</span></p>}
-        {save.error && !['title', 'discount', 'lateFee', 'dueDate'].some(err) && <Alert>{errorMessage(save.error)}</Alert>}
+        {save.error && !['title', 'discount', 'lateFee', 'dueDate', 'reason'].some(err) && <Alert>{errorMessage(save.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>{tr('Cancel')}</Button>
           <Button type="submit" loading={save.isPending}>{tr('Save')}</Button>

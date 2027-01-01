@@ -13,7 +13,7 @@ import { textarea, type AiConfig, type AiVersionRow, type Studio } from './share
 type Version = 'draft' | 'live';
 
 /** `saveDraft`: what is typed but not saved yet is tested too. */
-export function TestTab({ studio, saveDraft }: { studio: Studio; saveDraft: () => Promise<unknown> }) {
+export function TestTab({ studio, saveDraft, onFix }: { studio: Studio; saveDraft: () => Promise<unknown>; /** Teaches the right answer to this question. */ onFix?: (question: string) => void }) {
   const { workspace } = useWorkspace();
   const [question, setQuestion] = useState('');
   const [version, setVersion] = useState<Version>('draft');
@@ -46,7 +46,7 @@ export function TestTab({ studio, saveDraft }: { studio: Studio; saveDraft: () =
               <div className={cn('max-w-[85%] rounded-xl rounded-tl-sm px-3 py-2 text-sm shadow-sm', d.outcome === 'answered' ? 'bg-brand-100' : 'border border-amber-200 bg-amber-50')}>
                 {d.outcome === 'answered' ? <p className="whitespace-pre-wrap">{d.answer}</p> : <p className="font-medium text-amber-800">Hands over to your team</p>}
                 {d.outcome !== 'answered' && d.reason && <p className="mt-1 text-xs text-slate-600">{d.reason}</p>}
-                <p className="mt-1 text-xs text-slate-500">{d.sources.length ? `Source: ${d.sources.map((s) => s.title).join(', ')}` : 'No source used'}. {v === 'draft' ? 'Draft' : 'Live version'}.</p>
+                <p className="mt-1 text-xs text-slate-500">{d.sources.length ? `Source: ${d.sources.map((s) => s.title).join(', ')}` : 'No source used'}. {v === 'draft' ? 'Draft' : 'Live version'}.{onFix && <>{' '}<button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => onFix(q)}>Correct this answer</button></>}</p>
               </div>
             </div>
           </div>

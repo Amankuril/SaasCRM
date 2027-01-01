@@ -1,7 +1,7 @@
 import { t as tr } from '../../lib/i18n';
 import { dayLabel } from './shared';
 
-export type StepKey = 'before' | 'due' | 'after' | 'call' | 'owner';
+export type StepKey = 'before' | 'due' | 'after' | 'call' | 'owner' | 'early' | 'late';
 export interface ReminderRun {
   id: string;
   invoiceId: string;

@@ -10,9 +10,10 @@ import { api, type AiSettings } from '../lib/api';
 import { KnowledgeTab } from './ai/KnowledgeTab';
 import { QuestionsTab, TestTab, VersionsTab } from './ai/ReviewTabs';
 import { BehaviourTab, ProfileTab } from './ai/SettingsTabs';
+import { TrainTab } from './ai/TrainTab';
 import { useStudio, type AiConfig, type AiMode, type Studio } from './ai/shared';
 
-const TABS = ['profile', 'knowledge', 'behaviour', 'test', 'questions', 'versions'] as const;
+const TABS = ['train', 'profile', 'knowledge', 'behaviour', 'test', 'questions', 'versions'] as const;
 type Tab = (typeof TABS)[number];
 const MODES: { value: AiMode; label: string; text: string }[] = [
   { value: 'off', label: 'Off', text: 'The assistant does nothing.' },
@@ -47,7 +48,9 @@ function StudioPage({ studio, settings, provider }: { studio: Studio; settings: 
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab') as Tab;
-  const tab = TABS.includes(asked) ? asked : 'profile';
+  // The institute design starts with the training page, the earlier one where it always did.
+  const first: Tab = workspace.institute?.newUi ? 'train' : 'profile';
+  const tab = TABS.includes(asked) ? asked : first;
   const base = `/workspaces/${workspace.id}/ai`;
   /** Only what was typed here and not saved yet. */
   const [typed, setTyped] = useState<Partial<AiConfig>>({});
@@ -159,8 +162,9 @@ function StudioPage({ studio, settings, provider }: { studio: Studio; settings: 
         <Tabs
           label="AI agent"
           value={tab}
-          onChange={(v) => setParams(v === 'profile' ? {} : { tab: v }, { replace: true })}
+          onChange={(v) => setParams(v === first ? {} : { tab: v }, { replace: true })}
           tabs={[
+            { value: 'train', label: 'Train' },
             { value: 'profile', label: 'Business profile' },
             { value: 'knowledge', label: 'Knowledge' },
             { value: 'behaviour', label: 'Behaviour' },
@@ -171,6 +175,7 @@ function StudioPage({ studio, settings, provider }: { studio: Studio; settings: 
         />
       </div>
       <fieldset disabled={!editable} className="min-w-0">
+        {tab === 'train' && <TrainTab studio={studio} form={form} set={set} error={error} saveDraft={saveTyped} />}
         {tab === 'profile' && <ProfileTab form={form} set={set} error={error} studio={studio} />}
         {tab === 'behaviour' && <BehaviourTab form={form} set={set} error={error} studio={studio} settings={settings} provider={provider} />}
         {tab === 'knowledge' && <KnowledgeTab />}

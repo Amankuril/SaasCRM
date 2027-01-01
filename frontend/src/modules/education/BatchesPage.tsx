@@ -184,19 +184,26 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
   const teachers = useStaff().data?.teachers ?? [];
   const [f, setF] = useState({ courseId: batch?.course.id ?? '', name: batch?.name ?? '', teacherId: batch?.teacher?.id ?? '', room: batch?.room ?? '', seats: String(batch?.seats ?? 30), startDate: batch?.startDate ?? todayIn(tz), endDate: batch?.endDate ?? '' });
   const [slots, setSlots] = useState<Slot[]>(batch?.slots ?? []);
+  const [notify, setNotify] = useState(false);
+  const toast = useToast();
+  // Parents need to know when, where or with whom the class is from now on.
+  const moved = !!batch && (JSON.stringify(slots) !== JSON.stringify(batch.slots) || f.room !== batch.room || f.teacherId !== (batch.teacher?.id ?? ''));
   const save = useMutation({
     meta: { done: tr('Batch saved') },
     mutationFn: async (): Promise<boolean> => {
+      const report = ({ told }: { told?: { sent: number; failed: number; reason: string | null } | null }) => {
+        if (told) toast.info([tr('Class message: {sent} sent, {failed} not sent.', { sent: told.sent, failed: told.failed }), told.reason].filter(Boolean).join(' '));
+      };
       const send = (allowClash: boolean) => {
-        const body = { ...f, teacherId: f.teacherId || null, endDate: f.endDate || null, seats: Number(f.seats), slots, allowClash };
-        return batch ? api.patch(`${base}/batches/${batch.id}`, body) : api.post(`${base}/batches`, body);
+        const body = { ...f, teacherId: f.teacherId || null, endDate: f.endDate || null, seats: Number(f.seats), slots, allowClash, ...(moved && notify ? { notify: true } : {}) };
+        return batch ? api.patch<{ told?: { sent: number; failed: number; reason: string | null } | null }>(`${base}/batches/${batch.id}`, body) : api.post<{ told?: null }>(`${base}/batches`, body);
       };
       try {
-        await send(false);
+        report(await send(false));
       } catch (err) {
         if (!(err instanceof ApiError) || err.code !== 'TIMETABLE_CLASH') throw err;
         if (!(await askFirst(tr('Save with a timetable clash? {message}', { message: err.message }), tr('Save anyway')))) throw new Error('Not saved. Change the time, teacher or room.');
-        await send(true);
+        report(await send(true));
       }
       return true;
     },
@@ -270,6 +277,11 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
           </Button>
           {fieldError(save.error, 'slots') && <p className="text-xs text-red-600">{fieldError(save.error, 'slots')}</p>}
         </div>
+        {moved && (
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-1" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> {tr('Tell the parents and the teacher about this change on WhatsApp')}
+          </label>
+        )}
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button type="button" variant="secondary" onClick={onClose}>

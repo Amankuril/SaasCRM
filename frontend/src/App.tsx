@@ -115,6 +115,7 @@ import { SheetSetupPage } from './pages/integrations/SheetSetupPage';
 import { SheetDataPage } from './pages/integrations/SheetDataPage';
 import { ReminderFlowPage } from './pages/reminderflow/ReminderFlowPage';
 import { RemindersPage } from './pages/reminders/RemindersPage';
+import { ScheduledPage } from './pages/ScheduledPage';
 import { ReminderTypePage } from './pages/reminders/ReminderTypePage';
 import { ReminderSetupPage } from './pages/reminders/ReminderSetupPage';
 import { SessionReplacedDialog, SingleTabGuard } from './auth/SessionGuards';
@@ -271,6 +272,7 @@ export function App() {
         </Route>
         <Route path="reminder-flow" element={<ReminderFlowPage />} />
         <Route path="reminders" element={<RemindersPage />} />
+        <Route path="scheduled" element={<ScheduledPage />} />
         <Route path="reminders/type/:categoryKey" element={<ReminderTypePage />} />
         <Route path="reminders/:setupId" element={<ReminderSetupPage />} />
         <Route path="forms" element={<FormsListPage />} />

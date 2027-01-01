@@ -14,9 +14,10 @@ const ICON = { faq: MessageSquareText, text: BookOpen, file: FileText, url: Glob
 const STATUS = { processing: ['Processing', 'amber'], ready: ['Ready', 'green'], failed: ['Failed', 'red'] } as const;
 const EMPTY = { question: '', answer: '', title: '', content: '', url: '' };
 /** Some systems report no type, or a spreadsheet type, for a CSV file. */
-const typeOf = (f: File): string => (/\.pdf$/i.test(f.name) ? 'application/pdf' : /\.csv$/i.test(f.name) ? 'text/csv' : 'text/plain');
+const typeOf = (f: File): string => (/\.pdf$/i.test(f.name) ? 'application/pdf' : /\.csv$/i.test(f.name) ? 'text/csv' : /\.xlsx$/i.test(f.name) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : /\.docx$/i.test(f.name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain');
 
-export function KnowledgeTab() {
+/** `stacked`: the list below the form, for a narrow column. */
+export function KnowledgeTab({ stacked = false }: { stacked?: boolean }) {
   const { workspace, can } = useWorkspace();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -48,9 +49,9 @@ export function KnowledgeTab() {
   const set = (patch: Partial<typeof EMPTY>) => setForm({ ...form, ...patch });
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
+    <div className={cn('grid grid-cols-1 items-start gap-6', !stacked && 'lg:grid-cols-5')}>
       {editable && (
-        <Card className="space-y-4 p-5 lg:col-span-2">
+        <Card className={cn('space-y-4 p-5', !stacked && 'lg:col-span-2')}>
           <h2 className="text-sm font-semibold text-ink">Add knowledge</h2>
           <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
             {KINDS.map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); add.reset(); }} className={cn('min-h-8 flex-1 px-2 text-sm', segment(kind === k))}>{l}</button>)}
@@ -69,8 +70,8 @@ export function KnowledgeTab() {
             </>
           )}
           {kind === 'file' && (
-            <Field label="Brochure, fee list or price list" htmlFor="kf" hint="PDF, CSV or text file, up to 8 MB. Do not upload files with customer or patient details.">
-              <input key={file ? 'f' : 'none'} id="kf" type="file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium" onChange={(e) => e.target.files?.[0] && setFile(e.target.files[0])} />
+            <Field label="Brochure, fee list or price list" htmlFor="kf" hint="PDF, Word, Excel, CSV or text file, up to 8 MB. Do not upload files with customer or patient details.">
+              <input key={file ? 'f' : 'none'} id="kf" type="file" accept=".pdf,.docx,.xlsx,.csv,.txt" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium" onChange={(e) => e.target.files?.[0] && setFile(e.target.files[0])} />
               {file && <p className="text-xs text-slate-600">{file.name}</p>}
             </Field>
           )}
@@ -81,7 +82,7 @@ export function KnowledgeTab() {
           <p className="text-xs text-slate-500">New knowledge is used at once, also by the assistant customers talk to.</p>
         </Card>
       )}
-      <Card className={editable ? 'lg:col-span-3' : 'lg:col-span-5'}>
+      <Card className={stacked ? 'max-h-[36rem] overflow-y-auto' : editable ? 'lg:col-span-3' : 'lg:col-span-5'}>
         {list.isPending ? (
           <Spinner />
         ) : list.error ? (

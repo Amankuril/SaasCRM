@@ -26,6 +26,10 @@ const AttendancePage = lazy(() => loadPage(() => import('./AttendancePage')).the
 const TestsPage = lazy(() => loadPage(() => import('./TestsPage')).then((m) => ({ default: m.TestsPage })));
 const ReportsPage = lazy(() => loadPage(() => import('./ReportsPage')).then((m) => ({ default: m.ReportsPage })));
 
+const StaffPage = lazy(() => loadPage(() => import('../staff/StaffPage')).then((m) => ({ default: m.StaffPage })));
+const StaffMember = lazy(() => loadPage(() => import('../staff/StaffMember')).then((m) => ({ default: m.StaffMember })));
+const MyPage = lazy(() => loadPage(() => import('../staff/MyPage')).then((m) => ({ default: m.MyPage })));
+
 const PAGES: { path: string; needs: Permission | Permission[]; Page: React.ComponentType }[] = [
   { path: 'parents', needs: 'students:manage', Page: ParentsPage },
   { path: 'imports', needs: ['students:import', 'fees:manage', 'attendance:mark', 'members:manage'], Page: ImportsPage },
@@ -36,6 +40,9 @@ const PAGES: { path: string; needs: Permission | Permission[]; Page: React.Compo
   { path: 'attendance', needs: 'attendance:mark', Page: AttendancePage },
   { path: 'tests', needs: 'attendance:mark', Page: TestsPage },
   { path: 'reports', needs: 'batches:manage', Page: ReportsPage },
+  { path: 'staff', needs: 'staff:view', Page: StaffPage },
+  { path: 'staff/:staffId', needs: 'staff:view', Page: StaffMember },
+  { path: 'me', needs: 'workspace:read', Page: MyPage },
 ];
 
 export function EducationPages() {

@@ -3,8 +3,8 @@ import { t as tr } from '../../lib/i18n';
 import { useWorkspace } from '../../layouts/workspaceContext';
 
 export type FeeStatus = 'open' | 'partial' | 'paid' | 'cancelled' | 'refunded';
-export type FeeMethod = 'cash' | 'upi' | 'card' | 'bank' | 'online';
-export const METHOD_LABEL: Record<FeeMethod, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer', online: 'Online' };
+export type FeeMethod = 'cash' | 'upi' | 'card' | 'bank' | 'online' | 'cheque';
+export const METHOD_LABEL: Record<FeeMethod, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer', online: 'Online', cheque: 'Cheque' };
 
 /** Amounts are in the currency's smallest unit (paise). */
 export interface FeeInvoice {
@@ -51,7 +51,31 @@ export interface FeePayment {
   by: string | null;
   createdAt: string;
 }
+/** A discount, refund or cancellation that needs somebody else's yes. */
+export interface FeeApproval {
+  id: string;
+  kind: 'discount' | 'refund' | 'cancel';
+  invoiceId: string;
+  subjectName: string;
+  title: string;
+  number: number | null;
+  amount: number;
+  was: number;
+  /** The amount, written out. */
+  text: string;
+  mistake: boolean;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  by: string;
+  at: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string;
+}
 export interface InvoiceDetail {
+  approvals: FeeApproval[];
+  /** This person has to ask before a discount, refund or cancellation. */
+  needsApproval: boolean;
   invoice: FeeInvoice;
   payments: FeePayment[];
 }

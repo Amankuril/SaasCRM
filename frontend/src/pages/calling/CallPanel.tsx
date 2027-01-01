@@ -147,10 +147,10 @@ export function OutcomeForm({ call, onDone }: { call: { id: string; contactId: s
   const [note, setNote] = useState(call.outcomeNote ?? '');
   const [due, setDue] = useState('');
   const save = useMutation({
-    mutationFn: () => api.put(`${callingBase(workspace.id)}/calls/${call.id}/outcome`, { outcome, note, followUpAt: due ? new Date(due).toISOString() : null }),
-    onSuccess: () => {
+    mutationFn: () => api.put<{ next?: string | null }>(`${callingBase(workspace.id)}/calls/${call.id}/outcome`, { outcome, note, followUpAt: due ? new Date(due).toISOString() : null }),
+    onSuccess: (r) => {
       for (const key of ['rm-calls', 'rm-leads', 'rm-lead', 'rm-followups', 'rm-reports']) void qc.invalidateQueries({ queryKey: [key, workspace.id] });
-      toast.success('Outcome saved.');
+      toast.success(['Outcome saved.', r.next].filter(Boolean).join(' '));
       onDone();
     },
   });

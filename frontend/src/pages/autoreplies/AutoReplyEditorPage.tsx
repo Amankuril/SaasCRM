@@ -3,6 +3,7 @@ import { Info, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader';
+import { useToast } from '../../components/feedback';
 import { MediaInput, TemplateExtrasFields, emptyExtras, extrasPreview } from '../../components/TemplateSendFields';
 import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Button, cn, errorMessage, fieldError, Input, Select, Spinner, Toggle } from '../../components/ui';
@@ -143,6 +144,7 @@ function Editor({ rule }: { rule?: AutoReply }) {
   };
 
   const fallbackName = draft.match === 'event' ? EVENT_LABEL[draft.event] : (draft.keywords[0] ?? '');
+  const toast = useToast();
   const save = useMutation({
     mutationFn: () => {
       const body = {
@@ -155,10 +157,12 @@ function Editor({ rule }: { rule?: AutoReply }) {
         cooldownMinutes: draft.cooldownMinutes,
         action: { type: draft.actionType, config: clean(config) },
       };
-      return rule ? api.put<{ autoReply: AutoReply }>(`/workspaces/${workspace.id}/auto-replies/${rule.id}`, body) : api.post<{ autoReply: AutoReply }>(`/workspaces/${workspace.id}/auto-replies`, body);
+      return rule ? api.put<{ autoReply: AutoReply; warnings?: string[] }>(`/workspaces/${workspace.id}/auto-replies/${rule.id}`, body) : api.post<{ autoReply: AutoReply; warnings?: string[] }>(`/workspaces/${workspace.id}/auto-replies`, body);
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
+      for (const w of r.warnings ?? []) toast.info(w);
       void queryClient.invalidateQueries({ queryKey: ['auto-replies', workspace.id] });
+      void queryClient.invalidateQueries({ queryKey: ['panel-automations', workspace.id] });
       navigate(listPath);
     },
   });

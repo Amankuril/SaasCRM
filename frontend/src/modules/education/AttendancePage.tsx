@@ -1,27 +1,31 @@
 import { useMutation } from '@tanstack/react-query';
-import { Check, UserCheck, X } from 'lucide-react';
+import { Check, CheckCheck, Download, UserCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useToast } from '../../components/feedback';
 import { Alert, Button, Card, EmptyState, Input, LoadError, PageHeader, Select, Spinner, Tabs, cn, errorMessage } from '../../components/ui';
 import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { dayLabel, todayIn } from '../fees/shared';
+import { MARKS, MARK_KEYS, MonthGrid, markLabel, monthOf, type Mark as Status } from '../staff/marks';
 import { AttendancePct, SendReport, useBatches, useEdu, useEducation, whenLabel, type StudentMessage } from './shared';
 
-type Status = 'present' | 'absent' | 'late';
 interface Sheet {
   day: string;
   today: string;
   taken: { by: string | null; at: string } | null;
+  /** Corrections after the first save, newest first. */
+  changes: { at: string; studentId: string; from: Status | null; to: Status; by: string | null }[];
   students: { id: string; name: string; number: number; status: Status | null; alerted: boolean }[];
 }
 
 export function AttendancePage() {
   const { tz, home, teacher } = useEducation();
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState<'mark' | 'low'>('mark');
+  const [tab, setTab] = useState<'mark' | 'month' | 'low'>('mark');
   const today = todayIn(tz);
   const [day, setDay] = useState(today);
+  const [month, setMonth] = useState(monthOf(today));
   const batches = useBatches();
   const list = batches.data?.batches ?? [];
   // Without a choice: the first batch with a class today.
@@ -32,7 +36,7 @@ export function AttendancePage() {
     <>
       <PageHeader title={tr('Attendance')} />
       <div className="mb-4">
-        <Tabs label={tr('Attendance')} value={tab} onChange={setTab} tabs={[{ value: 'mark', label: tr('Mark') }, { value: 'low', label: tr('Low attendance') }]} />
+        <Tabs label={tr('Attendance')} value={tab} onChange={setTab} tabs={[{ value: 'mark', label: tr('Mark') }, { value: 'month', label: tr('Month') }, { value: 'low', label: tr('Low attendance') }]} />
       </div>
       {tab === 'low' ? (
         <Low />
@@ -57,9 +61,13 @@ export function AttendancePage() {
                 </option>
               ))}
             </Select>
-            <Input type="date" className="w-auto" aria-label={tr('Day')} max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            {tab === 'month' ? (
+              <Input type="month" className="w-auto" aria-label={tr('Month')} max={monthOf(today)} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+            ) : (
+              <Input type="date" className="w-auto" aria-label={tr('Day')} max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            )}
           </div>
-          <MarkSheet key={`${batchId}:${day}`} batchId={batchId} day={day} />
+          {tab === 'month' ? <MonthSheet batchId={batchId} month={month} /> : <MarkSheet key={`${batchId}:${day}`} batchId={batchId} day={day} />}
         </>
       )}
     </>
@@ -74,7 +82,7 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
   const [alert, setAlert] = useState(true);
   const statusOf = (s: Sheet['students'][number]): Status => changes[s.id] ?? s.status ?? 'present';
   const save = useMutation({
-    mutationFn: (students: Sheet['students']) => api.put<{ present: number; absent: number; messages: StudentMessage[]; alertsSkipped: boolean }>(`${base}/attendance`, { batchId, day, alert, marks: students.map((s) => ({ studentId: s.id, status: statusOf(s) })) }),
+    mutationFn: (students: Sheet['students']) => api.put<{ present: number; absent: number; leave: number; messages: StudentMessage[]; corrections: StudentMessage[]; alertsSkipped: boolean }>(`${base}/attendance`, { batchId, day, alert, marks: students.map((s) => ({ studentId: s.id, status: statusOf(s) })) }),
     onSuccess: async () => {
       await q.refetch();
       setChanges({});
@@ -83,7 +91,7 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
   });
   if (q.isPending) return <Spinner />;
   if (q.error) return <LoadError error={q.error} what={tr('this batch')} onRetry={() => void q.refetch()} />;
-  const { students, taken } = q.data;
+  const { students, taken, changes: log } = q.data;
   if (!students.length)
     return (
       <Card>
@@ -91,6 +99,7 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
       </Card>
     );
   const absent = students.filter((s) => statusOf(s) === 'absent').length;
+  const leave = students.filter((s) => statusOf(s) === 'leave').length;
   const mark = (id: string, to: Status) => (save.reset(), setChanges({ ...changes, [id]: to }));
   const dirty = !taken || students.some((s) => statusOf(s) !== s.status);
   const isToday = day === q.data.today;
@@ -102,9 +111,10 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
       {save.data && (
         <>
           <Alert tone="success">
-            {tr('Attendance saved: {present} present, {absent} absent.', { present: save.data.present, absent: save.data.absent })}{save.data.alertsSkipped && ` ${tr('Parents are only told on the same day, so no messages were sent.')}`}
+            {tr('Attendance saved: {present} present, {absent} absent.', { present: save.data.present, absent: save.data.absent })}{save.data.leave > 0 && ` ${tr('{n} on leave.', { n: save.data.leave })}`}{save.data.alertsSkipped && ` ${tr('Parents are only told on the same day, so no messages were sent.')}`}
           </Alert>
           <SendReport messages={save.data.messages} what={tr('Absent alert')} />
+          <SendReport messages={save.data.corrections} what={tr('Correction')} />
         </>
       )}
       {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
@@ -114,21 +124,36 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
             const status = statusOf(s);
             const out = status === 'absent';
             return (
-              <li key={s.id} className={cn('flex items-stretch', out && 'bg-red-50')}>
-                <button type="button" disabled={!may} aria-pressed={out} aria-label={`${s.name}: ${tr(status === 'late' ? 'Late' : status === 'absent' ? 'Absent' : 'Present')}`} onClick={() => mark(s.id, out ? 'present' : 'absent')} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left">
-                  <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-white', out ? 'bg-red-600' : status === 'late' ? 'bg-amber-500' : 'bg-emerald-600')}>{out ? <X className="size-4" /> : <Check className="size-4" />}</span>
+              <li key={s.id} className={cn('flex items-center', out && 'bg-red-50')}>
+                <button type="button" disabled={!may} aria-pressed={out} aria-label={`${s.name}: ${markLabel(status)}`} onClick={() => mark(s.id, out ? 'present' : 'absent')} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left">
+                  <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white', MARKS[status].solid)}>{out ? <X className="size-4" /> : status === 'present' ? <Check className="size-4" /> : MARKS[status].short}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-ink">{s.name}</span>
                     <span className="block text-xs text-slate-500">
-                      {status === 'present' ? tr('Present') : out ? tr('Absent') : tr('Late')}
+                      {markLabel(status)}
                       {s.alerted && ` ${tr('· parent was told')}`}
                     </span>
                   </span>
                 </button>
-                {may && !out && (
-                  <button type="button" aria-pressed={status === 'late'} onClick={() => mark(s.id, status === 'late' ? 'present' : 'late')} className={cn('m-2 rounded-lg px-3 text-xs font-medium', status === 'late' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600')}>
-                    {tr('Late')}
-                  </button>
+                {may && (
+                  <>
+                    <span className="mr-3 hidden gap-1.5 md:flex">
+                      {(['late', 'half_day', 'leave'] as const).map((k) => (
+                        <button key={k} type="button" aria-pressed={status === k} onClick={() => mark(s.id, status === k ? 'present' : k)} className={cn('min-h-9 rounded-lg px-3 text-xs font-medium', status === k ? cn(MARKS[k].solid, 'text-white') : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}>
+                          {markLabel(k)}
+                        </button>
+                      ))}
+                    </span>
+                    <span className="mr-3 w-28 shrink-0 md:hidden">
+                      <Select aria-label={tr('{name}: attendance', { name: s.name })} value={status} onChange={(e) => mark(s.id, e.target.value as Status)}>
+                        {MARK_KEYS.map((k) => (
+                          <option key={k} value={k}>
+                            {markLabel(k)}
+                          </option>
+                        ))}
+                      </Select>
+                    </span>
+                  </>
                 )}
               </li>
             );
@@ -139,7 +164,8 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
         <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-surface p-3 shadow-lg">
           <div className="text-sm">
             <p className="font-medium text-ink">
-              {tr('{x} present, {absent} absent', { x: students.length - absent, absent })}
+              {tr('{x} present, {absent} absent', { x: students.length - absent - leave, absent })}
+              {leave > 0 && `, ${tr('{n} on leave', { n: leave })}`}
             </p>
             {isToday && (
               <label className="flex items-center gap-2 text-xs text-slate-600">
@@ -147,12 +173,52 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
               </label>
             )}
           </div>
-          <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(students)}>
-            {taken ? (dirty ? tr('Save changes') : tr('Saved')) : tr('Save attendance')}
-          </Button>
+          <span className="flex gap-2">
+            {students.some((s) => statusOf(s) !== 'present') && (
+              <Button variant="secondary" onClick={() => (save.reset(), setChanges(Object.fromEntries(students.map((s) => [s.id, 'present' as const]))))}>
+                <CheckCheck className="size-4" /> {tr('All present')}
+              </Button>
+            )}
+            <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(students)}>
+              {taken ? (dirty ? tr('Save changes') : tr('Saved')) : tr('Save attendance')}
+            </Button>
+          </span>
         </div>
       )}
+      {log.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium text-slate-700">{tr('Corrections ({n})', { n: log.length })}</summary>
+          <ul className="mt-2 space-y-1 text-slate-600">
+            {log.map((c, i) => (
+              <li key={i}>
+                {tr('{name}: {from} to {to}', { name: students.find((s) => s.id === c.studentId)?.name ?? tr('Student'), from: c.from ? markLabel(c.from) : tr('Not marked'), to: markLabel(c.to) })} <span className="text-xs text-slate-500">{[c.by, whenLabel(c.at, tz)].filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
+  );
+}
+
+function MonthSheet({ batchId, month }: { batchId: string; month: string }) {
+  const { base } = useEducation();
+  const toast = useToast();
+  const search = new URLSearchParams({ batchId, month });
+  const q = useEdu<{ days: string[]; students: { id: string; name: string; marks: (Status | null)[]; present: number; absent: number; leave: number; percent: number | null }[] }>(`/attendance/month?${search}`);
+  const file = useMutation({ mutationFn: () => api.download(`${base}/attendance/month.xlsx?${search}`, `attendance-${month}.xlsx`), onError: toast.error });
+  if (q.isPending) return <Spinner />;
+  if (q.error) return <LoadError error={q.error} what={tr('this month')} onRetry={() => void q.refetch()} />;
+  const { days, students } = q.data;
+  return (
+    <>
+      {days.length > 0 && (
+        <Button variant="secondary" className="mb-3" loading={file.isPending} onClick={() => file.mutate()}>
+          <Download className="size-4" /> {tr('Download Excel')}
+        </Button>
+      )}
+      <MonthGrid days={days} totals={tr('Attended')} rows={students.map((s) => ({ id: s.id, name: s.name, marks: Object.fromEntries(s.marks.flatMap((m, i) => (m ? [[days[i]!, m]] : []))), totals: s.percent === null ? '–' : `${s.percent}%` }))} />
+    </>
   );
 }
 
