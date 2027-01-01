@@ -9,6 +9,7 @@ import { autoReply, getAgent } from '../ai/ai.service.js';
 import { CampaignRecipient } from '../campaigns/campaign.model.js';
 import { fieldValue, resolveVariables, type VariableSpec } from '../campaigns/campaign.service.js';
 import { Contact, type ContactDoc } from '../contacts/contact.model.js';
+import { refuses } from '../contacts/consent.js';
 import { contactPayload } from '../developer/serializers.js';
 import { emitEvent } from '../developer/webhook.service.js';
 import { startExecution } from '../flows/engine.js';
@@ -301,7 +302,7 @@ async function runAction(workspace: WorkspaceDoc, contact: ContactDoc, rule: Aut
       return true;
     case 'unsubscribe': {
       await send({ type: 'text', to, text: p(action.config.text) });
-      const before = await Contact.findOneAndUpdate({ _id: contact._id, workspaceId: workspace._id }, { consent: { status: 'opted_out', source: 'auto_reply', updatedAt: new Date() } });
+      const before = await Contact.findOneAndUpdate({ _id: contact._id, workspaceId: workspace._id }, { consent: { status: 'opted_out', scope: refuses(contact, 'service') ? 'all' : 'offers', source: 'auto_reply', updatedAt: new Date() } });
       if (before?.consent?.status !== 'opted_out') {
         await publishDomainEvents(workspace._id, [{ type: 'contact.opted_out', contactId: String(contact._id) }]);
         await emitEvent(workspace._id, 'contact.opted_out', async () => ({ contact: await contactPayload(workspace._id, contact._id), source: 'auto_reply' }));

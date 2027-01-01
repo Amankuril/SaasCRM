@@ -6,7 +6,8 @@ import { parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { checkBranch } from './institute.routes.js';
-import { batchScope, byId, changed, daySchema, idSchema, invalid, isTeacher, loadBatch, loadCourse, moneySchema, namesOf, staffWith } from './access.js';
+import { batchScope, byId, changed, daySchema, idSchema, invalid, isTeacher, loadBatch, loadCourse, moneySchema, namesOf, staffWith, teaches } from './access.js';
+import { tellBatch } from './notify.service.js';
 import { endEnrolment } from './admission.service.js';
 import { Batch, Course, Enquiry, Enrolment, Student, type BatchDoc, type CourseDoc } from './education.model.js';
 import { attendancePct } from './attendance.service.js';
@@ -22,7 +23,7 @@ const courseSchema = z.object({ name: z.string().trim().min(1, 'Enter a name.').
 
 courseRouter.get('/', requirePermission('students:view'), async (req, res) => {
   const workspaceId = req.workspace!._id;
-  const mine = isTeacher(req) ? { _id: { $in: await Batch.distinct('courseId', { workspaceId, teacherId: req.user!._id }) } } : {};
+  const mine = isTeacher(req) ? { _id: { $in: await Batch.distinct('courseId', { workspaceId, ...teaches(req) }) } } : {};
   const courses = await Course.find({ workspaceId, ...mine }).sort({ active: -1, name: 1 }).limit(500);
   res.json({ courses: courses.map((c) => toCourse(c, !isTeacher(req))) });
 });
@@ -153,7 +154,7 @@ batchRouter.get('/:batchId', requirePermission('students:view'), async (req, res
 });
 
 batchRouter.patch('/:batchId', requirePermission('batches:manage'), async (req, res) => {
-  const { allowClash, courseId, seats, ...input } = parse(batchSchema.partial(), req.body);
+  const { allowClash, courseId, seats, notify, ...input } = parse(batchSchema.partial().extend({ /** Tell the parents and the teacher what changed, in one message. */ notify: z.boolean().optional() }), req.body);
   const workspaceId = req.workspace!._id;
   const batch = await loadBatch(req, req.params.batchId);
   if (batch.status === 'closed') throw conflict('BATCH_CLOSED', 'This batch is closed.');
@@ -162,6 +163,7 @@ batchRouter.patch('/:batchId', requirePermission('batches:manage'), async (req, 
     if (await Enrolment.exists({ workspaceId, batchId: batch._id })) throw invalid('courseId', 'This batch already has students, so its course cannot change.');
     batch.courseId = new Types.ObjectId(courseId);
   }
+  const old = { slots: batch.slots.map((s) => ({ day: s.day, start: s.start, end: s.end })), room: batch.room, teacherId: batch.teacherId };
   batch.set(input);
   await check(req, { teacherId: batch.isModified('teacherId') ? input.teacherId : null, allowClash }, batch, batch._id);
   if (seats !== undefined && seats !== batch.seats) {
@@ -170,7 +172,19 @@ batchRouter.patch('/:batchId', requirePermission('batches:manage'), async (req, 
   }
   await batch.save();
   changed(req);
-  res.json({ batch: (await serializeBatches(workspaceId, [(await Batch.findOne({ _id: batch._id, workspaceId }))!]))[0] });
+  let told = null;
+  if (notify) {
+    const key = (s: { day: number; start: string; end: string }) => `${s.day}-${s.start}-${s.end}`;
+    const slots = batch.slots.map(key).sort().join() !== old.slots.map(key).sort().join();
+    const teacherName = String(old.teacherId) !== String(batch.teacherId) && batch.teacherId ? (await namesOf([batch.teacherId])).get(String(batch.teacherId)) : null;
+    const change = [
+      slots && (batch.slots.length ? `New timetable: ${[...batch.slots].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start)).map((s) => `${DAYS[s.day]!.slice(0, 3)} ${s.start}-${s.end}`).join(', ')}` : 'There are no regular classes at the moment'),
+      batch.room !== old.room && batch.room && `Room: ${batch.room}`,
+      teacherName && `Teacher: ${teacherName}`,
+    ].filter(Boolean).join('. ');
+    if (change) told = await tellBatch(req.workspace!, batch, change, `edu-change:${String(batch._id)}:${batch.updatedAt.getTime()}`);
+  }
+  res.json({ batch: (await serializeBatches(workspaceId, [(await Batch.findOne({ _id: batch._id, workspaceId }))!]))[0], ...(told ? { told } : {}) });
 });
 
 /** Ends the batch: its students completed the course and can join the next one. */

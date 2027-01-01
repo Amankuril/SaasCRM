@@ -66,7 +66,15 @@ export async function sendAwayMessage(workspaceId: Types.ObjectId, contact: Cont
 /** The customer's text is one of the business's own "stop" words. */
 export const isOptOutWord = (rules: MessagingRules, text: string) => rules.optOut.words.some((w) => w.toLowerCase() === text.trim().replace(/[.!]+$/, '').trim().toLowerCase());
 
-export const confirmOptOut = (workspace: WorkspaceDoc, contact: ContactDoc, messageId: string) => reply(workspace, contact, messagingRules(workspace).optOut.text, `optout:${messageId}`);
+export const confirmOptOut = (workspace: WorkspaceDoc, contact: ContactDoc, messageId: string, all = false) => reply(workspace, contact, all ? 'You will not get any more messages from us. Reply START to get them again.' : messagingRules(workspace).optOut.text, `optout:${messageId}`);
+
+/** When the business opens next, or null without working hours. Looked for in steps of 15 minutes. */
+export function nextOpening(hours: MessagingRules['hours'], timeZone: string, now = new Date()): Date | null {
+  if (!hours.enabled) return null;
+  const step = 15 * 60_000;
+  for (let t = Math.ceil(now.getTime() / step) * step, i = 0; i < 8 * 96; i++, t += step) if (isOpen(hours, timeZone, new Date(t))) return new Date(t);
+  return null;
+}
 
 async function reply(workspace: WorkspaceDoc, contact: ContactDoc, text: string, key: string): Promise<boolean> {
   try {

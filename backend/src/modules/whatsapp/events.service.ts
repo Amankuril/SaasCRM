@@ -1,5 +1,6 @@
 import type { Types } from 'mongoose';
 import { logger } from '../../lib/logger.js';
+import { refuses } from '../contacts/consent.js';
 import { phoneFromWaId, recordInboundContact } from '../contacts/contact.service.js';
 import { recordInboundOnConversation, messagePreview } from '../inbox/conversation.service.js';
 import { CampaignRecipient } from '../campaigns/campaign.model.js';
@@ -135,12 +136,13 @@ async function storeInboundMessage(workspaceId: Types.ObjectId, event: InboundMe
   if (!answered) await sendAwayMessage(workspaceId, contact, messageId);
 }
 
-const OPT_OUT = /^\s*(stop|unsubscribe|opt[\s-]?out|stop all)\s*[.!]?\s*$/i;
+const OPT_OUT = /^\s*(stop|unsubscribe|opt[\s-]?out|stop[\s-]*all)\s*[.!]?\s*$/i;
+const STOP_ALL = /^\s*stop[\s-]*all\s*[.!]?\s*$/i;
 const OPT_IN = /^\s*(start|subscribe|opt[\s-]?in)\s*[.!]?\s*$/i;
 
 /**
- * "STOP" opts a contact out of broadcasts; "START" opts them back in. A business can add its own
- * words in Settings; returns true for those.
+ * "STOP" ends offers, "STOP ALL" ends everything, "START" brings all back. A business can add its own
+ * words for STOP in Settings; returns true for those.
  */
 async function applyConsentKeyword(workspaceId: Types.ObjectId, contact: ContactDoc, event: InboundMessageEvent, messageId: string): Promise<boolean> {
   const contactId = contact._id;
@@ -149,9 +151,12 @@ async function applyConsentKeyword(workspaceId: Types.ObjectId, contact: Contact
   const own = !!workspace && !OPT_OUT.test(text) && isOptOutWord(messagingRules(workspace), text);
   const status = own || OPT_OUT.test(text) ? 'opted_out' : OPT_IN.test(text) ? 'opted_in' : null;
   if (!status) return false;
+  const all = STOP_ALL.test(text);
+  // A plain STOP never loosens an earlier STOP ALL.
+  const scope = status === 'opted_in' ? null : all || refuses(contact, 'service') ? 'all' : 'offers';
   // Sent before the opt-out is saved: afterwards nothing may go out.
-  if (status === 'opted_out' && workspace && contact.consent?.status !== 'opted_out' && messagingRules(workspace).optOut.confirm) await confirmOptOut(workspace, contact, messageId);
-  const before = await Contact.findOneAndUpdate({ _id: contactId, workspaceId }, { consent: { status, source: 'keyword', updatedAt: event.timestamp } });
+  if (status === 'opted_out' && workspace && !refuses(contact, all ? 'service' : 'offer') && messagingRules(workspace).optOut.confirm) await confirmOptOut(workspace, contact, messageId, all);
+  const before = await Contact.findOneAndUpdate({ _id: contactId, workspaceId }, { consent: { status, scope, source: 'keyword', updatedAt: event.timestamp } });
   if (status === 'opted_out' && before?.consent?.status !== 'opted_out') {
     await publishDomainEvents(workspaceId, [{ type: 'contact.opted_out', contactId: String(contactId) }]);
     await emitEvent(workspaceId, 'contact.opted_out', async () => ({ contact: await contactPayload(workspaceId, contactId), source: 'keyword' }));

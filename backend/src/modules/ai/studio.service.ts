@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { conflict } from '../../lib/errors.js';
+import { LEAD_FIELDS } from './leadCapture.js';
 import { AI_MODELS, AiAgent, AiQuestion, AiVersion, type AiAgentDoc, type AiVersionDoc } from './ai.model.js';
 
 /** The parts of the business form. Every filled part is offered to the AI as a source of its own. */
@@ -37,6 +38,8 @@ export const configSchema = z.object({
   neverSay: z.array(z.string().trim().min(2).max(100)).max(30),
   handoffRules: z.string().trim().max(2000),
   profile: profileSchema,
+  // Versions from before this existed have none.
+  leadFields: z.array(z.enum(LEAD_FIELDS)).max(LEAD_FIELDS.length).default([]),
 });
 export type AiConfig = z.infer<typeof configSchema>;
 export const CONFIG_KEYS = Object.keys(configSchema.shape) as (keyof AiConfig)[];

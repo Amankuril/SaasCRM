@@ -15,6 +15,12 @@ export const DEFAULT_STEPS = [
   { key: 'owner', kind: 'alert', days: 15 },
 ] as const satisfies readonly { key: string; kind: StepKind; days: number }[];
 export type StepKey = (typeof DEFAULT_STEPS)[number]['key'];
+/** Two more messages a business can switch on: a week before, and a week after. Off at first. */
+export const EXTRA_STEPS = [
+  { key: 'early', kind: 'message', days: -7 },
+  { key: 'late', kind: 'message', days: 7 },
+] as const satisfies readonly { key: string; kind: StepKind; days: number }[];
+export const ALL_STEPS = [...DEFAULT_STEPS, ...EXTRA_STEPS];
 
 const stepSchema = new Schema(
   {
@@ -37,6 +43,10 @@ const settingsSchema = new Schema(
     /** Nothing automatic goes out between these times, in the workspace's timezone. The same time twice = no quiet hours. */
     quiet: { start: { type: String, default: '20:00' }, end: { type: String, default: '09:00' } },
     autopay: { enabled: { type: Boolean, default: false } },
+    /** Discounts, refunds and cancelled bills wait for the owner or an admin. */
+    approvals: { enabled: { type: Boolean, default: false } },
+    /** The receipt also goes out as a PDF, when WhatsApp allows a file. */
+    receiptFile: { enabled: { type: Boolean, default: false } },
   },
   { timestamps: true },
 );

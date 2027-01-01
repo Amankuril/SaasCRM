@@ -103,6 +103,14 @@ function readDocx(data: Buffer, maxRows: number): string[][] {
   return [...table.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].slice(0, maxRows + 1).map((r) => [...r[0].matchAll(/<w:tc>([\s\S]*?)<\/w:tc>/g)].map((c) => text(c[1]!.replace(/<\/w:p>/g, ' ')).replace(/\s+/g, ' ').trim()));
 }
 
+/** All the words of a Word document: a line for each paragraph, a line for each row of a table. */
+export function docxText(data: Buffer): string {
+  const xml = unzip(data, (n) => n === 'word/document.xml').get('word/document.xml');
+  if (!xml) throw unreadable();
+  const rows = xml.replace(/<w:tr\b[\s\S]*?<\/w:tr>/g, (r) => `${[...r.matchAll(/<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g)].map((c) => c[1]!.replace(/<\/w:p>/g, ' ')).join(' | ')}</w:p>`);
+  return text(rows.replace(/<w:tab\/>/g, ' ').replace(/<w:br\b[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n\n')).replace(/[ \t]+/g, ' ').replace(/\n[ \n]*\n/g, '\n\n').trim();
+}
+
 export function readCsv(input: string, maxRows = Infinity): string[][] {
   const s = input.replace(/^\uFEFF/, '');
   const head = s.slice(0, s.indexOf('\n') < 0 ? undefined : s.indexOf('\n'));

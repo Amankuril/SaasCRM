@@ -13,7 +13,7 @@ privateFileRouter.get('/:fileId', async (req, res) => {
   const file = await PrivateFile.findOne({ _id: objectId(req.params.fileId, 'File'), workspaceId: req.workspace!._id });
   if (!file) throw notFound('File not found.');
   // Teachers reach students, but not their identity papers.
-  const allowed = file.scope === 'student' ? can(req.membership!, 'students:manage') : await mayOpenClinicalFile(req.membership!, file);
+  const allowed = file.scope === 'staff' ? can(req.membership!, 'staff:manage') : file.scope === 'student' ? can(req.membership!, 'students:manage') : await mayOpenClinicalFile(req.membership!, file);
   if (!allowed) throw forbidden();
   if (file.scope === 'clinical') await auditOpened(req, 'clinical_file', file.id as string);
   res.set({

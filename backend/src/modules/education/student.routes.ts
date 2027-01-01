@@ -12,6 +12,7 @@ import { assertFeature } from '../billing/billing.service.js';
 import { formatMoney } from '../commerce/money.js';
 import { Contact } from '../contacts/contact.model.js';
 import { FeeInvoice, FeePayment } from '../fees/fees.model.js';
+import { mayDiscount } from '../fees/approvals.js';
 import { createInvoice } from '../fees/fees.service.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { canViewAll, messagePreview, visibilityFilter } from '../inbox/conversation.service.js';
@@ -149,7 +150,7 @@ async function enrolInput(req: Request, input: z.infer<typeof enrolSchema>) {
   const batch = input.batchId ? await loadBatch(req, input.batchId) : null;
   if (batch && !batch.courseId.equals(course._id)) throw invalid('batchId', 'Choose a batch of this course.');
   if (input.plan) {
-    checkPlan(input.plan, course, has(req, 'fees:manage'));
+    checkPlan(input.plan, course, await mayDiscount(req));
     await assertFeature(req.workspace!._id, 'fees');
   }
   return { course, batch, plan: input.plan, startedOn: input.startedOn ?? today(req), welcome: input.welcome, actor: { id: req.user!._id, name: req.user!.name } };
@@ -420,7 +421,7 @@ studentRouter.post('/:studentId/enrolments/:enrolmentId/plan', requirePermission
   const { plan } = parse(z.object({ plan: planSchema }), req.body);
   const s = await loadStudent(req, req.params.studentId);
   const e = await loadEnrolment(req, s);
-  checkPlan(plan, await loadCourse(req, String(e.courseId)), has(req, 'fees:manage'));
+  checkPlan(plan, await loadCourse(req, String(e.courseId)), await mayDiscount(req));
   await assertFeature(s.workspaceId, 'fees');
   await addPlan(req.workspace!, e, plan, { id: req.user!._id, name: req.user!.name });
   await audit(req, { workspaceId: s.workspaceId, action: 'education.fee_plan_added', targetType: 'student', targetId: s.id as string, metadata: { fee: plan.fee, discount: plan.discount } });

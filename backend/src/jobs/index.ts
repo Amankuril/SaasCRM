@@ -36,6 +36,7 @@ import { removeOldRecordings } from '../modules/privacy/recordings.job.js';
 import { feeRemindersTick } from '../modules/collections/reminders.service.js';
 import { autopayTick } from '../modules/collections/autopay.service.js';
 import { leadAutomationTick } from '../modules/panelAutomations/leads.service.js';
+import { studentAutomationTick } from '../modules/panelAutomations/students.service.js';
 import { panelSummaryTick } from '../modules/panelAutomations/summary.service.js';
 import { tickLeadSync } from '../modules/leadsync/leadsync.send.js';
 import { syncAllAudiences } from '../modules/leadsync/retarget.js';
@@ -160,6 +161,7 @@ registerRepeating('autopay.tick', 60_000);
 registerProcessor('panel.automations', async () => {
   await leadAutomationTick();
   await panelSummaryTick();
+  await studentAutomationTick();
 });
 registerRepeating('panel.automations', 60_000);
 // AI: read uploaded PDFs into the knowledge base.

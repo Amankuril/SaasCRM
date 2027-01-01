@@ -25,9 +25,9 @@ export interface Checked {
 }
 
 const key = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-const STATUS: Record<string, string> = { p: 'present', present: 'present', yes: 'present', '1': 'present', a: 'absent', ab: 'absent', absent: 'absent', no: 'absent', '0': 'absent', l: 'late', late: 'late' };
+const STATUS: Record<string, string> = { p: 'present', present: 'present', yes: 'present', '1': 'present', a: 'absent', ab: 'absent', absent: 'absent', no: 'absent', '0': 'absent', l: 'late', late: 'late', h: 'half_day', hd: 'half_day', 'half day': 'half_day', half: 'half_day', lv: 'leave', leave: 'leave' };
 const GENDER: Record<string, string> = { m: 'male', male: 'male', boy: 'male', f: 'female', female: 'female', girl: 'female', o: 'other', other: 'other' };
-const METHOD: Record<string, string> = { cash: 'cash', upi: 'upi', gpay: 'upi', 'google pay': 'upi', phonepe: 'upi', paytm: 'upi', card: 'card', 'debit card': 'card', 'credit card': 'card', bank: 'bank', neft: 'bank', rtgs: 'bank', imps: 'bank', cheque: 'bank', 'bank transfer': 'bank', online: 'online' };
+const METHOD: Record<string, string> = { cash: 'cash', upi: 'upi', gpay: 'upi', 'google pay': 'upi', phonepe: 'upi', paytm: 'upi', card: 'card', 'debit card': 'card', 'credit card': 'card', bank: 'bank', neft: 'bank', rtgs: 'bank', imps: 'bank', cheque: 'cheque', check: 'cheque', 'bank transfer': 'bank', online: 'online' };
 const SOURCE: Record<string, (typeof ENQUIRY_SOURCES)[number]> = { facebook: 'facebook_ad', 'facebook ads': 'facebook_ad', fb: 'facebook_ad', instagram: 'instagram_ad', 'instagram ads': 'instagram_ad', insta: 'instagram_ad', google: 'google_ad', 'google ads': 'google_ad', website: 'website', 'website form': 'website', whatsapp: 'whatsapp', 'walk in': 'walk_in', 'walk-in': 'walk_in', walkin: 'walk_in', call: 'call', phone: 'call', 'phone call': 'call', referral: 'referral', reference: 'referral', friend: 'referral', justdial: 'justdial', 'just dial': 'justdial' };
 
 /** One cell in its type, or what is wrong with it. */
@@ -56,9 +56,9 @@ function read(field: FieldDef, raw: string, country: string): { value: string | 
     case 'gender':
       return GENDER[key(s)] ? { value: GENDER[key(s)]! } : { value: s, problem: 'Write Male, Female or Other.' };
     case 'status':
-      return STATUS[key(s)] ? { value: STATUS[key(s)]! } : { value: s, problem: 'Write P, A or L (late).' };
+      return STATUS[key(s)] ? { value: STATUS[key(s)]! } : { value: s, problem: 'Write P, A, L (late), H (half day) or LV (leave).' };
     case 'method':
-      return METHOD[key(s)] ? { value: METHOD[key(s)]! } : { value: s, problem: 'Write Cash, UPI, Card, Bank or Online.' };
+      return METHOD[key(s)] ? { value: METHOD[key(s)]! } : { value: s, problem: 'Write Cash, UPI, Card, Bank, Cheque or Online.' };
     case 'source': {
       const k = key(s);
       return { value: SOURCE[k] ?? (ENQUIRY_SOURCES as readonly string[]).find((x) => x === k.replace(/[ -]/g, '_')) ?? 'other' };

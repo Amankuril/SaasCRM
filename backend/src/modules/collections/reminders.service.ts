@@ -13,11 +13,11 @@ import { balanceOf, dayIn, dayLabel, remind } from '../fees/fees.service.js';
 import { addDays, daysBetween } from '../reminders/schedule.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
-import { AutopayCharge, CollectionSettings, DEFAULT_STEPS, Mandate, ReminderRun, type CollectionSettingsDoc, type ReminderRunDoc, type StepKind } from './collections.model.js';
+import { ALL_STEPS, AutopayCharge, CollectionSettings, Mandate, ReminderRun, type CollectionSettingsDoc, type ReminderRunDoc, type StepKind } from './collections.model.js';
 import { isQuiet, type Quiet } from './timing.js';
 
 /** A step missed while the server was down still goes out this many days later, then no more. */
-const GRACE_DAYS = 1;
+export const GRACE_DAYS = 1;
 const MAX_ATTEMPTS = 3;
 const RETRY_MS = 30 * 60_000;
 const STUCK_MS = 15 * 60_000;
@@ -77,7 +77,7 @@ async function remindWorkspace(s: CollectionSettingsDoc, now: Date): Promise<voi
   const workspaceId = ws._id;
   const today = dayIn(ws.timezone, now);
   const steps: Step[] = (s.reminders?.steps ?? []).flatMap((x) => {
-    const def = DEFAULT_STEPS.find((d) => d.key === x.key);
+    const def = ALL_STEPS.find((d) => d.key === x.key);
     return def && x.enabled && x.since ? [{ key: x.key, kind: def.kind, days: x.days, since: x.since }] : [];
   });
   const alerts: { run: ReminderRunDoc; invoice: FeeInvoiceDoc }[] = [];
@@ -101,8 +101,8 @@ async function remindWorkspace(s: CollectionSettingsDoc, now: Date): Promise<voi
         if (known.has(step.key)) continue;
         const run = await claim(invoice, anchor, step, now);
         if (!run) continue;
-        // After downtime two steps can be due at once: only the latest counts.
-        if (n > 0) await finish(run, 'skipped', 'A later step was already due.');
+        // After downtime two steps can be due at once: only the latest counts. A message and a call on the same day both do.
+        if (n > 0 && step.days < due[0]!.days) await finish(run, 'skipped', 'A later step was already due.');
         else await perform(ws, s, run, now, alerts);
       }
     }

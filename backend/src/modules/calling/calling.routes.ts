@@ -11,6 +11,7 @@ import { FollowUp } from '../audience/followUp.model.js';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizeImportPhone, normalizePhone } from '../contacts/contact.service.js';
+import { afterCall } from '../panelAutomations/calls.service.js';
 import { can, type Role } from '../roles.js';
 import { setLeadStatus } from '../rmdialer/rm.automation.js';
 import { refreshNextFollowup } from '../rmdialer/rm.ingest.js';
@@ -286,8 +287,10 @@ callingRouter.put('/calls/:id/outcome', edit, async (req, res) => {
       await FollowUp.create({ workspaceId, contactId: contact._id, dueAt: new Date(input.followUpAt), note: input.note, assigneeId: req.user!._id, createdBy: req.user!._id, source: 'zeta' });
       await refreshNextFollowup(workspaceId, contact._id);
     }
+    const next = await afterCall(req.workspace!, contact, { callId: String(call._id), outcome: input.outcome, planned: !!input.followUpAt, by: req.user!._id });
+    return void res.json({ ok: true, next });
   }
-  res.json({ ok: true });
+  res.json({ ok: true, next: null });
 });
 
 /** The call that is ringing right now, for the panel that follows it. */

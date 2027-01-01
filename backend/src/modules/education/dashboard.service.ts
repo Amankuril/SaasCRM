@@ -97,8 +97,10 @@ async function counts(req: Request, s: Scope, p: Period, employees: string[] | n
     has(req, 'calling:view') ? RmCall.countDocuments({ workspaceId, callAt: at, ...(employees ? { 'employee.id': { $in: employees } } : {}) }) : null,
     has(req, 'conversations:view_all') ? Message.countDocuments({ workspaceId, direction: 'outbound', createdAt: at }) : null,
   ]);
-  const marked = attendance ? sum(attendance) : 0;
-  const absent = attendance?.find((a) => a._id === 'absent')?.n ?? 0;
+  const marks_ = (status: string) => attendance?.find((a) => a._id === status)?.n ?? 0;
+  // Leave was allowed beforehand, and half a day counts half.
+  const marked = attendance ? sum(attendance) - marks_('leave') : 0;
+  const absent = marks_('absent');
   const inMoney = money?.[0]?.collected ?? 0;
   const outMoney = money?.[0]?.refunded ?? 0;
   return {
@@ -108,7 +110,7 @@ async function counts(req: Request, s: Scope, p: Period, employees: string[] | n
     collected: money ? inMoney : null,
     refunds: money ? outMoney : null,
     net: money ? inMoney - outMoney : null,
-    attendance: attendance ? pct(marked - absent, marked) : null,
+    attendance: attendance ? pct(marked - absent - marks_('half_day') / 2, marked) : null,
     marked: attendance ? marked : null,
     absent: attendance ? absent : null,
     calls,
@@ -274,7 +276,7 @@ async function feed(req: Request, s: Scope, p: Period): Promise<FeedItem[]> {
     ...enquiries.map((e): FeedItem => ({ kind: 'enquiry', at: e.createdAt, text: `New enquiry: ${e.studentName || who(e.contactId)} (${e.source.replace('_', ' ')})`, to: `education/admissions?id=${String(e._id)}` })),
     ...students.map((x): FeedItem => ({ kind: 'admission', at: x.createdAt, text: `Admission confirmed: ${x.name}, no. ${x.number}`, to: `education/students/${String(x._id)}` })),
     ...payments.map((x): FeedItem => ({ kind: x.type === 'refund' ? 'refund' : 'payment', at: x.createdAt, text: `${x.type === 'refund' ? 'Refund' : 'Fee received'}: ${money.format(x.amount / 100)} ${x.type === 'refund' ? 'to' : 'from'} ${payerOf.get(String(x.subjectId))?.name ?? 'a student'} (${x.method})`, to: payerOf.has(String(x.subjectId)) ? `education/students/${String(x.subjectId)}` : null })),
-    ...attendance.map((a): FeedItem => ({ kind: 'attendance', at: a.updatedAt, text: `Attendance marked: ${batchOf.get(String(a.batchId))?.name ?? 'Batch'}, ${a.marks.filter((m) => m.status !== 'absent').length} of ${a.marks.length} present`, to: `education/attendance?batch=${String(a.batchId)}` })),
+    ...attendance.map((a): FeedItem => ({ kind: 'attendance', at: a.updatedAt, text: `Attendance marked: ${batchOf.get(String(a.batchId))?.name ?? 'Batch'}, ${a.marks.filter((m) => m.status !== 'absent' && m.status !== 'leave').length} of ${a.marks.length} present`, to: `education/attendance?batch=${String(a.batchId)}` })),
     ...members.map((m): FeedItem => ({ kind: 'member', at: m.joinedAt ?? new Date(), text: `${people.get(String(m.userId)) ?? 'Someone'} joined the team (${m.role.replace('_', ' ')})`, to: null })),
     ...messages.map((m): FeedItem => ({ kind: 'message', at: m.createdAt, text: `WhatsApp message delivered to ${who(m.contactId)}`, to: null })),
   ]

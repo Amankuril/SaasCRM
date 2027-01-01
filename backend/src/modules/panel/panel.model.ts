@@ -23,7 +23,7 @@ const privateFileSchema = new Schema(
     workspaceId: workspaceIdField,
     gridId: { type: Schema.Types.ObjectId, required: true },
     // clinical files (prescriptions, reports) need clinical:view.
-    scope: { type: String, enum: ['student', 'patient', 'clinical'], required: true },
+    scope: { type: String, enum: ['student', 'patient', 'clinical', 'staff'], required: true },
     /** The student or patient it belongs to. */
     ownerId: { type: Schema.Types.ObjectId, required: true },
     /** Clinic: the visit it was added in. */

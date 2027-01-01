@@ -261,7 +261,8 @@ describe('attendance and tests', () => {
     expect((await save('absent').expect(200)).body.messages).toEqual([]);
     await save('present').expect(200);
     expect((await save('absent').expect(200)).body.messages).toEqual([]);
-    expect(fake.sent.length).toBe(before + 1);
+    // The absence once, and one correction when it was changed to present.
+    expect(fake.sent.length).toBe(before + 2);
     expect(await Attendance.countDocuments({ workspaceId: ws })).toBe(1);
 
     // This parent never wrote and no template is chosen: the answer says why nothing went out, and it can be tried again.

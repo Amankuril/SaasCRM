@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { Contact } from '../contacts/contact.model.js';
+import { refuses } from '../contacts/consent.js';
 import { isInServiceWindow } from '../contacts/contact.service.js';
 import { resetDomainInterest } from '../events/domainEvents.js';
 import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
@@ -163,7 +164,7 @@ async function deliver(ws: WorkspaceDoc, step: ReminderStep, appt: AppointmentDo
     const contact = await Contact.findOne({ _id: appt.contactId, workspaceId: wsId });
     if (!contact) return await end('skipped', 'The customer was deleted.');
     if (contact.blocked) return await end('skipped', 'This customer is blocked.');
-    if (contact.consent?.status === 'opted_out') return await end('skipped', 'This customer opted out of messages.');
+    if (refuses(contact, 'service')) return await end('skipped', 'This customer opted out of messages.');
     if (step.kind === 'before') {
       // Booked or moved after this reminder's time, and just told about it: a reminder now says nothing new.
       const due = appt.startAt.getTime() - step.minutes * MIN;

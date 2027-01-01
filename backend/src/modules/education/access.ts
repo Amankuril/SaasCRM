@@ -27,8 +27,16 @@ export const branchLimit = (req: Request): Record<string, unknown> => {
   const own = req.membership!.branchIds ?? [];
   return own.length ? { branchId: { $in: [null, ...own] } } : {};
 };
-/** Teachers reach only the batches they teach. */
-export const batchScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req), ...(isTeacher(req) ? { teacherId: req.user!._id } : {}) });
+/**
+ * Teachers reach only the batches they teach, and those they stand in for today. Written as $expr so that
+ * it is never lost when a query adds its own $or or $and next to it.
+ */
+export const teaches = (req: Request): Record<string, unknown> => {
+  const me = req.user!._id;
+  const day = today(req);
+  return { $expr: { $or: [{ $eq: ['$teacherId', me] }, { $gt: [{ $size: { $filter: { input: { $ifNull: ['$cover', []] }, as: 'c', cond: { $and: [{ $eq: ['$$c.userId', me] }, { $lte: ['$$c.from', day] }, { $gte: ['$$c.to', day] }] } } } }, 0] }] } };
+};
+export const batchScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req), ...(isTeacher(req) ? teaches(req) : {}) });
 /** Counsellors work on their own enquiries and those nobody has taken. */
 export const enquiryScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req), ...(seesOwnOnly(roleOf(req)) ? { ownerId: { $in: [null, req.user!._id] } } : {}) });
 export const studentScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req) });
@@ -50,7 +58,7 @@ export async function loadCourse(req: Request, id: unknown): Promise<CourseDoc> 
 /** Students of a teacher: active in one of their batches. */
 export async function teacherStudentIds(req: Request): Promise<Types.ObjectId[]> {
   const workspaceId = req.workspace!._id;
-  const batches = await Batch.distinct('_id', { workspaceId, teacherId: req.user!._id });
+  const batches = await Batch.distinct('_id', { workspaceId, ...teaches(req) });
   return Enrolment.distinct('studentId', { workspaceId, batchId: { $in: batches }, status: 'active' });
 }
 export async function loadStudent(req: Request, id: unknown): Promise<StudentDoc> {

@@ -43,6 +43,8 @@ const batchSchema = new Schema(
     /** YYYY-MM-DD */
     startDate: { type: String, required: true },
     endDate: { type: String, default: null },
+    /** Who takes the classes while the teacher is on leave. They reach the batch on these days only. */
+    cover: { type: [new Schema({ userId: { type: id, required: true }, from: { type: String, required: true }, to: { type: String, required: true }, leaveId: { type: id, default: null } }, { _id: false })], default: [] },
     status: { type: String, enum: ['active', 'closed'], default: 'active' },
     /** Taken seats. Checked and written in one step, so a batch never goes over its seats. The enrolments say who is in the batch. */
     seatHolders: { type: [new Schema({ studentId: { type: id, required: true }, at: { type: Date, required: true } }, { _id: false })], default: [] },
@@ -217,7 +219,8 @@ admissionSchema.index({ workspaceId: 1, enrolmentId: 1 });
 export type AdmissionDoc = HydratedDocument<InferSchemaType<typeof admissionSchema>>;
 export const Admission = model('EduAdmission', admissionSchema);
 
-export const MARKS = ['present', 'absent', 'late'] as const;
+/** Half day counts half. Leave was allowed beforehand, so it does not count against the student. */
+export const MARKS = ['present', 'absent', 'late', 'half_day', 'leave'] as const;
 const attendanceSchema = new Schema(
   {
     workspaceId: workspaceIdField,
@@ -227,6 +230,10 @@ const attendanceSchema = new Schema(
     marks: { type: [new Schema({ studentId: { type: id, required: true }, status: { type: String, enum: MARKS, required: true } }, { _id: false })], default: [] },
     /** Students whose parent already got the absent message for this day. */
     alerted: { type: [id], default: [] },
+    /** Students whose parent was told that the absent message was wrong. */
+    corrected: { type: [id], default: [] },
+    /** Changes made after the first save. */
+    changes: { type: [new Schema({ at: { type: Date, required: true }, studentId: { type: id, required: true }, from: { type: String, default: null }, to: { type: String, required: true }, by: { type: String, default: null } }, { _id: false })], default: [] },
     takenBy: { type: String, default: null },
   },
   { timestamps: true },

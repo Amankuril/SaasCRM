@@ -12,6 +12,7 @@ import { panelAutomationRouter } from '../panelAutomations/panelAutomation.route
 import { referralRouter } from '../referrals/referrals.routes.js';
 import { testimonialRouter } from '../testimonials/testimonials.routes.js';
 import { PanelSettings } from './panel.model.js';
+import { createStarterTemplates } from './starterTemplates.js';
 import { PANEL_MESSAGES, panelSettings, panelTemplateProblem, type PanelMessageKey } from './panel.messages.js';
 
 /** Mounted at /api/workspaces/:workspaceId/panel. */
@@ -31,6 +32,14 @@ async function view(workspace: { _id: Types.ObjectId; panel?: string | null }) {
 
 panelRouter.get('/settings', requirePermission('fees:view'), async (req, res) => {
   res.json(await view(req.workspace!));
+});
+
+/** Ready texts for the messages above, as drafts to read and submit to WhatsApp. */
+panelRouter.post('/starter-templates', requirePermission('templates:manage'), async (req, res) => {
+  const { language } = parse(z.object({ language: z.enum(['en', 'hi']).default('en') }), req.body ?? {});
+  const r = await createStarterTemplates(req.workspace!, req.user!, language);
+  await audit(req, { workspaceId: req.workspace!._id, action: 'panel.starter_templates', metadata: { language, created: r.created.length } });
+  res.status(201).json(r);
 });
 
 const schema = z.object({

@@ -14,7 +14,7 @@ function looksRight(data: Buffer, type: string): boolean {
   return data[0] === 0xff && data[1] === 0xd8;
 }
 
-export async function storePrivateFile(input: { workspaceId: Types.ObjectId; userId: Types.ObjectId; scope: 'student' | 'patient' | 'clinical'; ownerId: Types.ObjectId; visitId?: Types.ObjectId | null; label: string; name: string; mimeType: string; data: unknown }): Promise<PrivateFileDoc> {
+export async function storePrivateFile(input: { workspaceId: Types.ObjectId; userId: Types.ObjectId; scope: 'student' | 'patient' | 'clinical' | 'staff'; ownerId: Types.ObjectId; visitId?: Types.ObjectId | null; label: string; name: string; mimeType: string; data: unknown }): Promise<PrivateFileDoc> {
   const { workspaceId, userId, data, ...rest } = input;
   if (!Buffer.isBuffer(data) || !data.length || !PRIVATE_TYPES.includes(input.mimeType) || !looksRight(data, input.mimeType)) throw badRequest('INVALID_FILE', 'Upload a PDF, JPG or PNG file.');
   if (data.length > PRIVATE_MAX) throw badRequest('FILE_TOO_LARGE', 'Files can be up to 10 MB.');

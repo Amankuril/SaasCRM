@@ -31,6 +31,8 @@ import { audienceRouter, customFieldRouter, followUpRouter, stageRouter } from '
 import { autoReplyRouter } from '../autoreplies/autoReply.routes.js';
 import { connectionRouter } from '../whatsapp/connection.routes.js';
 import { WorkspaceMember } from './member.model.js';
+import { staffRouter } from '../staff/staff.routes.js';
+import { scheduledRouter } from '../scheduled/scheduled.routes.js';
 import { educationRouter } from '../education/education.routes.js';
 import { practiceRouter } from '../practice/practice.routes.js';
 import { feesRouter } from '../fees/fees.routes.js';
@@ -186,6 +188,7 @@ scoped.use('/analytics', analyticsRouter);
 // Industry panels.
 const industry = requirePanel('education', 'clinic');
 scoped.use('/education', requirePanel('education'), requirePlanForChanges, educationRouter);
+scoped.use('/staff', requirePanel('education'), requirePlanForChanges, staffRouter);
 scoped.use('/practice', requirePanel('clinic'), requirePlanForChanges, practiceRouter);
 scoped.use('/fees', industry, requirePlanForChanges, feesRouter);
 scoped.use('/panel', industry, requirePlanForChanges, panelRouter);
@@ -193,5 +196,6 @@ scoped.use('/private-files', industry, requirePlanForChanges, privateFileRouter)
 scoped.use('/reports', reportsRouter);
 scoped.use('/dashboard', dashboardRouter);
 scoped.use('/reminders', reminderRouter);
+scoped.use('/scheduled', scheduledRouter);
 scoped.use('/help', helpRouter);
 scoped.use('/assistant', assistantRouter);

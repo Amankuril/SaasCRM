@@ -12,6 +12,10 @@ import type { KnowledgeHit } from './knowledge.service.js';
 const EMERGENCY =
   /\b(heart attack|cardiac arrest|chest pain|can(?:no|')?t breathe|not breathing|unconscious|heavy bleeding|severe bleeding|bleeding (?:a lot|heavily)|seizure|stroke|overdose|poison(?:ed|ing)?|suicid\w*|kill myself|medical emergency|saans nahi|behosh|zeher|khoon band nahi)\b|दिल का दौरा|सांस नहीं|साँस नहीं|बेहोश|ज़हर|जहर|आत्महत्या/i;
 export const isEmergency = (text: string): boolean => EMERGENCY.test(text);
+
+const WANTS_PERSON = /\b(talk|speak|chat|connect)( me)? (to|with) (a |an |the |your |some )?(human|person|real person|someone|somebody|agent|staff|teacher|counsell?or|team|manager)\b|\b(human|real person) please\b|\b(kisi|insaan|staff|teacher|counsell?or|sir|madam) se baat\b|(किसी|इंसान|स्टाफ|शिक्षक|टीचर|काउंसलर) से बात/iu;
+/** Asking for a person always works, whatever the model would say. */
+export const wantsPerson = (text: string): boolean => WANTS_PERSON.test(text);
 export const emergencyMessage = (country: string | null | undefined): string =>
   `If this is an emergency, please call ${country === 'IN' || !country ? '112' : 'your local emergency number'} or go to the nearest hospital now. I am telling our team as well.`;
 

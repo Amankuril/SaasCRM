@@ -10,7 +10,7 @@ import { balanceOf, dayIn, dayLabel } from '../fees/fees.service.js';
 import { Message } from '../messages/message.model.js';
 import { addDays, isRealDate } from '../reminders/schedule.js';
 import { cancelMandate, requestMandate, retryCharge } from './autopay.service.js';
-import { AutopayCharge, CollectionSettings, DEFAULT_STEPS, Mandate, ReminderRun, type ChargeDoc, type CollectionSettingsDoc, type MandateDoc, type ReminderRunDoc } from './collections.model.js';
+import { AutopayCharge, CollectionSettings, DEFAULT_STEPS, EXTRA_STEPS, Mandate, ReminderRun, type ChargeDoc, type CollectionSettingsDoc, type MandateDoc, type ReminderRunDoc } from './collections.model.js';
 import { MAX_MANDATE, PIN_FREE } from './razorpayRecurring.js';
 import { anchorOf, collectionSettings, messageKey, quietOf } from './reminders.service.js';
 
@@ -26,9 +26,11 @@ const today = (req: Request) => dayIn(req.workspace!.timezone);
 async function settingsView(s: CollectionSettingsDoc) {
   const commerce = await commerceSettings(s.workspaceId);
   return {
-    reminders: { enabled: !!s.reminders?.enabled, steps: DEFAULT_STEPS.map((d) => ({ key: d.key, kind: d.kind, enabled: true, days: d.days as number, ...pickStep(s, d.key) })) },
+    reminders: { enabled: !!s.reminders?.enabled, steps: DEFAULT_STEPS.map((d) => ({ key: d.key, kind: d.kind, enabled: true, days: d.days as number, ...pickStep(s, d.key) })), extra: EXTRA_STEPS.map((d) => ({ key: d.key, kind: d.kind, enabled: false, days: d.days as number, ...pickStep(s, d.key) })) },
     quiet: quietOf(s),
     autopay: { enabled: !!s.autopay?.enabled, razorpay: !!(commerce.razorpayKeyId && commerce.razorpaySecretEnc), maxAmount: MAX_MANDATE, pinFree: PIN_FREE },
+    approvals: { enabled: !!s.approvals?.enabled },
+    receiptFile: { enabled: !!s.receiptFile?.enabled },
     onlinePayment: commerce.online !== 'none',
   };
 }
@@ -43,7 +45,7 @@ collectionsRouter.get('/settings', requirePermission('workspace:update'), async 
 
 const settingsSchema = z.object({
   reminders: z
-    .object({ enabled: z.boolean(), steps: z.array(z.object({ key: z.enum(['before', 'due', 'after', 'call', 'owner']), enabled: z.boolean(), days: z.number().int().min(-30).max(90) })).length(DEFAULT_STEPS.length) })
+    .object({ enabled: z.boolean(), steps: z.array(z.object({ key: z.enum(['before', 'due', 'after', 'call', 'owner']), enabled: z.boolean(), days: z.number().int().min(-30).max(90) })).length(DEFAULT_STEPS.length), extra: z.array(z.object({ key: z.enum(['early', 'late']), enabled: z.boolean(), days: z.number().int().min(-30).max(90) })).max(EXTRA_STEPS.length).optional() })
     .superRefine((v, ctx) => {
       const days = new Map(v.steps.map((s) => [s.key, s.days]));
       const bad = (message: string) => ctx.addIssue({ code: 'custom', path: ['steps'], message });
@@ -51,10 +53,15 @@ const settingsSchema = z.object({
       else if (days.get('due') !== 0) bad('The due day step is always on the due day.');
       else if (!(days.get('before')! < 0)) bad('The first reminder must be before the due date.');
       else if (!(days.get('after')! > 0 && days.get('after')! < days.get('call')! && days.get('call')! < days.get('owner')!)) bad('After the due date, each step must be on a later day than the one before.');
+      const extra = new Map(v.extra?.map((s) => [s.key, s.days]));
+      if (extra.has('early') && !(extra.get('early')! < days.get('before')!)) bad('The early reminder must be before the first one.');
+      if (extra.has('late') && !(extra.get('late')! > days.get('after')!)) bad('The second late reminder must be after the first one.');
     })
     .optional(),
   quiet: z.object({ start: time, end: time }).optional(),
   autopay: z.object({ enabled: z.boolean() }).optional(),
+  approvals: z.object({ enabled: z.boolean() }).optional(),
+  receiptFile: z.object({ enabled: z.boolean() }).optional(),
 });
 collectionsRouter.patch('/settings', requirePermission('workspace:update'), async (req, res) => {
   const body = parse(settingsSchema, req.body);
@@ -64,7 +71,9 @@ collectionsRouter.patch('/settings', requirePermission('workspace:update'), asyn
   if (body.reminders) {
     const wasOn = !!before.reminders?.enabled;
     set['reminders.enabled'] = body.reminders.enabled;
-    set['reminders.steps'] = body.reminders.steps.map((s) => {
+    // A screen that does not know the extra steps leaves them as they are.
+    const extra = body.reminders.extra ?? EXTRA_STEPS.flatMap((d) => (before.reminders?.steps.some((x) => x.key === d.key) ? [{ key: d.key, enabled: false, days: d.days as number, ...pickStep(before, d.key) }] : []));
+    set['reminders.steps'] = [...body.reminders.steps, ...extra].map((s) => {
       const old = before.reminders?.steps.find((x) => x.key === s.key);
       // Switched on or moved: it starts with the bills whose turn is today, not with old ones.
       const same = wasOn && old?.enabled && old.days === s.days && old.since;
@@ -73,6 +82,8 @@ collectionsRouter.patch('/settings', requirePermission('workspace:update'), asyn
   }
   if (body.quiet) set.quiet = body.quiet;
   if (body.autopay) set['autopay.enabled'] = body.autopay.enabled;
+  if (body.approvals) set['approvals.enabled'] = body.approvals.enabled;
+  if (body.receiptFile) set['receiptFile.enabled'] = body.receiptFile.enabled;
   const s = (await CollectionSettings.findOneAndUpdate({ workspaceId }, { $set: set }, { new: true }))!;
   await audit(req, { workspaceId, action: 'collections.settings_updated', metadata: body });
   res.json(await settingsView(s));

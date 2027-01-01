@@ -27,7 +27,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The server's own check of a fee plan. Only people who manage fees may charge less than the course fee. */
 export function checkPlan(plan: FeePlan, course: CourseDoc, mayDiscount: boolean): void {
-  if (!mayDiscount && plan.discount > 0) throw new AppError(403, 'DISCOUNT_NOT_ALLOWED', 'Only a manager, admin, accountant or the owner can give a discount.');
+  if (!mayDiscount && plan.discount > 0) throw new AppError(403, 'DISCOUNT_NOT_ALLOWED', 'You cannot give a discount here. Save it without one and ask the owner or an admin.');
   if (!mayDiscount && plan.fee !== course.fee) throw new AppError(403, 'DISCOUNT_NOT_ALLOWED', 'Only a manager, admin, accountant or the owner can change the course fee.');
   if (plan.fee <= 0) throw invalid('fee', 'This course has no fee. Admit without a fee plan.');
   if (plan.discount > plan.fee) throw invalid('discount', 'The discount is more than the fee.');

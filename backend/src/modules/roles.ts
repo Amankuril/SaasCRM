@@ -56,6 +56,12 @@ const PERMISSIONS = {
   'admissions:approve': ['owner', 'admin', 'manager', 'admission_manager'],
   'batches:manage': ['owner', 'admin', 'manager', 'principal'],
   'attendance:mark': ['owner', 'admin', 'manager', 'teacher', 'principal'],
+  // The people of the institute. Everybody reaches their own page (staff/me) without these.
+  'staff:view': ['owner', 'admin', 'manager', 'principal', 'accountant'],
+  'staff:manage': ['owner', 'admin', 'manager', 'principal'],
+  'salary:manage': ['owner', 'admin', 'accountant'],
+  /** Decides about discounts and refunds somebody else asked for. */
+  'fees:approve': ['owner', 'admin'],
   // Clinic. Doctors only reach their own patients; clinical: notes, allergies, prescriptions.
   'patients:view': ['owner', 'admin', 'manager', 'receptionist', 'doctor', 'accountant'],
   'patients:manage': ['owner', 'admin', 'manager', 'receptionist'],
@@ -101,10 +107,10 @@ export const seesOwnOnly = (role: Role): boolean => role === 'agent' || role ===
  * (first part of the path); everything else, such as chats and leads, answers 403.
  */
 const ROLE_AREAS: Partial<Record<Role, readonly string[]>> = {
-  teacher: ['education', 'search'],
+  teacher: ['education', 'search', 'staff'],
   doctor: ['practice', 'private-files', 'search'],
-  accountant: ['education', 'practice', 'fees', 'panel', 'search'],
-  principal: ['education', 'search', 'members'],
+  accountant: ['education', 'practice', 'fees', 'panel', 'search', 'staff'],
+  principal: ['education', 'search', 'members', 'staff'],
 };
 export function reaches(role: Role, path: string): boolean {
   const areas = ROLE_AREAS[role];

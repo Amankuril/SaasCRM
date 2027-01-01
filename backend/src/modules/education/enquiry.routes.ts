@@ -15,6 +15,7 @@ import { changed, daySchema, enquiryScope, escapeRe, has, idSchema, invalid, loa
 import { admit, checkPlan } from './admission.service.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { recordPayment } from '../fees/fees.service.js';
+import { mayDiscount } from '../fees/approvals.js';
 import { FEE_METHODS, FeeInvoice } from '../fees/fees.model.js';
 import { inBranch } from './branch.model.js';
 import { checkBranch } from './institute.routes.js';
@@ -387,7 +388,7 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
   const batch = input.batchId ? await loadBatch(req, input.batchId) : null;
   if (batch && !batch.courseId.equals(course._id)) throw invalid('batchId', 'Choose a batch of this course.');
   if (input.plan) {
-    checkPlan(input.plan, course, has(req, 'fees:manage'));
+    checkPlan(input.plan, course, await mayDiscount(req));
     await assertFeature(workspaceId, 'fees');
   }
   const net = input.plan ? input.plan.fee - input.plan.discount : 0;

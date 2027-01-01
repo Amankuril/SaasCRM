@@ -11,6 +11,7 @@ import { findOrCreateContact } from '../contacts/contact.service.js';
 import { Attendance, Enquiry, Enrolment } from '../education/education.model.js';
 import { FeeInvoice, FeePayment } from '../fees/fees.model.js';
 import { dayIn, dayLabel } from '../fees/fees.service.js';
+import { Message } from '../messages/message.model.js';
 import { sendPanelMessage } from '../panel/panel.messages.js';
 import { Visit } from '../practice/practice.model.js';
 import { addDays, zonedToUtc } from '../reminders/schedule.js';
@@ -37,14 +38,15 @@ export async function buildPanelSummary(ws: WorkspaceDoc, now = new Date()): Pro
   const fees = (await getEntitlements(workspaceId)).features.fees ? await money(workspaceId, day, ws.currency) : { collected: '-', due: '-', overdue: '-' };
   const date = dayLabel(day);
   if (ws.panel === 'education') {
-    const [enquiries, admissions, marks] = await Promise.all([
+    const [enquiries, admissions, marks, failed] = await Promise.all([
       Enquiry.countDocuments({ workspaceId, createdAt: range }),
       Enrolment.countDocuments({ workspaceId, createdAt: range }),
-      Attendance.aggregate<{ total: number; here: number }>([{ $match: { workspaceId, day } }, { $unwind: '$marks' }, { $group: { _id: null, total: { $sum: 1 }, here: { $sum: { $cond: [{ $eq: ['$marks.status', 'absent'] }, 0, 1] } } } }]),
+      Attendance.aggregate<{ total: number; here: number }>([{ $match: { workspaceId, day } }, { $unwind: '$marks' }, { $match: { 'marks.status': { $ne: 'leave' } } }, { $group: { _id: null, total: { $sum: 1 }, here: { $sum: { $cond: [{ $eq: ['$marks.status', 'absent'] }, 0, 1] } } } }]),
+      Message.countDocuments({ workspaceId, direction: 'outbound', status: 'failed', createdAt: range }),
     ]);
     const m = marks[0];
     const attendance = m ? `${m.here} of ${m.total} present (${Math.round((m.here / m.total) * 100)}%)` : 'not taken today';
-    return { values: { date, enquiries: String(enquiries), admissions: String(admissions), attendance, ...fees }, lines: [`New enquiries: ${enquiries}`, `Admissions: ${admissions}`, `Attendance: ${attendance}`, `Fees collected: ${fees.collected}`, `Due today, not paid: ${fees.due}`, `Overdue: ${fees.overdue}`] };
+    return { values: { date, enquiries: String(enquiries), admissions: String(admissions), attendance, ...fees, failed: String(failed) }, lines: [`New enquiries: ${enquiries}`, `Admissions: ${admissions}`, `Attendance: ${attendance}`, `Fees collected: ${fees.collected}`, `Due today, not paid: ${fees.due}`, `Overdue: ${fees.overdue}`, `Messages not delivered: ${failed}`] };
   }
   const [leads, visits, noShows] = await Promise.all([Contact.countDocuments({ workspaceId, ...IN_AUDIENCE, createdAt: range }), Visit.countDocuments({ workspaceId, day, status: { $ne: 'left' } }), Appointment.countDocuments({ workspaceId, status: 'no_show', startAt: range })]);
   return { values: { date, leads: String(leads), visits: String(visits), no_shows: String(noShows), ...fees }, lines: [`New leads: ${leads}`, `Visits: ${visits}`, `No-shows: ${noShows}`, `Collected: ${fees.collected}`, `Due today, not paid: ${fees.due}`, `Overdue: ${fees.overdue}`] };

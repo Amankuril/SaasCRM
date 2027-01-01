@@ -10,6 +10,9 @@ import { sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
 import { addDays } from '../reminders/schedule.js';
 import { batchScope, byId, changed, daySchema, idSchema, invalid, loadBatch, today } from './access.js';
 import { attendancePct } from './attendance.service.js';
+import { XLSX_TYPE, writeXlsx } from '../../lib/sheet.js';
+import { PanelAutomation } from '../panelAutomations/panelAutomation.model.js';
+import { checkAbsences } from '../panelAutomations/students.service.js';
 import { Attendance, Batch, Enrolment, MARKS, Student, Test, type BatchDoc, type TestDoc } from './education.model.js';
 
 export const attendanceRouter = Router({ mergeParams: true });
@@ -42,6 +45,7 @@ attendanceRouter.get('/', async (req, res) => {
     day,
     today: today(req),
     taken: saved ? { by: saved.takenBy ?? null, at: saved.updatedAt } : null,
+    changes: (saved?.changes ?? []).slice(-50).reverse().map((c) => ({ at: c.at, studentId: String(c.studentId), from: c.from ?? null, to: c.to, by: c.by ?? null })),
     students: students.map((s) => ({ id: String(s._id), name: s.name, number: s.number, status: status.get(String(s._id)) ?? null, alerted: alerted.has(String(s._id)) })),
   });
 });
@@ -56,11 +60,13 @@ attendanceRouter.put('/', async (req, res) => {
   if (input.day > now) throw invalid('day', 'Attendance cannot be marked for a future day.');
   const batch = await loadBatch(req, input.batchId);
   const where = { workspaceId, batchId: batch._id, day: input.day };
-  const before = await Attendance.findOne(where).select('marks').lean();
+  const before = await Attendance.findOne(where).select('marks alerted corrected').lean();
   const students = byId(await roster(req, batch, input.day, (before?.marks ?? []).map((m) => m.studentId)));
   const marks = [...new Map(input.marks.map((m) => [m.studentId, m])).values()];
   if (marks.some((m) => !students.has(m.studentId))) throw invalid('marks', 'Someone on this list is not in the batch any more. Reload the page.');
-  const write = () => Attendance.findOneAndUpdate(where, { $set: { marks: marks.map((m) => ({ studentId: new Types.ObjectId(m.studentId), status: m.status })), takenBy: req.user!.name } }, { upsert: true, new: true });
+  const was = new Map((before?.marks ?? []).map((m) => [String(m.studentId), m.status as string]));
+  const changes = before ? marks.filter((m) => was.get(m.studentId) !== m.status).map((m) => ({ at: new Date(), studentId: new Types.ObjectId(m.studentId), from: was.get(m.studentId) ?? null, to: m.status, by: req.user!.name })) : [];
+  const write = () => Attendance.findOneAndUpdate(where, { $set: { marks: marks.map((m) => ({ studentId: new Types.ObjectId(m.studentId), status: m.status })), takenBy: req.user!.name }, ...(changes.length ? { $push: { changes: { $each: changes, $slice: -500 } } } : {}) }, { upsert: true, new: true });
   const saved = (await write().catch((err: { code?: number }) => {
     if (err.code === 11000) return write();
     throw err;
@@ -82,8 +88,63 @@ attendanceRouter.put('/', async (req, res) => {
       messages.push({ ...r, studentId: m.studentId, name: student.name });
     });
   }
+  const corrections: Sent[] = [];
+  if (input.alert) {
+    // A parent who was told "absent" by mistake hears it, whatever day it was about. Once.
+    const wrong = marks.filter((m) => m.status !== 'absent' && (before?.alerted ?? []).some((a) => String(a) === m.studentId));
+    const contacts = byId(await Contact.find({ workspaceId, _id: { $in: wrong.map((m) => students.get(m.studentId)!.contactId) } }));
+    await each(wrong, async (m) => {
+      const id = new Types.ObjectId(m.studentId);
+      const student = students.get(m.studentId)!;
+      const claimed = await Attendance.updateOne({ _id: saved._id, workspaceId, corrected: { $ne: id } }, { $push: { corrected: id } });
+      if (!claimed.modifiedCount) return;
+      const r = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'attendance_corrected', { student: student.name, date: dayLabel(input.day), status: MARK_WORDS[m.status], business: workspace.name }, `edu-corrected:${String(batch._id)}:${input.day}:${m.studentId}`);
+      if (!r.sent) await Attendance.updateOne({ _id: saved._id, workspaceId }, { $pull: { corrected: id } });
+      corrections.push({ ...r, studentId: m.studentId, name: student.name });
+    });
+    if (input.day === now && (await PanelAutomation.exists({ workspaceId, 'students.present.enabled': true }))) {
+      const here = marks.filter((m) => m.status === 'present' || m.status === 'late');
+      const people = byId(await Contact.find({ workspaceId, _id: { $in: here.map((m) => students.get(m.studentId)!.contactId) } }));
+      await each(here, async (m) => {
+        const student = students.get(m.studentId)!;
+        await sendPanelMessage(workspace, people.get(String(student.contactId)) ?? null, 'attendance_present', { student: student.name, batch: batch.name, date: dayLabel(input.day), business: workspace.name }, `edu-present:${String(batch._id)}:${input.day}:${m.studentId}`);
+      });
+    }
+  }
+  if (input.day === now && absent.length) await checkAbsences(workspace, absent.map((m) => new Types.ObjectId(m.studentId)), input.day);
   changed(req);
-  res.json({ present: marks.length - absent.length, absent: absent.length, messages, alertsSkipped: input.alert && input.day !== now && absent.length > 0 });
+  res.json({ present: marks.filter((m) => m.status !== 'absent' && m.status !== 'leave').length, absent: absent.length, leave: marks.filter((m) => m.status === 'leave').length, messages, corrections, alertsSkipped: input.alert && input.day !== now && absent.length > 0 });
+});
+const MARK_WORDS: Record<(typeof MARKS)[number], string> = { present: 'present', late: 'present (late)', half_day: 'present for half a day', leave: 'on leave', absent: 'absent' };
+
+/** A month of one batch: every marked day, every student. */
+async function monthOf(req: Request) {
+  const input = parse(z.object({ batchId: idSchema, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.') }), req.query);
+  const batch = await loadBatch(req, input.batchId);
+  const workspaceId = req.workspace!._id;
+  const days = await Attendance.find({ workspaceId, batchId: batch._id, day: { $gte: `${input.month}-01`, $lte: `${input.month}-31` } }).sort({ day: 1 }).select('day marks').lean();
+  const marked = [...new Set(days.flatMap((d) => d.marks.map((m) => String(m.studentId))))].map((x) => new Types.ObjectId(x));
+  const students = await roster(req, batch, `${input.month}-31`, marked);
+  return {
+    month: input.month,
+    batch: { id: batch.id as string, name: batch.name },
+    days: days.map((d) => d.day),
+    students: students.map((s) => {
+      const marks = days.map((d) => (d.marks.find((m) => m.studentId.equals(s._id))?.status ?? null) as (typeof MARKS)[number] | null);
+      const n = (...of: string[]) => marks.filter((m) => m && of.includes(m)).length;
+      const counted = n('present', 'late', 'half_day', 'absent');
+      return { id: String(s._id), name: s.name, number: s.number, marks, present: n('present', 'late'), halfDays: n('half_day'), late: n('late'), absent: n('absent'), leave: n('leave'), percent: counted ? Math.round(((n('present', 'late') + n('half_day') / 2) / counted) * 100) : null };
+    }),
+  };
+}
+attendanceRouter.get('/month', async (req, res) => {
+  res.json(await monthOf(req));
+});
+const SHORT: Record<(typeof MARKS)[number], string> = { present: 'P', absent: 'A', late: 'L', half_day: 'H', leave: 'LV' };
+attendanceRouter.get('/month.xlsx', async (req, res) => {
+  const m = await monthOf(req);
+  const file = writeXlsx([{ name: 'Attendance', rows: [['No.', 'Student', ...m.days.map((d) => d.slice(8)), 'Present', 'Late', 'Half days', 'Absent', 'Leave', '%'], ...m.students.map((s) => [s.number, s.name, ...s.marks.map((x) => (x ? SHORT[x] : '')), s.present, s.late, s.halfDays, s.absent, s.leave, s.percent ?? ''])] }]);
+  res.set({ 'Content-Type': XLSX_TYPE, 'Content-Disposition': `attachment; filename="attendance-${m.month}.xlsx"` }).send(file);
 });
 
 export const LOW_ATTENDANCE = 75;

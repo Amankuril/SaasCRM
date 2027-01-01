@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import type { ContactDoc } from '../contacts/contact.model.js';
+import { refuses } from '../contacts/consent.js';
 import { isInServiceWindow } from '../contacts/contact.service.js';
 import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
 import { MessageTemplate } from '../templates/template.model.js';
@@ -12,6 +13,8 @@ import { PanelSettings } from './panel.model.js';
 
 interface MessageDef {
   panels: Panel[];
+  /** An offer or a wish: somebody who sent STOP does not get it. Everything else is about their own fees, class or booking. */
+  offer?: true;
   label: string;
   /** Sent as is inside the 24-hour window; {{words}} are the values below. */
   text: string;
@@ -25,10 +28,11 @@ export const PANEL_MESSAGES = {
   fee_receipt: { panels: ['education', 'clinic'], label: 'Payment receipt', text: 'Hi {{name}}, we received {{amount}} for {{title}}. Receipt no. {{receipt}}. Balance: {{balance}}.', values: ['name', 'amount', 'title', 'receipt', 'balance'] },
   autopay_link: { panels: ['education', 'clinic'], label: 'UPI AutoPay approval link', text: 'Hi {{name}}, you can let {{business}} collect the bills of {{person}} by UPI AutoPay, up to {{limit}} each. Approve it here: {{link}}. You pay Rs 1 to approve, your UPI app tells you before every debit, and you can cancel at any time.', values: ['name', 'business', 'person', 'limit', 'link'] },
   lead_welcome: { panels: ['education', 'clinic'], label: 'Welcome for a new lead', text: 'Hi {{name}}, thank you for contacting {{business}}. Reply here with your question and our team will help you.', values: ['name', 'business'] },
-  lead_follow_up: { panels: ['education', 'clinic'], label: 'Follow-up when a new lead does not reply', text: 'Hi {{name}}, this is {{business}}. Do you still need any information? Reply here and we will help you.', values: ['name', 'business'] },
-  offer_slot: { panels: ['education', 'clinic'], label: 'Offer of a demo or appointment', text: 'Hi {{name}}, you can now book a {{what}} at {{business}}. Choose a time that suits you: {{link}}', values: ['name', 'what', 'business', 'link'] },
+  lead_follow_up: { offer: true, panels: ['education', 'clinic'], label: 'Follow-up when a new lead does not reply', text: 'Hi {{name}}, this is {{business}}. Do you still need any information? Reply here and we will help you.', values: ['name', 'business'] },
+  call_missed: { offer: true, panels: ['education', 'clinic'], label: 'We could not reach you by phone', text: 'Hi {{name}}, we tried to call you from {{business}} but could not reach you. Reply here, or tell us a good time to call.', values: ['name', 'business'] },
+  offer_slot: { offer: true, panels: ['education', 'clinic'], label: 'Offer of a demo or appointment', text: 'Hi {{name}}, you can now book a {{what}} at {{business}}. Choose a time that suits you: {{link}}', values: ['name', 'what', 'business', 'link'] },
   no_show: { panels: ['education', 'clinic'], label: 'Missed appointment or demo', text: 'Hi {{name}}, we missed you on {{date}} at {{business}}. To choose a new time: {{link}}', values: ['name', 'date', 'business', 'link'] },
-  summary_education: { panels: ['education'], label: 'Daily summary for the owner', text: 'Summary for {{date}}\nNew enquiries: {{enquiries}}\nAdmissions: {{admissions}}\nAttendance: {{attendance}}\nFees collected: {{collected}}\nDue today, not paid: {{due}}\nOverdue: {{overdue}}', values: ['date', 'enquiries', 'admissions', 'attendance', 'collected', 'due', 'overdue'] },
+  summary_education: { panels: ['education'], label: 'Daily summary for the owner', text: 'Summary for {{date}}\nNew enquiries: {{enquiries}}\nAdmissions: {{admissions}}\nAttendance: {{attendance}}\nFees collected: {{collected}}\nDue today, not paid: {{due}}\nOverdue: {{overdue}}\nMessages not delivered: {{failed}}', values: ['date', 'enquiries', 'admissions', 'attendance', 'collected', 'due', 'overdue', 'failed'] },
   summary_clinic: { panels: ['clinic'], label: 'Daily summary for the owner', text: 'Summary for {{date}}\nNew leads: {{leads}}\nVisits: {{visits}}\nNo-shows: {{no_shows}}\nCollected: {{collected}}\nDue today, not paid: {{due}}\nOverdue: {{overdue}}', values: ['date', 'leads', 'visits', 'no_shows', 'collected', 'due', 'overdue'] },
   welcome: { panels: ['education'], label: 'Admission welcome', text: 'Welcome {{student}}! Your admission in {{course}} at {{business}} is confirmed. Batch: {{batch}}.', values: ['student', 'course', 'batch', 'business'] },
   absent: { panels: ['education'], label: 'Absent alert to parent', text: 'Hello, {{student}} was absent from {{batch}} on {{date}}. {{business}}', values: ['student', 'batch', 'date', 'business'] },
@@ -37,7 +41,14 @@ export const PANEL_MESSAGES = {
   recall: { panels: ['clinic'], label: 'Recall', text: 'Hi {{name}}, it is time for your next visit at {{business}}. Book here: {{link}}', values: ['name', 'business', 'link'] },
   report_ready: { panels: ['clinic'], label: 'Report ready', text: 'Hi {{name}}, your report is ready. Please collect it from {{business}}.', values: ['name', 'business'] },
   ai_call: { panels: ['education', 'clinic'], label: 'After an AI call', text: 'Hi {{name}}, thank you for speaking with the AI assistant of {{business}}. {{next}}', values: ['name', 'business', 'next'] },
-  review: { panels: ['education', 'clinic'], label: 'Google review request', text: 'Hi {{name}}, thank you for choosing {{business}}. Please share your feedback here: {{link}}', values: ['name', 'business', 'link'] },
+  attendance_corrected: { panels: ['education'], label: 'Correction of an absent alert', text: 'Correction: {{student}} was {{status}} on {{date}}. Please ignore our earlier message. {{business}}', values: ['student', 'date', 'status', 'business'] },
+  attendance_present: { panels: ['education'], label: 'Present message to parent', text: 'Hello, {{student}} is present in {{batch}} on {{date}}. {{business}}', values: ['student', 'batch', 'date', 'business'] },
+  low_attendance: { panels: ['education'], label: 'Low attendance warning', text: 'Hello, the attendance of {{student}} is {{percent}} in the last 30 days. Please make sure classes are not missed. {{business}}', values: ['student', 'percent', 'business'] },
+  monthly_report: { panels: ['education'], label: 'Monthly report to parent', text: 'Report of {{student}} for {{month}}\nAttendance: {{attendance}}\nTests: {{tests}}\n{{business}}', values: ['student', 'month', 'attendance', 'tests', 'business'] },
+  class_change: { panels: ['education'], label: 'Timetable or teacher change', text: 'Hello, there is a change in {{batch}}. {{change}}. {{business}}', values: ['batch', 'change', 'business'] },
+  birthday: { offer: true, panels: ['education'], label: 'Birthday wish', text: 'Happy birthday, {{student}}! Best wishes from everyone at {{business}}.', values: ['student', 'business'] },
+  leave_decision: { panels: ['education'], label: 'Leave decision to staff', text: 'Hi {{name}}, your leave for {{dates}} was {{decision}}. {{note}}', values: ['name', 'dates', 'decision', 'note'] },
+  review: { offer: true, panels: ['education', 'clinic'], label: 'Google review request', text: 'Hi {{name}}, thank you for choosing {{business}}. Please share your feedback here: {{link}}', values: ['name', 'business', 'link'] },
 } as const satisfies Record<string, MessageDef>;
 export type PanelMessageKey = keyof typeof PANEL_MESSAGES;
 
@@ -63,7 +74,7 @@ export async function sendPanelMessage(workspace: WorkspaceDoc, contact: Contact
     const def: MessageDef = PANEL_MESSAGES[key];
     if (!contact) return { sent: false, reason: 'There is no WhatsApp number to send to.' };
     if (contact.blocked) return { sent: false, reason: 'This number is blocked.' };
-    if (contact.consent?.status === 'opted_out') return { sent: false, reason: 'This person asked not to get messages.' };
+    if (refuses(contact, def.offer ? 'offer' : 'service')) return { sent: false, reason: 'This person asked not to get messages.' };
     const settings = await panelSettings(workspace._id);
     if (settings.off.includes(key)) return { sent: false, reason: `"${def.label}" is switched off in panel settings.` };
     let input: SendInput;
@@ -76,7 +87,7 @@ export async function sendPanelMessage(workspace: WorkspaceDoc, contact: Contact
       const need = sendRequirements(template.components as TemplateComponent[]).body;
       input = { to: contact.phoneE164, type: 'template', templateId: String(template._id), bodyParams: def.values.slice(0, need).map((k) => (values[k] || '-').replace(/\s+/g, ' ')) };
     }
-    const { message } = await queueOutboundMessage(workspace, null, input, dedupeKey);
+    const { message } = await queueOutboundMessage(workspace, null, input, dedupeKey, { purpose: def.offer ? 'offer' : 'service' });
     return message.status === 'failed' ? { sent: false, reason: 'WhatsApp did not accept the message.' } : { sent: true };
   } catch (err) {
     if (!(err instanceof AppError)) logger.error({ err, key }, 'Panel message failed');
