@@ -7,7 +7,16 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { t as tr } from '../../lib/i18n';
 import { NotFoundPage } from '../../pages/NotFoundPage';
 
-export { EducationToday } from './Today';
+import { EducationToday as Today } from './Today';
+
+const Dashboard = lazy(() => loadPage(() => import('./dashboard/DashboardPage')).then((m) => ({ default: m.InstituteDashboard })));
+/** The first page: the dashboard of the institute layout, or the day at a glance of the earlier one. */
+export function EducationToday() {
+  const { workspace } = useWorkspace();
+  return workspace.institute?.newUi ? <Dashboard /> : <Today />;
+}
+const ParentsPage = lazy(() => loadPage(() => import('./ParentsPage')).then((m) => ({ default: m.ParentsPage })));
+const ImportsPage = lazy(() => loadPage(() => import('./ImportsPage')).then((m) => ({ default: m.ImportsPage })));
 
 const AdmissionsPage = lazy(() => loadPage(() => import('./AdmissionsPage')).then((m) => ({ default: m.AdmissionsPage })));
 const StudentsPage = lazy(() => loadPage(() => import('./StudentsPage')).then((m) => ({ default: m.StudentsPage })));
@@ -17,7 +26,9 @@ const AttendancePage = lazy(() => loadPage(() => import('./AttendancePage')).the
 const TestsPage = lazy(() => loadPage(() => import('./TestsPage')).then((m) => ({ default: m.TestsPage })));
 const ReportsPage = lazy(() => loadPage(() => import('./ReportsPage')).then((m) => ({ default: m.ReportsPage })));
 
-const PAGES: { path: string; needs: Permission; Page: React.ComponentType }[] = [
+const PAGES: { path: string; needs: Permission | Permission[]; Page: React.ComponentType }[] = [
+  { path: 'parents', needs: 'students:manage', Page: ParentsPage },
+  { path: 'imports', needs: ['students:import', 'fees:manage', 'attendance:mark', 'members:manage'], Page: ImportsPage },
   { path: 'admissions', needs: 'students:manage', Page: AdmissionsPage },
   { path: 'students', needs: 'students:view', Page: StudentsPage },
   { path: 'students/:studentId', needs: 'students:view', Page: StudentPage },
@@ -34,7 +45,7 @@ export function EducationPages() {
       <Routes>
         <Route index element={<Navigate to={`/w/${workspace.id}`} replace />} />
         {PAGES.map(({ path, needs, Page }) => (
-          <Route key={path} path={path} element={can(needs) ? <Page /> : <NotFoundPage message={tr('Your role does not include this page.')} />} />
+          <Route key={path} path={path} element={[needs].flat().some(can) ? <Page /> : <NotFoundPage message={tr('Your role does not include this page.')} />} />
         ))}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

@@ -24,7 +24,9 @@ export function FeesPages() {
   const access = useFeeAccess();
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
-  const tab = asked === 'closing' || asked === 'recovery' ? asked : 'bills';
+  /** Totals of the whole institute: in the institute design only for people who may see finance. */
+  const totals = !workspace.institute?.newUi || can('finance:view');
+  const tab = (asked === 'closing' && totals) || asked === 'recovery' ? asked : 'bills';
   if (!access.view) return <NotFoundPage message={tr("You don't have access to this page.")} />;
   const education = workspace.panel === 'education';
   return (
@@ -36,11 +38,11 @@ export function FeesPages() {
           {can('billing:manage') && <LinkButton variant="primary" to={`/w/${workspace.id}/billing`}>{tr('See plans')}</LinkButton>}
         </div>
       )}
-      <SummaryCards />
+      {totals && <SummaryCards />}
       <div className="mb-4">
-        <Tabs label={tr('View')} value={tab} onChange={(v) => setParams(v === 'bills' ? {} : { tab: v }, { replace: true })} tabs={[{ value: 'bills', label: tr('Bills') }, { value: 'recovery', label: tr('Recovery') }, { value: 'closing', label: tr('Daily closing') }]} />
+        <Tabs label={tr('View')} value={tab} onChange={(v) => setParams(v === 'bills' ? {} : { tab: v }, { replace: true })} tabs={[{ value: 'bills', label: tr('Bills') }, { value: 'recovery', label: tr('Recovery') }, ...(totals ? [{ value: 'closing' as const, label: tr('Daily closing') }] : [])]} />
       </div>
-      {tab === 'bills' ? <InvoiceList /> : tab === 'recovery' ? <RecoveryView /> : <DailyClosing />}
+      {tab === 'bills' ? <InvoiceList key={params.toString()} first={params.get('status')} bill={params.get('bill')} /> : tab === 'recovery' ? <RecoveryView /> : <DailyClosing />}
     </>
   );
 }

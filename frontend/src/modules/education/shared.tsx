@@ -1,21 +1,51 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Badge, Button, Field, Input, Select } from '../../components/ui';
+import { useScope } from '../../layouts/institute/scope';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { t as tr } from '../../lib/i18n';
 import { api, type Role, type StageColor } from '../../lib/api';
 
 export const seatsLeft = (b: { seats: number; taken: number }): string => (b.seats - b.taken === 1 ? tr('1 seat left') : tr('{count} seats left', { count: b.seats - b.taken }));
 
-export const SOURCES = { whatsapp: 'WhatsApp', facebook_ad: 'Facebook or Instagram ad', google_ad: 'Google ad', website: 'Website', walk_in: 'Walk-in', call: 'Phone call', referral: 'Referral', other: 'Other' } as const;
+export const SOURCES = { whatsapp: 'WhatsApp', facebook_ad: 'Facebook or Instagram ad', google_ad: 'Google ad', website: 'Website', walk_in: 'Walk-in', call: 'Phone call', referral: 'Referral', instagram_ad: 'Instagram ad', justdial: 'Justdial', manual: 'Added by hand', import: 'Bulk upload', other: 'Other' } as const;
 export type Source = keyof typeof SOURCES;
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+export const INTERESTS = { hot: 'Hot', warm: 'Warm', cold: 'Cold', not_interested: 'Not interested' } as const;
+export type Interest = keyof typeof INTERESTS;
+export const INTEREST_TONE = { hot: 'red', warm: 'amber', cold: 'blue', not_interested: 'gray' } as const;
+
+export interface ApplicationDoc {
+  id: string;
+  name: string;
+  status: 'pending' | 'received' | 'verified' | 'rejected';
+  note: string;
+  fileId: string | null;
+}
+export interface Application {
+  number: number;
+  status: 'draft' | 'review' | 'approved' | 'rejected';
+  note: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  documents: ApplicationDoc[];
+}
 export interface Enquiry {
+  branchId?: string | null;
+  interest?: Interest | null;
+  parentName?: string;
+  parentPhone?: string;
+  qualification?: string;
+  school?: string;
+  location?: string;
+  expectedOn?: string | null;
+  application?: Application | null;
+  archived?: boolean;
   id: string;
   name: string;
   studentName: string;
-  contact: { id: string; name: string; phone: string } | null;
+  contact: { id: string; name: string; phone: string; email?: string } | null;
   course: { id: string; name: string; fee: number } | null;
   source: Source;
   owner: { id: string; name: string } | null;
@@ -80,9 +110,20 @@ interface Person {
 export function useEducation() {
   const { workspace, membership, subscription, can } = useWorkspace();
   const client = useQueryClient();
+  const scope = useScope();
   const writes = subscription.access && workspace.status !== 'suspended';
   return {
     workspace,
+    /** The institute layout is on. */
+    modern: !!workspace.institute?.newUi,
+    school: workspace.institute?.mode === 'school',
+    /** The branch chosen in the header ('' = all), and the ones this person may choose. */
+    branchId: scope.branchId,
+    branches: scope.branches,
+    importer: writes && can('students:import'),
+    exporter: can('students:export'),
+    archiver: writes && can('students:archive'),
+    approver: writes && can('admissions:approve'),
     base: `/workspaces/${workspace.id}/education`,
     home: `/w/${workspace.id}`,
     currency: workspace.currency,
@@ -125,7 +166,8 @@ export function slotsLabel(slots: Slot[]): string {
 }
 export const whenLabel = (iso: string, timeZone: string): string => new Date(iso).toLocaleString('en-IN', { timeZone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-const STATUS = { active: ['Active', 'green'], completed: ['Completed', 'blue'], left: ['Left', 'gray'] } as const;
+const STATUS = { active: ['Active', 'green'], completed: ['Completed', 'blue'], left: ['Left', 'gray'], suspended: ['Suspended', 'amber'], transferred: ['Transferred', 'gray'], dropout: ['Dropped out', 'red'] } as const;
+export const STATUS_LABEL = Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, v[0]])) as Record<keyof typeof STATUS, string>;
 export const demoStatus = (s: string): string => tr(({ booked: 'Booked', scheduled: 'Booked', confirmed: 'Confirmed', completed: 'Completed', done: 'Done', cancelled: 'Cancelled', no_show: 'Did not come' } as Record<string, string>)[s] ?? s.replace('_', ' '));
 export type StudentStatus = keyof typeof STATUS;
 export const StudentBadge = ({ status }: { status: StudentStatus }) => <Badge tone={STATUS[status][1]}>{tr(STATUS[status][0])}</Badge>;
@@ -158,6 +200,26 @@ export function SendReport({ messages, what }: { messages: StudentMessage[]; wha
 export const sendNote = (m: SendResult | null | undefined, what: string): string => (!m ? '' : m.sent ? ` ${tr('{what} was sent on WhatsApp.', { what })}` : ` ${tr('{what} was not sent: {reason}', { what, reason: m.reason })}`);
 
 export const Actions = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">{children}</div>;
+
+/** Only where an institute has more than one branch. */
+export function BranchField({ value, onChange, error }: { value: string; onChange: (id: string) => void; error?: string }) {
+  const { branches } = useEducation();
+  if (branches.length < 2) return null;
+  // No branch means the main one, so the main branch is never offered twice.
+  const main = branches.find((b) => b.isMain);
+  return (
+    <Field label={tr('Branch')} htmlFor="ed-branch" error={error}>
+      <Select id="ed-branch" value={value || (main?.id ?? '')} onChange={(e) => onChange(e.target.value)}>
+        {!main && <option value="">{tr('Main branch')}</option>}
+        {branches.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
 
 /** Pages of a list. */
 export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {

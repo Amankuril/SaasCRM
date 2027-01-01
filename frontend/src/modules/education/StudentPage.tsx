@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Phone, Plus, Trash2, Upload, UserRound } from 'lucide-react';
+import { Archive, ArchiveRestore, Camera, Download, Pencil, Phone, Plus, Trash2, Upload, UserRound } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { confirmThen } from '../../components/confirm';
-import { Modal } from '../../components/crm';
+import { Modal, initials } from '../../components/crm';
 import { useToast } from '../../components/feedback';
 import { ParentConsentCard, PersonalData } from '../../components/privacy';
-import { Alert, Button, Card, Field, Input, LinkButton, LoadError, PageHeader, Select, Spinner, Tabs, cn, errorMessage, fieldError } from '../../components/ui';
+import { Alert, Badge, Button, Card, Field, Input, LinkButton, LoadError, PageHeader, Select, Spinner, Tabs, cn, errorMessage, fieldError } from '../../components/ui';
 import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
@@ -16,31 +16,14 @@ import { Testimonials } from '../people/Testimonials';
 import { AdmitDialog } from './AdmitDialog';
 import { NewEnquiryDialog } from './EnquiryDialog';
 import { PlanFields, newPlan, planGap, toPlan } from './PlanFields';
-import { Actions, AttendancePct, StudentBadge, seatsLeft, useBatches, useCourses, useEdu, useEducation, whenLabel, type StudentStatus } from './shared';
+import { Actions, AttendancePct, StudentBadge, seatsLeft, useBatches, useCourses, useEdu, useEducation, whenLabel, BranchField } from './shared';
+import { StatusDialog } from './StudentDialogs';
+import { StudentPaper, usePrivateImage, type Paper } from './StudentPapers';
+import type { Enrolment, StudentDetail as Detail } from './studentTypes';
 
-interface Enrolment {
-  id: string;
-  course: { id: string; name: string };
-  batch: { id: string; name: string } | null;
-  status: StudentStatus;
-  startedOn: string;
-  endedOn: string | null;
-  endReason: string;
-  hasPlan: boolean;
-  endsOn: string | null;
-}
-interface Detail {
-  student: { id: string; number: number; name: string; status: StudentStatus; joinedOn: string; guardianName: string; guardianRelation: string; contact: { id: string; name: string; phone: string } | null; phone: string | null; birthDate: string | null; address: string; referredBy: { id: string; name: string } | null };
-  enrolments: Enrolment[];
-  attendance: { pct: number | null; recent: { day: string; status: 'present' | 'absent' | 'late' }[] };
-  tests: { id: string; name: string; day: string; maxMarks: number; marks: number | null }[];
-  files: { id: string; label: string; name: string; size: number; createdAt: string }[];
-  referred: { students: { id: string; name: string }[]; openEnquiries: number } | null;
-  timeline: { at: string; kind: string; text: string; by: string | null }[] | null;
-}
-type Dialog = { kind: 'edit' | 'next' | 'charge' | 'refer' } | { kind: 'move' | 'left' | 'plan'; enrolment: Enrolment } | null;
+type Dialog = { kind: 'edit' | 'next' | 'charge' | 'refer' | 'status' } | { kind: 'move' | 'left' | 'plan'; enrolment: Enrolment } | null;
 
-const KIND: Record<string, string> = { event: 'Update', note: 'Note', complaint: 'Complaint', message_in: 'Message received', message_out: 'Message sent', call: 'Call', visit: 'Appointment', payment: 'Payment', absent: 'Attendance' };
+const KIND: Record<string, string> = { event: 'Update', note: 'Note', complaint: 'Complaint', discipline: 'Discipline', message_in: 'Message received', message_out: 'Message sent', call: 'Call', visit: 'Appointment', payment: 'Payment', absent: 'Attendance' };
 const area = 'block w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none';
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -58,7 +41,9 @@ const Nothing = ({ children }: { children: ReactNode }) => <p className="text-sm
 
 export function StudentPage() {
   const { studentId = '' } = useParams();
-  const { base, home, tz, teacher, staff, manage, fees, key, refresh } = useEducation();
+  const { base, home, tz, teacher, staff, manage, fees, key, refresh, modern, archiver, branches, workspace } = useEducation();
+  const toast = useToast();
+  const [paper, setPaper] = useState<Paper | null>(null);
   const money = useFeeAccess();
   const client = useQueryClient();
   const q = useEdu<Detail>(`/students/${studentId}`);
@@ -67,9 +52,12 @@ export function StudentPage() {
   const url = `${base}/students/${studentId}`;
   const update = (d: Detail) => {
     client.setQueryData(key(`/students/${studentId}`), d);
+    // Whether a parent has to agree depends on the date of birth.
+    void client.invalidateQueries({ queryKey: ['parent-consent', workspace.id, studentId] });
     refresh();
   };
   const complete = useMutation({ meta: { done: tr('Course completed') }, mutationFn: (e: Enrolment) => api.post<Detail>(`${url}/enrolments/${e.id}/end`, { as: 'completed' }), onSuccess: update });
+  const archive = useMutation({ meta: { done: tr('Saved') }, mutationFn: (archived: boolean) => api.post<Detail>(`${url}/archive`, { archived }), onSuccess: update, onError: toast.error });
 
   if (q.isPending) return <Spinner />;
   if (q.error) return <LoadError error={q.error} what={tr('this student')} onRetry={() => void q.refetch()} />;
@@ -78,7 +66,12 @@ export function StudentPage() {
   const facts = [
     s.contact && [tr('Parent'), [s.guardianName, s.guardianRelation && `(${s.guardianRelation})`, formatPhone(s.contact.phone)].filter(Boolean).join(' ')],
     s.phone && [tr('Own number'), formatPhone(s.phone)],
+    s.email && [tr('Email'), s.email],
     s.birthDate && [tr('Date of birth'), dayLabel(s.birthDate)],
+    s.gender && [tr('Gender'), tr({ male: 'Male', female: 'Female', other: 'Other' }[s.gender])],
+    s.rollNo && [tr('Roll number'), s.rollNo],
+    modern && s.branchId && [tr('Branch'), branches.find((b) => b.id === s.branchId)?.name ?? ''],
+    (s.emergencyName || s.emergencyPhone) && [tr('Emergency contact'), [s.emergencyName, formatPhone(s.emergencyPhone ?? undefined)].filter(Boolean).join(' ')],
     s.address && [tr('Address'), s.address],
     [tr('Joined'), dayLabel(s.joinedOn)],
   ].filter((x): x is [string, string] => !!x);
@@ -89,7 +82,7 @@ export function StudentPage() {
         title={s.name}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            {tr('Student #{number}', { number: s.number })}{' '}<StudentBadge status={s.status} /> <AttendancePct value={attendance.pct} />
+            {tr('Student #{number}', { number: s.number })}{' '}<StudentBadge status={s.status} /> <AttendancePct value={attendance.pct} /> {s.archived && <Badge tone="amber">{tr('Archived')}</Badge>}
           </span>
         }
         actions={
@@ -112,6 +105,35 @@ export function StudentPage() {
           </>
         }
       />
+      {modern && !teacher && (
+        <Card className="mb-4 flex flex-wrap items-center gap-3 p-4">
+          <StudentPhoto student={s} url={url} manage={manage} onSaved={update} />
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <Select className="w-auto" aria-label={tr('Print')} value="" onChange={(e) => e.target.value && setPaper(e.target.value as Paper)}>
+              <option value="">{tr('Print…')}</option>
+              <option value="id">{tr('ID card')}</option>
+              <option value="bonafide">{tr('Bonafide certificate')}</option>
+              <option value="report">{tr('Student report')}</option>
+            </Select>
+            {manage && !s.archived && (
+              <Button variant="secondary" onClick={() => setDialog({ kind: 'status' })}>
+                {tr('Change status')}
+              </Button>
+            )}
+            {archiver && (
+              <Button variant="ghost" loading={archive.isPending} onClick={() => (s.archived ? archive.mutate(false) : confirmThen(tr('Archive {name}? Nothing is deleted, and you can take the student out of the archive again.', { name: s.name }), () => archive.mutate(true), 'Archive'))}>
+                {s.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />} {s.archived ? tr('Take out of the archive') : tr('Archive')}
+              </Button>
+            )}
+            {s.contact && (
+              <Link className="text-sm text-brand-700 hover:underline sm:ml-auto" to={`${home}/education/parents?id=${s.contact.id}`}>
+                {tr('Parent and brothers or sisters')}
+              </Link>
+            )}
+          </div>
+        </Card>
+      )}
+      {paper && <StudentPaper kind={paper} d={q.data} onClose={() => setPaper(null)} />}
       {!teacher && (
         <div className="mb-4">
           <Tabs label={tr('Student')} value={tab} onChange={setTab} tabs={[{ value: 'overview', label: tr('Overview') }, ...(money.view ? [{ value: 'fees' as const, label: tr('Fees') }] : []), ...(timeline ? [{ value: 'timeline' as const, label: tr('Timeline') }] : [])]} />
@@ -244,6 +266,19 @@ export function StudentPage() {
             )}
           </Section>
 
+          {modern && !teacher && !!q.data.discipline?.length && (
+            <Section title={tr('Discipline')}>
+              <ul className="space-y-3 text-sm">
+                {q.data.discipline.map((x, i) => (
+                  <li key={i}>
+                    <p className="text-xs text-slate-500">{[whenLabel(x.at, tz), x.by].filter(Boolean).join(' · ')}</p>
+                    <p className="break-words whitespace-pre-wrap text-slate-800">{x.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+
           {staff && <Files files={files} url={url} manage={manage} />}
 
           {referred && (
@@ -277,6 +312,7 @@ export function StudentPage() {
       )}
 
       {dialog?.kind === 'edit' && <EditDialog student={s} url={url} onClose={close} onSaved={update} />}
+      {dialog?.kind === 'status' && <StatusDialog student={s} url={url} onClose={close} onSaved={update} />}
       {dialog?.kind === 'next' && <AdmitDialog target={{ kind: 'next', student: s }} onClose={close} />}
       {dialog?.kind === 'refer' && <NewEnquiryDialog referredBy={s} onClose={close} />}
       {dialog?.kind === 'charge' && <ChargeDialog url={url} onClose={close} />}
@@ -287,11 +323,44 @@ export function StudentPage() {
   );
 }
 
+function StudentPhoto({ student: s, url, manage, onSaved }: { student: Detail['student']; url: string; manage: boolean; onSaved: (d: Detail) => void }) {
+  const toast = useToast();
+  const src = usePrivateImage(s.photoId);
+  const input = useRef<HTMLInputElement>(null);
+  const save = useMutation({
+    meta: { done: tr('Photo saved') },
+    mutationFn: async (f: File) => {
+      const { file } = await api.upload<{ file: { id: string } }>(`${url}/files?label=Photo`, f);
+      return api.patch<Detail>(url, { photoId: file.id });
+    },
+    onSuccess: onSaved,
+    onError: toast.error,
+  });
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    if (!['image/jpeg', 'image/png'].includes(f.type)) return toast.error(tr('Choose a JPG or PNG picture.'));
+    if (f.size > 10 * 1024 * 1024) return toast.error(tr('Files can be up to 10 MB.'));
+    save.mutate(f);
+  };
+  const face = src ? <img src={src} alt={tr('Photo of {name}', { name: s.name })} className="size-16 rounded-2xl object-cover" /> : <span className="grid size-16 place-items-center rounded-2xl bg-brand-50 text-lg font-semibold text-brand-700">{initials(s.name)}</span>;
+  if (!manage) return face;
+  return (
+    <button type="button" disabled={save.isPending} onClick={() => input.current?.click()} aria-label={tr('Change the photo')} className={cn('relative rounded-2xl', save.isPending && 'animate-pulse')}>
+      {face}
+      <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full border border-slate-200 bg-surface text-slate-600 shadow-key">
+        <Camera className="size-3.5" aria-hidden />
+      </span>
+      <input ref={input} type="file" hidden accept="image/jpeg,image/png" onClick={(e) => e.stopPropagation()} onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} />
+    </button>
+  );
+}
+
 function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Detail['timeline']>; tz: string; url: string; manage: boolean; onSaved: (d: Detail) => void }) {
   const toast = useToast();
+  const { modern } = useEducation();
   const [text, setText] = useState('');
   const save = useMutation({
-    mutationFn: (kind: 'note' | 'complaint') => api.post<Detail & { ticket: number | null }>(`${url}/notes`, { kind, text }),
+    mutationFn: (kind: 'note' | 'complaint' | 'discipline') => api.post<Detail & { ticket: number | null }>(`${url}/notes`, { kind, text }),
     onSuccess: (r) => {
       setText('');
       toast.success(r.ticket ? tr('Complaint saved. Ticket #{ticket} is on the task board.', { ticket: r.ticket }) : tr('Note saved.'));
@@ -310,6 +379,11 @@ function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Deta
             <Button variant="secondary" disabled={!text.trim()} loading={save.isPending && save.variables === 'complaint'} onClick={() => save.mutate('complaint')}>
               {tr('Save as complaint')}
             </Button>
+            {modern && (
+              <Button variant="secondary" disabled={!text.trim()} loading={save.isPending && save.variables === 'discipline'} onClick={() => save.mutate('discipline')}>
+                {tr('Save as discipline')}
+              </Button>
+            )}
           </div>
           {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
         </div>
@@ -487,10 +561,14 @@ function ChargeDialog({ url, onClose }: { url: string; onClose: () => void }) {
 
 function EditDialog({ student: s, url, onClose, onSaved }: { student: Detail['student']; url: string; onClose: () => void; onSaved: (d: Detail) => void }) {
   const [f, setF] = useState({ name: s.name, guardianName: s.guardianName, guardianRelation: s.guardianRelation, contactPhone: s.contact?.phone ?? '', phone: s.phone ?? '', birthDate: s.birthDate ?? '', address: s.address });
+  const { modern } = useEducation();
+  const start = { gender: s.gender ?? '', rollNo: s.rollNo, email: s.email, emergencyName: s.emergencyName, emergencyPhone: s.emergencyPhone ?? '', branchId: s.branchId ?? '' };
+  const [more, setMore] = useState(start);
+  const changed = Object.fromEntries(Object.entries(more).filter(([k, v]) => v !== start[k as keyof typeof start]).map(([k, v]) => [k, k === 'gender' || k === 'branchId' ? v || null : v]));
   const save = useMutation({
     meta: { done: tr('Saved') },
     // The parent's number is only sent when it changed.
-    mutationFn: () => api.patch<Detail>(url, { ...f, birthDate: f.birthDate || null, contactPhone: f.contactPhone === s.contact?.phone ? undefined : f.contactPhone }),
+    mutationFn: () => api.patch<Detail>(url, { ...f, ...changed, birthDate: f.birthDate || null, contactPhone: f.contactPhone === s.contact?.phone ? undefined : f.contactPhone }),
     onSuccess: (d) => (onSaved(d), onClose()),
   });
   const field = (k: keyof typeof f, label: string, props: { type?: string; required?: boolean; maxLength?: number; hint?: string } = {}) => {
@@ -510,6 +588,31 @@ function EditDialog({ student: s, url, onClose, onSaved }: { student: Detail['st
         {field('guardianRelation', tr('Relation'), { maxLength: 40 })}
         {field('phone', tr("Student's own number"), { type: 'tel' })}
         {field('birthDate', tr('Date of birth'), { type: 'date' })}
+        {modern && (
+          <>
+            <Field label={tr('Gender')} htmlFor="st-gender">
+              <Select id="st-gender" value={more.gender} onChange={(e) => setMore({ ...more, gender: e.target.value as typeof more.gender })}>
+                <option value="">{tr('Not given')}</option>
+                <option value="male">{tr('Male')}</option>
+                <option value="female">{tr('Female')}</option>
+                <option value="other">{tr('Other')}</option>
+              </Select>
+            </Field>
+            {(
+              [
+                ['rollNo', 'Roll number', 'text', 30],
+                ['email', 'Email', 'email', 254],
+                ['emergencyName', 'Emergency contact', 'text', 120],
+                ['emergencyPhone', 'Emergency number', 'tel', 30],
+              ] as const
+            ).map(([k, label, type, max]) => (
+              <Field key={k} label={tr(label)} htmlFor={`st-${k}`} error={fieldError(save.error, k)}>
+                <Input id={`st-${k}`} type={type} maxLength={max} value={more[k]} onChange={(e) => setMore({ ...more, [k]: e.target.value })} />
+              </Field>
+            ))}
+            <BranchField value={more.branchId} onChange={(branchId) => setMore({ ...more, branchId })} error={fieldError(save.error, 'branchId')} />
+          </>
+        )}
       </div>
       {field('address', tr('Address'), { maxLength: 500 })}
     </FormDialog>

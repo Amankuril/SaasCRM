@@ -21,13 +21,13 @@ type Filter = (typeof FILTERS)[number]['value'];
  * Bills with their detail panel. With `subjectId`: only those of one student or patient, for
  * their profile. Shows nothing to people who may not see money.
  */
-export function InvoiceList({ subjectId }: { subjectId?: string }) {
+export function InvoiceList({ subjectId, first, bill = null }: { subjectId?: string; /** Status to start with. */ first?: string | null; /** Bill to open at once. */ bill?: string | null }) {
   const { workspace } = useWorkspace();
   const { view } = useFeeAccess();
-  const [status, setStatus] = useState<Filter>('all');
+  const [status, setStatus] = useState<Filter>(FILTERS.find((x) => x.value === first)?.value ?? 'all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(bill);
   const params = new URLSearchParams({ status, page: String(page), ...(search.trim() ? { q: search.trim() } : {}), ...(subjectId ? { subjectId } : {}) });
   const q = useQuery({
     queryKey: ['fees', workspace.id, 'invoices', params.toString()],
