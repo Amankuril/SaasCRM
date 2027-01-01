@@ -87,6 +87,7 @@ import { CallingDashboardPage } from './pages/calling/CallingDashboardPage';
 import { LeadsPage as CallingLeadsPage } from './pages/calling/LeadsPage';
 import { CallLogsPage } from './pages/calling/CallLogsPage';
 import { CallingFollowUpsPage } from './pages/calling/CallingFollowUpsPage';
+import { MyBookingPage } from './pages/book/MyBookingPage';
 import { FrontDeskPage } from './pages/calling/FrontDeskPage';
 import { RecordingsPage } from './pages/calling/RecordingsPage';
 import { CallingReportsPage } from './pages/calling/CallingReportsPage';
@@ -169,6 +170,7 @@ export function App() {
       <Route path="/terms" element={<PublicPage slug="terms" />} />
       <Route path="/support" element={<PublicPage slug="support" />} />
       <Route path="/book/:workspaceId" element={<BookingPage />} />
+      <Route path="/book/:workspaceId/my/:token?" element={<MyBookingPage />} />
 
       <Route path="/w/:workspaceId" element={<RequireAuth><WorkspaceLayout /></RequireAuth>}>
         <Route index element={<PanelHome />} />
@@ -192,6 +194,7 @@ export function App() {
           <Route path="pipeline" element={<PipelinePage />} />
           <Route path="tasks" element={<TaskBoardPage />} />
           <Route path="appointments" element={<AppointmentsPage />} />
+          <Route path="appointments/desk" element={<FrontDeskPage />} />
           <Route
             path="appointments/setup"
             element={

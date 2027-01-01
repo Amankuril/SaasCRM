@@ -1310,6 +1310,8 @@ export interface Appointment {
   reply?: 'confirmed' | 'cancelled' | 'reschedule' | null;
   rescheduledFrom?: string | null;
   reminders?: { key: string; templateId: string | null }[] | null;
+  history?: { at: string; kind: 'booked' | 'rescheduled' | 'cancelled' | 'status'; from: string | null; to: string | null; status: AppointmentStatus | null; by: string | null }[];
+  payment?: { status: string; amount: number; currency: string } | null;
 }
 
 export type ReminderStepKind = 'booked' | 'rescheduled' | 'cancelled' | 'before';
