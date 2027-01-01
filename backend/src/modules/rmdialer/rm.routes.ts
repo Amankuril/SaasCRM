@@ -204,7 +204,7 @@ rmRouter.get('/settings', view, async (req, res) => {
     MessageTemplate.find({ workspaceId, status: 'APPROVED', notSyncedSince: null }).select('name language').sort({ name: 1 }).lean(),
   ]);
   const users = await User.find({ _id: { $in: members.map((m) => m.userId) } }).select('name email').lean();
-  const canManage = can(req.membership!.role as Role, 'calling:manage');
+  const canManage = can(req.membership!, 'calling:manage');
   const pub = publicIntegration(i, String(workspaceId));
   res.json({
     integration: canManage ? pub : { ...pub, webhookUrls: [] },
@@ -583,7 +583,7 @@ rmRouter.get('/calls', view, async (req, res) => {
     const digits = q.q.replace(/\D/g, '');
     filter.$or = [{ contactName: { $regex: escapeRegex(q.q), $options: 'i' } }, ...(digits.length >= 3 ? [{ phoneE164: { $regex: digits } }] : [])];
   }
-  if (q.format === 'csv' && !can(req.membership!.role as Role, 'contacts:export')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot export.');
+  if (q.format === 'csv' && !can(req.membership!, 'contacts:export')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot export.');
   const limit = q.format === 'csv' ? 20_000 : q.limit;
   const skip = q.format === 'csv' ? 0 : (q.page - 1) * q.limit;
   let items;
@@ -708,7 +708,7 @@ rmRouter.get('/leads', view, async (req, res) => {
   const filter = await leadFilter(req, q);
   const sort: Record<string, 1 | -1> = q.sort === 'last_call' ? { 'rm.lastCallAt': -1 } : q.sort === 'next_followup' ? { 'rm.nextFollowupAt': 1 } : q.sort === 'name' ? { name: 1 } : { createdAt: -1 };
   if (q.format === 'csv') {
-    if (!can(req.membership!.role as Role, 'contacts:export')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot export.');
+    if (!can(req.membership!, 'contacts:export')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot export.');
     const items = await Contact.find(filter).sort(sort).limit(50_000);
     const header = ['Name', 'Phone', 'Email', 'Status', 'Source', 'Assigned to', 'Calls', 'Last call', 'Next follow-up', 'Latest remark', 'Created'];
     const lines = items.map((c) => {
@@ -841,7 +841,7 @@ rmRouter.patch('/leads/:contactId', requirePermission('contacts:manage'), async 
   const flags = Object.fromEntries((['dnd', 'callConsent', 'recordingConsent'] as const).filter((k) => body[k] !== undefined).map((k) => [`rm.${k}`, body[k]]));
   if (contact.rm && Object.keys(flags).length) await Contact.updateOne({ _id: contact._id, workspaceId: req.workspace!._id }, { $set: flags });
   if (body.assignedTo !== undefined) {
-    if (!can(req.membership!.role as Role, 'conversations:assign')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot assign leads.');
+    if (!can(req.membership!, 'conversations:assign')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot assign leads.');
     await assignLead(req.workspace!._id, contact, await assignee(req.workspace!._id, body.assignedTo));
   }
   if (body.status) await setLeadStatus(req.workspace!._id, contact, body.status, 'zeta', req.user!.name);
@@ -885,7 +885,7 @@ rmRouter.post('/leads/bulk', requirePermission('contacts:manage'), async (req, r
     res.json({ updated: await moveToAudience(workspaceId, contacts.map((c) => c._id)) });
     return;
   }
-  if (body.action === 'assign' && !can(req.membership!.role as Role, 'conversations:assign')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot assign leads.');
+  if (body.action === 'assign' && !can(req.membership!, 'conversations:assign')) throw new AppError(403, 'FORBIDDEN', 'Your role cannot assign leads.');
   const to = body.action === 'assign' ? await assignee(workspaceId, body.assignedTo) : null;
   let n = 0;
   for (const c of contacts) {
@@ -1004,7 +1004,7 @@ rmRouter.get('/recordings', view, async (req, res) => {
 });
 
 /** Recording link for the in-browser player; every play is logged. */
-rmRouter.get('/recordings/:id/url', view, async (req, res) => {
+rmRouter.get('/recordings/:id/url', view, requirePermission('recordings:view'), async (req, res) => {
   const workspaceId = req.workspace!._id;
   const id = objectId(req.params.id, 'Recording');
   let url: string | null = null;

@@ -263,7 +263,7 @@ templateRouter.post('/:templateId/media', requirePermission('messages:send'), ex
   const { slot, remember } = parse(z.object({ slot: z.string().regex(/^(header|card-\d)$/).default('header'), remember: z.enum(['true', 'false']).default('false') }), req.query);
   const template = await loadTemplate(req);
   // Agents may add a missing file; replacing the one everybody sends needs template rights.
-  if (remember === 'true' && hasSavedMedia(template, slot as MediaSlot) && !can(req.membership!.role as Role, 'templates:manage')) throw forbidden();
+  if (remember === 'true' && hasSavedMedia(template, slot as MediaSlot) && !can(req.membership!, 'templates:manage')) throw forbidden();
   const file = await uploadSendMedia(
     template,
     req.user!._id,

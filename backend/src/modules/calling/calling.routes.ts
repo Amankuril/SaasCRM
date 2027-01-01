@@ -43,7 +43,7 @@ const separable = (workspaceId: Types.ObjectId) => ({ workspaceId, source: 'rmdi
 async function settingsView(req: Request) {
   const workspaceId = req.workspace!._id;
   const provider = activeProvider();
-  const manages = can(req.membership!.role as Role, 'calling:manage');
+  const manages = can(req.membership!, 'calling:manage');
   const [account, integration, me, shared] = await Promise.all([
     CallingAccount.findOne({ workspaceId, provider: provider.key }),
     RmIntegration.findOne({ workspaceId }).select('voice clickToCallKeyEnc').lean(),

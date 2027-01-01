@@ -18,7 +18,7 @@ import { sendPanelMessage } from '../panel/panel.messages.js';
 import { Patient, Visit } from '../practice/practice.model.js';
 import { bookingLink } from '../rmdialer/rm.automation.js';
 import { RmRule } from '../rmdialer/rm.model.js';
-import { rolesWith } from '../roles.js';
+import { membersWith } from '../roles.js';
 import { Sequence, SequenceEnrollment } from '../sequences/sequence.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
@@ -43,7 +43,7 @@ export const leadPermission = (panel: string) => (panel === 'education' ? ('stud
 
 /** Members who may take new leads: right role, and the account is not disabled. */
 export async function leadTakers(ws: WorkspaceDoc) {
-  const members = await WorkspaceMember.find({ workspaceId: ws._id, role: { $in: rolesWith(leadPermission(ws.panel)) } }).select('userId role').lean();
+  const members = await WorkspaceMember.find({ workspaceId: ws._id, ...membersWith(leadPermission(ws.panel)) }).select('userId role').lean();
   const users = await User.find({ _id: { $in: members.map((m) => m.userId) }, status: 'active' }).select('name').lean();
   return users.map((u) => ({ id: String(u._id), name: u.name, role: members.find((m) => m.userId.equals(u._id))!.role })).sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -82,6 +82,9 @@ export interface StructuredRequest<T> {
   model: string;
   system: string;
   user: string;
+  /** PDF or photos the task is about. */
+  files?: { mimeType: 'application/pdf' | 'image/jpeg' | 'image/png'; data: Buffer }[];
+  maxTokens?: number;
   schema: Record<string, unknown>;
   parse: (value: unknown) => T;
   /** What the sandbox provider returns (deterministic, no API call). */
@@ -155,14 +158,18 @@ export class ClaudeProvider implements AiProvider {
   async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const apiKey = req.apiKey ?? env.ANTHROPIC_API_KEY;
     if (!apiKey) throw new AiProviderError('No Anthropic API key configured.', 'not_configured');
-    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
+    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: req.files ? 5 * 60_000 : 60_000 });
+    const files = (req.files ?? []).map((f) => {
+      const data = f.data.toString('base64');
+      return f.mimeType === 'application/pdf' ? { type: 'document' as const, source: { type: 'base64' as const, media_type: f.mimeType, data } } : { type: 'image' as const, source: { type: 'base64' as const, media_type: f.mimeType, data } };
+    });
     let response: Anthropic.Beta.BetaMessage;
     try {
       response = await client.beta.messages.create({
         model: req.model,
-        max_tokens: 4000,
+        max_tokens: req.maxTokens ?? 4000,
         system: req.system,
-        messages: [{ role: 'user', content: req.user }],
+        messages: [{ role: 'user', content: files.length ? [...files, { type: 'text', text: req.user }] : req.user }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: req.schema } },
         ...(FALLBACK_MODELS.has(req.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       });
@@ -170,6 +177,8 @@ export class ClaudeProvider implements AiProvider {
       return asProviderError(err);
     }
     if (response.stop_reason === 'refusal') throw new AiProviderError('The AI declined this request.', 'refused');
+    // Half a list would look complete.
+    if (response.stop_reason === 'max_tokens' && files.length) throw new AiProviderError('This file is too long. Split it into smaller files.', 'invalid_output');
     const text = response.content
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
       .map((b) => b.text)

@@ -110,7 +110,7 @@ export interface AdmitInput {
   welcome: boolean;
   actor: Actor;
   /** An existing student (next course, renewal), or the details of a new one. */
-  student: StudentDoc | { name: string; contactId: Types.ObjectId; guardianName?: string; guardianRelation?: string; phone?: string | null; birthDate?: string | null; address?: string; enquiryId?: Types.ObjectId | null; referredBy?: Types.ObjectId | null };
+  student: StudentDoc | { name: string; contactId: Types.ObjectId; guardianName?: string; guardianRelation?: string; phone?: string | null; birthDate?: string | null; address?: string; enquiryId?: Types.ObjectId | null; referredBy?: Types.ObjectId | null; branchId?: Types.ObjectId | null; gender?: 'male' | 'female' | 'other' | null; email?: string; rollNo?: string; emergencyName?: string; emergencyPhone?: string | null; importId?: Types.ObjectId | null };
 }
 export interface Admitted {
   student: StudentDoc;

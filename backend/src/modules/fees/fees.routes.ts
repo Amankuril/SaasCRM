@@ -1,11 +1,13 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { notFound } from '../../lib/errors.js';
+import { forbidden, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { assertFeature } from '../billing/billing.service.js';
 import { collectionsRouter } from '../collections/collections.routes.js';
+import { Student } from '../education/education.model.js';
+import { can } from '../roles.js';
 import { FEE_METHODS, FeeInvoice, FeePayment, type FeeInvoiceDoc, type FeePaymentDoc } from './fees.model.js';
 import { balanceOf, cancelInvoice, dayIn, editInvoice, paymentLinkFor, recordPayment, recordRefund, remind } from './fees.service.js';
 
@@ -55,8 +57,18 @@ export const toPublicInvoice = (i: FeeInvoiceDoc, today: string) => ({
 export const toPublicPayment = (p: FeePaymentDoc) => ({ id: p.id as string, invoiceId: String(p.invoiceId), type: p.type, mistake: !!p.mistake, amount: p.amount, method: p.method, reference: p.reference, note: p.note, receipt: p.receipt, day: p.day, by: p.by ?? null, createdAt: p.createdAt });
 
 const today = (req: Request) => dayIn(req.workspace!.timezone);
+/** People who belong to certain branches reach only the bills of students there. */
+async function ofBranch(req: Request): Promise<Record<string, unknown>> {
+  const own = req.membership!.branchIds ?? [];
+  if (!own.length) return {};
+  return { subjectId: { $in: await Student.distinct('_id', { workspaceId: req.workspace!._id, branchId: { $in: [null, ...own] } }) } };
+}
+/** In the new layout the totals of the institute are for those who see its finances, not for everybody who sends payment links. */
+function totalsOnly(req: Request): void {
+  if (req.workspace!.institute?.newUi && !can(req.membership!, 'finance:view')) throw forbidden('You can see single bills, but not the totals of the institute.');
+}
 async function load(req: Request): Promise<FeeInvoiceDoc> {
-  const invoice = await FeeInvoice.findOne({ _id: objectId(req.params.id, 'Bill'), workspaceId: req.workspace!._id });
+  const invoice = await FeeInvoice.findOne({ _id: objectId(req.params.id, 'Bill'), workspaceId: req.workspace!._id, $and: [await ofBranch(req)] });
   if (!invoice) throw notFound('Bill not found.');
   return invoice;
 }
@@ -64,7 +76,7 @@ async function load(req: Request): Promise<FeeInvoiceDoc> {
 const listSchema = z.object({ status: z.enum(['all', 'due', 'overdue', 'paid', 'closed']).default('all'), q: z.string().trim().max(100).default(''), subjectId: z.string().optional(), sourceId: z.string().optional(), page: z.coerce.number().int().min(1).default(1) });
 feesRouter.get('/invoices', requirePermission('fees:view'), async (req, res) => {
   const { status, q, subjectId, sourceId, page } = parse(listSchema, req.query);
-  const filter: Record<string, unknown> = { workspaceId: req.workspace!._id };
+  const filter: Record<string, unknown> = { workspaceId: req.workspace!._id, $and: [await ofBranch(req)] };
   if (status === 'due' || status === 'overdue') filter.status = { $in: ['open', 'partial'] };
   if (status === 'overdue') filter.dueDate = { $lt: today(req) };
   if (status === 'paid') filter.status = 'paid';
@@ -80,19 +92,21 @@ feesRouter.get('/invoices', requirePermission('fees:view'), async (req, res) => 
 
 /** Dashboard numbers: due, overdue by age, and what came in today and this month. */
 feesRouter.get('/summary', requirePermission('fees:view'), async (req, res) => {
+  totalsOnly(req);
   const workspaceId = req.workspace!._id;
+  const branch = await ofBranch(req);
   const day = today(req);
   const ago = (n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
   const left = { $subtract: ['$total', '$paid'] };
   const sumIf = (cond: object) => ({ $sum: { $cond: [cond, left, 0] } });
   const [due] = await FeeInvoice.aggregate<Record<string, number>>([
-    { $match: { workspaceId, status: { $in: ['open', 'partial'] } } },
+    { $match: { ...branch, workspaceId, status: { $in: ['open', 'partial'] } } },
     { $group: { _id: null, total: { $sum: left }, today: sumIf({ $eq: ['$dueDate', day] }), overdue: sumIf({ $lt: ['$dueDate', day] }), overdueCount: { $sum: { $cond: [{ $lt: ['$dueDate', day] }, 1, 0] } }, d30: sumIf({ $and: [{ $lt: ['$dueDate', day] }, { $gte: ['$dueDate', ago(30)] }] }), d60: sumIf({ $and: [{ $lt: ['$dueDate', ago(30)] }, { $gte: ['$dueDate', ago(60)] }] }), older: sumIf({ $lt: ['$dueDate', ago(60)] }) } },
   ]);
   const signed = { $cond: [{ $eq: ['$type', 'refund'] }, { $multiply: ['$amount', -1] }, '$amount'] };
   const [byMethod, month] = await Promise.all([
-    FeePayment.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId, day } }, { $group: { _id: '$method', n: { $sum: signed } } }]),
-    FeePayment.aggregate<{ n: number }>([{ $match: { workspaceId, day: { $gte: `${day.slice(0, 7)}-01`, $lte: `${day.slice(0, 7)}-31` } } }, { $group: { _id: null, n: { $sum: signed } } }]),
+    FeePayment.aggregate<{ _id: string; n: number }>([{ $match: { ...branch, workspaceId, day } }, { $group: { _id: '$method', n: { $sum: signed } } }]),
+    FeePayment.aggregate<{ n: number }>([{ $match: { ...branch, workspaceId, day: { $gte: `${day.slice(0, 7)}-01`, $lte: `${day.slice(0, 7)}-31` } } }, { $group: { _id: null, n: { $sum: signed } } }]),
   ]);
   res.json({
     currency: req.workspace!.currency,
@@ -104,8 +118,9 @@ feesRouter.get('/summary', requirePermission('fees:view'), async (req, res) => {
 /** Daily closing: every payment and refund of a day. */
 feesRouter.get('/payments', requirePermission('fees:view'), async (req, res) => {
   const { day } = parse(z.object({ day: daySchema.optional() }), req.query);
+  totalsOnly(req);
   const workspaceId = req.workspace!._id;
-  const rows = await FeePayment.find({ workspaceId, day: day ?? today(req) }).sort({ createdAt: -1 }).limit(1000);
+  const rows = await FeePayment.find({ ...(await ofBranch(req)), workspaceId, day: day ?? today(req) }).sort({ createdAt: -1 }).limit(1000);
   const bills = new Map((await FeeInvoice.find({ workspaceId, _id: { $in: rows.map((r) => r.invoiceId) } }).select('subjectName title number').lean()).map((i) => [String(i._id), i]));
   res.json({ day: day ?? today(req), currency: req.workspace!.currency, payments: rows.map((p) => ({ ...toPublicPayment(p), subjectName: bills.get(String(p.invoiceId))?.subjectName ?? '', title: bills.get(String(p.invoiceId))?.title ?? '', number: bills.get(String(p.invoiceId))?.number ?? null })) });
 });

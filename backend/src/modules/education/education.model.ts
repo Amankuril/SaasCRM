@@ -4,7 +4,7 @@ import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 const id = Schema.Types.ObjectId;
 
 /** Where an enquiry came from. Reports group by these. */
-export const ENQUIRY_SOURCES = ['whatsapp', 'facebook_ad', 'google_ad', 'website', 'walk_in', 'call', 'referral', 'other'] as const;
+export const ENQUIRY_SOURCES = ['whatsapp', 'facebook_ad', 'google_ad', 'website', 'walk_in', 'call', 'referral', 'other', 'instagram_ad', 'justdial', 'manual', 'import'] as const;
 export type EnquirySource = (typeof ENQUIRY_SOURCES)[number];
 
 /** Money is in the currency's smallest unit. */
@@ -31,6 +31,11 @@ const batchSchema = new Schema(
     courseId: { type: id, ref: 'EduCourse', required: true },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     teacherId: { type: id, ref: 'User', default: null },
+    /** Null = the main branch. */
+    branchId: { type: id, ref: 'EduBranch', default: null },
+    /** Schools: section "A", stream "Science". */
+    section: { type: String, trim: true, maxlength: 40, default: '' },
+    stream: { type: String, trim: true, maxlength: 60, default: '' },
     room: { type: String, trim: true, maxlength: 60, default: '' },
     seats: { type: Number, required: true, min: 1, max: 5000 },
     /** Weekly classes, wall-clock time of the workspace. day: 0 = Sunday. */
@@ -49,6 +54,25 @@ batchSchema.index({ workspaceId: 1, status: 1, courseId: 1 });
 batchSchema.index({ workspaceId: 1, teacherId: 1 });
 export type BatchDoc = HydratedDocument<InferSchemaType<typeof batchSchema>>;
 export const Batch = model('EduBatch', batchSchema);
+
+export const INTERESTS = ['hot', 'warm', 'cold', 'not_interested'] as const;
+export const DOCUMENT_STATUSES = ['pending', 'received', 'verified', 'rejected'] as const;
+/** The admission form of an enquiry: documents are checked, then someone approves it. Only then can the student be admitted. */
+const applicationSchema = new Schema(
+  {
+    number: { type: Number, required: true },
+    status: { type: String, enum: ['draft', 'review', 'approved', 'rejected'], default: 'draft' },
+    documents: {
+      type: [new Schema({ name: { type: String, required: true, maxlength: 100 }, status: { type: String, enum: DOCUMENT_STATUSES, default: 'pending' }, fileId: { type: id, default: null }, note: { type: String, maxlength: 300, default: '' } })],
+      default: [],
+    },
+    note: { type: String, trim: true, maxlength: 500, default: '' },
+    startedAt: { type: Date, default: () => new Date() },
+    decidedAt: { type: Date, default: null },
+    decidedBy: { type: String, default: null },
+  },
+  { _id: false },
+);
 
 /** One person's interest in one course. The person's number, chats and calls stay on the contact. */
 const enquirySchema = new Schema(
@@ -69,6 +93,20 @@ const enquirySchema = new Schema(
     lostReason: { type: String, trim: true, maxlength: 300, default: '' },
     referredBy: { type: id, ref: 'EduStudent', default: null },
     studentId: { type: id, ref: 'EduStudent', default: null },
+    branchId: { type: id, ref: 'EduBranch', default: null },
+    interest: { type: String, enum: [...INTERESTS, null], default: null },
+    parentName: { type: String, trim: true, maxlength: 120, default: '' },
+    parentPhone: { type: String, default: null },
+    qualification: { type: String, trim: true, maxlength: 120, default: '' },
+    school: { type: String, trim: true, maxlength: 160, default: '' },
+    location: { type: String, trim: true, maxlength: 160, default: '' },
+    /** YYYY-MM-DD */
+    expectedOn: { type: String, default: null },
+    application: { type: applicationSchema, default: null },
+    /** Out of every list and report of open work, never deleted. */
+    archivedAt: { type: Date, default: null },
+    importId: { type: id, default: null },
+    events: { type: [new Schema({ at: { type: Date, required: true }, text: { type: String, required: true, maxlength: 500 }, by: { type: String, default: null } }, { _id: false })], default: [] },
     stageAt: { type: Date, default: () => new Date() },
     closedAt: { type: Date, default: null },
     createdBy: { type: id, ref: 'User', default: null },
@@ -85,6 +123,8 @@ export type EnquiryDoc = HydratedDocument<InferSchemaType<typeof enquirySchema>>
 export const Enquiry = model('EduEnquiry', enquirySchema);
 export const openKeyOf = (contactId: unknown, courseId: unknown, studentName: string): string => `${String(contactId)}:${courseId ? String(courseId) : '-'}:${studentName.trim().toLowerCase()}`;
 
+/** completed = graduated, left = inactive. */
+export const STUDENT_STATUSES = ['active', 'completed', 'left', 'suspended', 'transferred', 'dropout'] as const;
 const studentSchema = new Schema(
   {
     workspaceId: workspaceIdField,
@@ -99,11 +139,21 @@ const studentSchema = new Schema(
     /** YYYY-MM-DD */
     birthDate: { type: String, default: null },
     address: { type: String, trim: true, maxlength: 500, default: '' },
-    status: { type: String, enum: ['active', 'completed', 'left'], default: 'active' },
+    status: { type: String, enum: STUDENT_STATUSES, default: 'active' },
+    branchId: { type: id, ref: 'EduBranch', default: null },
+    gender: { type: String, enum: ['male', 'female', 'other', null], default: null },
+    email: { type: String, trim: true, lowercase: true, maxlength: 254, default: '' },
+    rollNo: { type: String, trim: true, maxlength: 30, default: '' },
+    emergencyName: { type: String, trim: true, maxlength: 120, default: '' },
+    emergencyPhone: { type: String, default: null },
+    /** A private file of this student (panel.model). */
+    photoId: { type: id, default: null },
+    archivedAt: { type: Date, default: null },
+    importId: { type: id, default: null },
     joinedOn: { type: String, required: true },
     enquiryId: { type: id, ref: 'EduEnquiry', default: null },
     referredBy: { type: id, ref: 'EduStudent', default: null },
-    events: { type: [new Schema({ at: { type: Date, required: true }, kind: { type: String, enum: ['event', 'note', 'complaint'], required: true }, text: { type: String, required: true, maxlength: 2000 }, by: { type: String, default: null } }, { _id: false })], default: [] },
+    events: { type: [new Schema({ at: { type: Date, required: true }, kind: { type: String, enum: ['event', 'note', 'complaint', 'discipline'], required: true }, text: { type: String, required: true, maxlength: 2000 }, by: { type: String, default: null } }, { _id: false })], default: [] },
   },
   { timestamps: true },
 );
@@ -113,6 +163,7 @@ studentSchema.index({ workspaceId: 1, status: 1, name: 1 });
 studentSchema.index({ workspaceId: 1, contactId: 1 });
 studentSchema.index({ workspaceId: 1, name: 1 });
 studentSchema.index({ workspaceId: 1, guardianName: 1 });
+studentSchema.index({ workspaceId: 1, joinedOn: -1 });
 export type StudentDoc = HydratedDocument<InferSchemaType<typeof studentSchema>>;
 export const Student = model('EduStudent', studentSchema);
 
@@ -140,6 +191,7 @@ const enrolmentSchema = new Schema(
 enrolmentSchema.plugin(tenantScoped);
 enrolmentSchema.index({ workspaceId: 1, studentId: 1, courseId: 1 }, { unique: true, partialFilterExpression: { status: 'active' } });
 enrolmentSchema.index({ workspaceId: 1, batchId: 1, status: 1 });
+enrolmentSchema.index({ workspaceId: 1, startedOn: 1 });
 export type EnrolmentDoc = HydratedDocument<InferSchemaType<typeof enrolmentSchema>>;
 export const Enrolment = model('EduEnrolment', enrolmentSchema);
 

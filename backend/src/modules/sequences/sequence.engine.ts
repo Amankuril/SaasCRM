@@ -508,7 +508,7 @@ async function runAction(ctx: RunCtx, step: ActionStep) {
 
 async function leastBusy(workspaceId: Types.ObjectId): Promise<Types.ObjectId | null> {
   const members = await WorkspaceMember.find({ workspaceId }).select('userId role').lean();
-  const agents = members.filter((m) => can(m.role as Role, 'messages:send')).map((m) => m.userId);
+  const agents = members.filter((m) => can(m, 'messages:send')).map((m) => m.userId);
   if (!agents.length) return null;
   const load = await Conversation.aggregate<{ _id: Types.ObjectId; n: number }>([
     { $match: { workspaceId, status: { $in: ['open', 'pending'] }, assigneeId: { $in: agents } } },

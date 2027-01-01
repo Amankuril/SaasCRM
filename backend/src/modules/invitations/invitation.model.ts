@@ -9,6 +9,8 @@ const invitationSchema = new Schema(
     workspaceId: workspaceIdField,
     email: { type: String, required: true, lowercase: true, trim: true },
     role: { type: String, enum: ROLES, required: true },
+    customRoleId: { type: Schema.Types.ObjectId, ref: 'CustomRole', default: null },
+    branchIds: { type: [Schema.Types.ObjectId], default: [] },
     tokenHash: { type: String, required: true, unique: true },
     invitedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     expiresAt: { type: Date, required: true },

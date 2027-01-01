@@ -6,7 +6,7 @@ import { publish } from '../../realtime/bus.js';
 import { User } from '../auth/user.model.js';
 import { dayIn } from '../fees/fees.service.js';
 import { isRealDate } from '../reminders/schedule.js';
-import { can, rolesWith, seesOwnOnly, type Permission, type Role } from '../roles.js';
+import { can, membersWith, seesOwnOnly, type Permission, type Role } from '../roles.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Batch, Course, Enrolment, Student, type BatchDoc, type CourseDoc, type StudentDoc } from './education.model.js';
 
@@ -17,15 +17,21 @@ export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const invalid = (field: string, message: string) => badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { [field]: [message] });
 
 export const roleOf = (req: Request) => req.membership!.role as Role;
-export const has = (req: Request, p: Permission) => can(roleOf(req), p);
+export const has = (req: Request, p: Permission) => can(req.membership!, p);
 export const isTeacher = (req: Request) => roleOf(req) === 'teacher';
 export const today = (req: Request) => dayIn(req.workspace!.timezone);
 export const changed = (req: Request) => publish(req.workspace!.id as string, { type: 'panel.changed' });
 
+/** People who belong to certain branches reach only those. Records without a branch belong to the main one, and everybody sees them. */
+export const branchLimit = (req: Request): Record<string, unknown> => {
+  const own = req.membership!.branchIds ?? [];
+  return own.length ? { branchId: { $in: [null, ...own] } } : {};
+};
 /** Teachers reach only the batches they teach. */
-export const batchScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...(isTeacher(req) ? { teacherId: req.user!._id } : {}) });
+export const batchScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req), ...(isTeacher(req) ? { teacherId: req.user!._id } : {}) });
 /** Counsellors work on their own enquiries and those nobody has taken. */
-export const enquiryScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...(seesOwnOnly(roleOf(req)) ? { ownerId: { $in: [null, req.user!._id] } } : {}) });
+export const enquiryScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req), ...(seesOwnOnly(roleOf(req)) ? { ownerId: { $in: [null, req.user!._id] } } : {}) });
+export const studentScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req) });
 
 const oid = (v: unknown, what: string) => {
   if (typeof v !== 'string' || !/^[a-f0-9]{24}$/.test(v)) throw notFound(`${what} not found.`);
@@ -49,14 +55,14 @@ export async function teacherStudentIds(req: Request): Promise<Types.ObjectId[]>
 }
 export async function loadStudent(req: Request, id: unknown): Promise<StudentDoc> {
   const _id = oid(id, 'Student');
-  const student = await Student.findOne({ workspaceId: req.workspace!._id, _id });
+  const student = await Student.findOne({ ...studentScope(req), workspaceId: req.workspace!._id, _id });
   if (!student || (isTeacher(req) && !(await teacherStudentIds(req)).some((s) => s.equals(_id)))) throw notFound('Student not found.');
   return student;
 }
 
 /** Members who hold a permission, with names. */
 export async function staffWith(workspaceId: Types.ObjectId, permission: Permission) {
-  const members = await WorkspaceMember.find({ workspaceId, role: { $in: rolesWith(permission) } }).select('userId role').lean();
+  const members = await WorkspaceMember.find({ workspaceId, ...membersWith(permission) }).select('userId role').lean();
   const names = await namesOf(members.map((m) => m.userId));
   return members.map((m) => ({ id: String(m.userId), name: names.get(String(m.userId)) ?? 'Member', role: m.role as Role })).sort((a, b) => a.name.localeCompare(b.name));
 }

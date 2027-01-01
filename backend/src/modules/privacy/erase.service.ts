@@ -26,7 +26,7 @@ export interface ErasePlan {
  * Collections that hold nothing but a contact's own history: deleted with the contact.
  * privacy.test.ts fails when a collection with a contactId is in none of these lists.
  */
-export const DELETED_WITH_CONTACT = ['ContactEvent', 'ReminderLog', 'AutoReplyFire', 'FlowExecution', 'SequenceEnrollment', 'SequenceMessage', 'CampaignRecipient', 'FormSubmission', 'RmRecording', 'RmRemark', 'RmStatusChange', 'RmTransfer', 'RmPush', 'RmRuleRun', 'EduEnquiry', 'ClinicLead', 'LeadEvent', 'LeadQuality', 'PanelLeadRun', 'PanelAutomationLog'];
+export const DELETED_WITH_CONTACT = ['ContactEvent', 'ReminderLog', 'AutoReplyFire', 'FlowExecution', 'SequenceEnrollment', 'SequenceMessage', 'CampaignRecipient', 'FormSubmission', 'RmRecording', 'RmRemark', 'RmStatusChange', 'RmTransfer', 'RmPush', 'RmRuleRun', 'EduEnquiry', 'EduGuardian', 'ClinicLead', 'LeadEvent', 'LeadQuality', 'PanelLeadRun', 'PanelAutomationLog'];
 /** Kept without anything that says who it was: totals and reports stay right, and an import does not bring the person back. */
 export const EMPTIED_WITH_CONTACT: Record<string, Record<string, unknown>> = {
   RmCall: { contactId: null, phoneE164: null, rawNumber: null, contactName: null, location: null, recordingUrl: null, outcomeNote: null, raw: null },

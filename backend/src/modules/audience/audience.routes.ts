@@ -229,7 +229,7 @@ audienceRouter.post('/bulk', requirePermission('contacts:manage'), async (req, r
       break;
     }
     case 'delete': {
-      if (!can(req.membership!.role, 'contacts:delete')) throw forbidden();
+      if (!can(req.membership!, 'contacts:delete')) throw forbidden();
       updated = await deleteContactsData(workspaceId, filter._id.$in);
       await audit(req, { workspaceId, action: 'contacts.deleted', metadata: { count: updated } });
       break;

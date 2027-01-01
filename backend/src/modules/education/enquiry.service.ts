@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { Appointment } from '../appointments/appointment.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { listStages } from '../audience/stage.service.js';
+import { PipelineStage } from '../audience/stage.model.js';
 import { Contact, type ContactDoc } from '../contacts/contact.model.js';
 import { onDomainEvents } from '../events/domainEvents.js';
 import { publish } from '../../realtime/bus.js';
@@ -11,9 +12,11 @@ import { Course, Enquiry, Student, openKeyOf, type EnquiryDoc, type EnquirySourc
 
 /** The contact's own source, in the words of the admissions report. */
 export function sourceOf(contact: Pick<ContactDoc, 'source' | 'attribution'>, eventSource?: string | null): EnquirySource {
-  if (contact.attribution?.source === 'ad') return 'facebook_ad';
   const s = eventSource ?? contact.source ?? '';
-  if (/^(fb|facebook|ig|instagram|meta)/.test(s)) return 'facebook_ad';
+  if (/^(ig|instagram)/.test(s)) return 'instagram_ad';
+  if (contact.attribution?.source === 'ad') return 'facebook_ad';
+  if (/^(fb|facebook|meta)/.test(s)) return 'facebook_ad';
+  if (s === 'justdial') return 'justdial';
   if (s.startsWith('google') && s !== 'google_sheets') return 'google_ad';
   if (s.startsWith('whatsapp') || s === 'direct') return 'whatsapp';
   if (['form', 'website', 'booking_page', 'api'].includes(s)) return 'website';
@@ -27,6 +30,23 @@ export async function admissionStages(workspaceId: Types.ObjectId) {
   const stages = (await listStages(workspaceId)).map((s) => ({ key: s.key, name: s.name, color: s.color as string }));
   for (const s of [{ key: 'admitted', name: 'Admitted', color: 'teal' }, { key: 'lost', name: 'Lost', color: 'gray' }]) if (!stages.some((x) => x.key === s.key)) stages.push(s);
   return stages;
+}
+
+/** Adds the steps the new admissions screen has and the business does not. Nothing is renamed, removed or moved. */
+export async function addAdmissionStages(workspaceId: Types.ObjectId): Promise<void> {
+  const stages = await listStages(workspaceId);
+  const wanted = [
+    { key: 'interested', name: 'Interested', color: 'indigo' as const, after: ['contacted', 'new'] },
+    { key: 'application', name: 'Application', color: 'orange' as const, after: ['demo', 'counselling', 'interested', 'contacted', 'new'] },
+  ];
+  const order = stages.map((s) => s.key);
+  for (const w of wanted) {
+    if (order.includes(w.key) || stages.some((s) => s.name.trim().toLowerCase() === w.name.toLowerCase())) continue;
+    const at = w.after.map((k) => order.indexOf(k)).find((i) => i >= 0) ?? 0;
+    order.splice(at + 1, 0, w.key);
+    await PipelineStage.updateOne({ workspaceId, key: w.key }, { $setOnInsert: { workspaceId, key: w.key, name: w.name, color: w.color, order: at + 1 } }, { upsert: true });
+  }
+  await Promise.all(order.map((key, i) => PipelineStage.updateOne({ workspaceId, key }, { $set: { order: i } })));
 }
 
 /** Shows the stage on the contact too, so stage automations and Audience agree. */
@@ -46,7 +66,7 @@ export const DEMO_STATUSES = ['requested', 'scheduled', 'confirmed', 'checked_in
 export async function serializeEnquiries(workspaceId: Types.ObjectId, rows: EnquiryDoc[]) {
   const contactIds = rows.map((r) => r.contactId);
   const [contacts, courses, owners, followUps, demos, referrers] = await Promise.all([
-    Contact.find({ workspaceId, _id: { $in: contactIds } }).select('name profileName phoneE164').lean(),
+    Contact.find({ workspaceId, _id: { $in: contactIds } }).select('name profileName phoneE164 email').lean(),
     Course.find({ workspaceId, _id: { $in: rows.map((r) => r.courseId) } }).select('name fee').lean(),
     namesOf(rows.map((r) => r.ownerId)),
     FollowUp.find({ workspaceId, contactId: { $in: contactIds }, status: 'open' }).sort({ dueAt: 1 }).select('contactId dueAt note').lean(),
@@ -65,7 +85,19 @@ export async function serializeEnquiries(workspaceId: Types.ObjectId, rows: Enqu
       id: String(e._id),
       name: e.studentName || contactName || c?.phoneE164 || 'Deleted contact',
       studentName: e.studentName,
-      contact: c ? { id: String(c._id), name: contactName || c.phoneE164, phone: c.phoneE164 } : null,
+      contact: c ? { id: String(c._id), name: contactName || c.phoneE164, phone: c.phoneE164, email: c.email ?? null } : null,
+      branchId: e.branchId ? String(e.branchId) : null,
+      interest: e.interest ?? null,
+      parentName: e.parentName ?? '',
+      parentPhone: e.parentPhone ?? null,
+      qualification: e.qualification ?? '',
+      school: e.school ?? '',
+      location: e.location ?? '',
+      expectedOn: e.expectedOn ?? null,
+      application: e.application
+        ? { number: e.application.number, status: e.application.status, note: e.application.note, decidedBy: e.application.decidedBy ?? null, decidedAt: e.application.decidedAt ?? null, documents: e.application.documents.map((d) => ({ id: String(d._id), name: d.name, status: d.status, note: d.note, fileId: d.fileId ? String(d.fileId) : null })) }
+        : null,
+      archived: !!e.archivedAt,
       course: course ? { id: String(course._id), name: course.name, fee: course.fee } : null,
       source: e.source,
       owner: e.ownerId ? { id: String(e.ownerId), name: owners.get(String(e.ownerId)) ?? 'Former member' } : null,

@@ -172,7 +172,7 @@ catalogRouter.post('/images', manage, express.raw({ type: ['image/jpeg', 'image/
 
 async function settingsView(req: Request, s: CommerceSettingsDoc) {
   const workspaceId = req.workspace!._id;
-  const manages = can(req.membership!.role as Role, 'catalog:manage');
+  const manages = can(req.membership!, 'catalog:manage');
   const [conn, products, failed, waiting] = await Promise.all([
     getConnection(workspaceId),
     Product.countDocuments({ workspaceId, deletedAt: null }),
@@ -221,7 +221,7 @@ catalogRouter.patch('/settings', manage, async (req, res) => {
   if (online === 'link' && !(body.paymentLink ?? s.paymentLink)) throw invalid({ paymentLink: ['Paste your payment link.'] });
   if (body.razorpayKeyId !== undefined || razorpaySecret || body.online === 'razorpay') {
     // Keys belong to the owner and admins, like every other money setting.
-    if (!can(req.membership!.role as Role, 'workspace:update')) throw new AppError(403, 'FORBIDDEN', 'Only the owner or an admin can change payment keys.');
+    if (!can(req.membership!, 'workspace:update')) throw new AppError(403, 'FORBIDDEN', 'Only the owner or an admin can change payment keys.');
     const keyId = body.razorpayKeyId ?? s.razorpayKeyId;
     const keySecret = razorpaySecret || (s.razorpaySecretEnc ? decryptSecret(s.razorpaySecretEnc) : '');
     if (online === 'razorpay') {

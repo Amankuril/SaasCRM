@@ -5,6 +5,7 @@ import { AppError, conflict } from '../../lib/errors.js';
 import { parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
+import { checkBranch } from './institute.routes.js';
 import { batchScope, byId, changed, daySchema, idSchema, invalid, isTeacher, loadBatch, loadCourse, moneySchema, namesOf, staffWith } from './access.js';
 import { endEnrolment } from './admission.service.js';
 import { Batch, Course, Enquiry, Enrolment, Student, type BatchDoc, type CourseDoc } from './education.model.js';
@@ -65,6 +66,9 @@ export async function serializeBatches(workspaceId: Types.ObjectId, batches: Bat
     name: b.name,
     course: { id: String(b.courseId), name: courseOf.get(String(b.courseId))?.name ?? 'Course' },
     teacher: b.teacherId ? { id: String(b.teacherId), name: teachers.get(String(b.teacherId)) ?? 'Former member' } : null,
+    branchId: b.branchId ? String(b.branchId) : null,
+    section: b.section ?? '',
+    stream: b.stream ?? '',
     room: b.room,
     seats: b.seats,
     taken: count.get(String(b._id)) ?? 0,
@@ -92,6 +96,9 @@ const batchSchema = z.object({
   courseId: idSchema,
   name: z.string().trim().min(1, 'Enter a name.').max(120),
   teacherId: idSchema.nullable(),
+  branchId: idSchema.nullable().optional(),
+  section: z.string().trim().max(40).optional(),
+  stream: z.string().trim().max(60).optional(),
   room: z.string().trim().max(60),
   seats: z.number().int().min(1, 'Enter the number of seats.').max(5000),
   slots: z.array(z.object({ day: z.number().int().min(0).max(6), start: time, end: time }).refine((s) => s.end > s.start, 'A class must end after it starts.')).max(28),
@@ -119,6 +126,7 @@ async function clashes(workspaceId: Types.ObjectId, b: Pick<BatchDoc, 'teacherId
 async function check(req: Parameters<typeof loadCourse>[0], input: Partial<z.infer<typeof batchSchema>>, b: Pick<BatchDoc, 'teacherId' | 'room' | 'slots' | 'startDate' | 'endDate'>, ignore: Types.ObjectId | null) {
   if (b.endDate && b.endDate < b.startDate) throw invalid('endDate', 'The batch must end after it starts.');
   if (input.teacherId && !(await staffWith(req.workspace!._id, 'attendance:mark')).some((t) => t.id === input.teacherId)) throw invalid('teacherId', 'Choose a teacher from your team.');
+  if (input.branchId) await checkBranch(req, input.branchId);
   if (b.slots.some((s, i) => b.slots.some((x, j) => j > i && s.day === x.day && s.start < x.end && x.start < s.end))) throw invalid('slots', 'Two classes of this batch overlap.');
   const problems = input.allowClash ? [] : await clashes(req.workspace!._id, b, ignore);
   if (problems.length) throw new AppError(409, 'TIMETABLE_CLASH', problems.slice(0, 5).join(' '), { clashes: problems });

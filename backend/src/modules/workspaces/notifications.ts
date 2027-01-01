@@ -34,7 +34,7 @@ export interface Notice {
 }
 
 /** Everything in a workspace that needs this person's attention, computed fresh each time. */
-export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Types.ObjectId; role: Role }): Promise<Notice[]> {
+export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Types.ObjectId; role: Role; allowed?: readonly string[] | null }): Promise<Notice[]> {
   const workspaceId = workspace._id;
   const now = new Date();
   const week = new Date(now.getTime() - 7 * DAY);
@@ -98,7 +98,7 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
     }
   }
   // Leads and follow-ups in Calling, for whoever may see them. Agents hear about their own.
-  if (can(person.role, 'calling:view')) {
+  if (can(person, 'calling:view')) {
     const own = seesOwnOnly(person.role);
     const employee = own ? await RmEmployee.findOne({ workspaceId, userId: person.userId }).select('rmUserId').lean() : null;
     const [due, uncalled] = await Promise.all([
@@ -111,7 +111,7 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
   }
 
   // Campaigns over the cost-per-lead limit, and planned posts that did not go out.
-  if (can(person.role, 'ads:view')) {
+  if (can(person, 'ads:view')) {
     const [costly, posts] = await Promise.all([
       AdAlert.find({ workspaceId, createdAt: { $gte: new Date(now.getTime() - 2 * DAY) } }).sort({ createdAt: -1 }).limit(3).lean(),
       SocialPost.find({ workspaceId, status: { $in: ['failed', 'partly'] }, updatedAt: { $gte: week } }).sort({ updatedAt: -1 }).limit(3).select('updatedAt').lean(),

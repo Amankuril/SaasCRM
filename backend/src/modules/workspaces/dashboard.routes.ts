@@ -170,7 +170,7 @@ dashboardRouter.get('/', requirePermission('workspace:read'), async (req, res) =
   const [days, activity, stats, entitlements, usedContacts, templates, googleAccounts, sheetAutomations, webhooks, apiKeys] = await Promise.all([
     trend(workspaceId, workspace.timezone || 'UTC', Math.max(7, RANGES[range])),
     // Asked for by name: a tab opened before appointments were added here cannot draw them.
-    recentActivity(workspaceId, can(req.membership!.role as Role, 'conversations:view_all'), req.query.appointments === '1'),
+    recentActivity(workspaceId, can(req.membership!, 'conversations:view_all'), req.query.appointments === '1'),
     overview(workspaceId, workspace.timezone || 'UTC', range),
     getEntitlements(workspaceId),
     // Business-initiated conversations: distinct customers sent a template in the last 24 hours.

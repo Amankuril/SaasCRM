@@ -66,7 +66,7 @@ export const limitRoleArea: RequestHandler = (req, _res, next) => {
 
 export function requirePermission(permission: Permission): RequestHandler {
   return (req, _res, next) => {
-    if (!req.membership || !can(req.membership.role as Role, permission)) throw forbidden();
+    if (!req.membership || !can(req.membership, permission)) throw forbidden();
     next();
   };
 }

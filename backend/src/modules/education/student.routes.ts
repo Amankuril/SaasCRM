@@ -1,7 +1,7 @@
 import express, { Router, type Request } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { conflict, notFound } from '../../lib/errors.js';
+import { AppError, conflict, notFound } from '../../lib/errors.js';
 import { uploadFileName } from '../../lib/fileName.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
@@ -22,21 +22,28 @@ import { PRIVATE_TYPES, deletePrivateFile, storePrivateFile, toPublicPrivateFile
 import { RmCall, RmEmployee } from '../rmdialer/rm.model.js';
 import { Counter, Task } from '../tasks/task.model.js';
 import { listColumns } from '../tasks/task.routes.js';
-import { batchScope, byId, changed, daySchema, escapeRe, has, idSchema, invalid, isTeacher, loadBatch, loadCourse, loadStudent, moneySchema, teacherStudentIds, today } from './access.js';
+import { XLSX_TYPE, writeXlsx } from '../../lib/sheet.js';
+import { addDays } from '../reminders/schedule.js';
+import { inBranch, listBranches } from './branch.model.js';
+import { checkBranch } from './institute.routes.js';
+import { batchScope, byId, changed, daySchema, escapeRe, has, idSchema, invalid, isTeacher, loadBatch, loadCourse, loadStudent, moneySchema, studentScope, teacherStudentIds, today } from './access.js';
 import { addPlan, admit, checkPlan, endEnrolment, moveBatch } from './admission.service.js';
 import { attendancePct } from './attendance.service.js';
-import { Attendance, Batch, Course, Enquiry, Enrolment, Student, Test, type EnrolmentDoc, type StudentDoc } from './education.model.js';
+import { Attendance, Batch, Course, Enquiry, Enrolment, STUDENT_STATUSES, Student, Test, type EnrolmentDoc, type StudentDoc } from './education.model.js';
 import { contactFor, planSchema } from './enquiry.routes.js';
 
 export const studentRouter = Router({ mergeParams: true });
 const PER_PAGE = 50;
 
-const listSchema = z.object({ q: z.string().trim().max(100).default(''), status: z.enum(['active', 'completed', 'left', 'all']).default('active'), courseId: idSchema.optional(), batchId: idSchema.optional(), page: z.coerce.number().int().min(1).default(1) });
-studentRouter.get('/', requirePermission('students:view'), async (req, res) => {
-  const input = parse(listSchema, req.query);
+const listSchema = z.object({ q: z.string().trim().max(100).default(''), /** new: joined in the last 30 days. */ status: z.enum([...STUDENT_STATUSES, 'all', 'new', 'archived']).default('active'), courseId: idSchema.optional(), batchId: idSchema.optional(), branchId: idSchema.optional(), sort: z.enum(['name', 'number', 'newest']).default('name'), page: z.coerce.number().int().min(1).default(1) });
+type ListInput = z.infer<typeof listSchema>;
+const SORTS = { name: { name: 1, _id: 1 }, number: { number: 1 }, newest: { joinedOn: -1, _id: -1 } } as const;
+/** The filter of the list, also used by the export. */
+async function listFilter(req: Request, input: ListInput) {
   const workspaceId = req.workspace!._id;
   const teacher = isTeacher(req);
-  const and: Record<string, unknown>[] = [];
+  const and: Record<string, unknown>[] = [{ archivedAt: input.status === 'archived' ? { $ne: null } : null }];
+  if (input.branchId) and.push(await inBranch(workspaceId, input.branchId));
   if (teacher) and.push({ _id: { $in: await teacherStudentIds(req) } });
   if (input.batchId || input.courseId) {
     if (input.batchId) await loadBatch(req, input.batchId);
@@ -49,8 +56,15 @@ studentRouter.get('/', requirePermission('students:view'), async (req, res) => {
     const contacts = !teacher && digits.length >= 3 ? await Contact.find({ workspaceId, phoneE164: { $regex: digits } }).select('_id').limit(1000).lean() : [];
     and.push({ $or: [{ name: rx }, ...(teacher ? [] : [{ guardianName: rx }, { contactId: { $in: contacts.map((c) => c._id) } }]), ...(/^\d{1,9}$/.test(input.q) ? [{ number: Number(input.q) }] : [])] });
   }
-  const filter = { workspaceId, ...(input.status === 'all' ? {} : { status: input.status }), ...(and.length ? { $and: and } : {}) };
-  const [rows, total] = await Promise.all([Student.find(filter).sort({ name: 1, _id: 1 }).skip((input.page - 1) * PER_PAGE).limit(PER_PAGE).select('-events'), Student.countDocuments(filter)]);
+  const status = input.status === 'all' || input.status === 'archived' ? {} : input.status === 'new' ? { joinedOn: { $gte: addDays(today(req), -30) } } : { status: input.status };
+  return { ...studentScope(req), workspaceId, ...status, $and: and };
+}
+studentRouter.get('/', requirePermission('students:view'), async (req, res) => {
+  const input = parse(listSchema, req.query);
+  const workspaceId = req.workspace!._id;
+  const teacher = isTeacher(req);
+  const filter = await listFilter(req, input);
+  const [rows, total] = await Promise.all([Student.find(filter).sort(SORTS[input.sort]).skip((input.page - 1) * PER_PAGE).limit(PER_PAGE).select('-events'), Student.countDocuments(filter)]);
   const ids = rows.map((s) => s._id);
   const [contacts, enrolments, due] = await Promise.all([
     teacher ? [] : Contact.find({ workspaceId, _id: { $in: rows.map((s) => s.contactId) } }).select('phoneE164').lean(),
@@ -66,6 +80,10 @@ studentRouter.get('/', requirePermission('students:view'), async (req, res) => {
       number: s.number,
       name: s.name,
       status: s.status,
+      rollNo: s.rollNo ?? '',
+      joinedOn: s.joinedOn,
+      branchId: s.branchId ? String(s.branchId) : null,
+      photoId: teacher ? null : s.photoId ? String(s.photoId) : null,
       guardianName: teacher ? '' : s.guardianName,
       phone: contactOf.get(String(s.contactId))?.phoneE164 ?? null,
       courses: enrolments.filter((e) => e.studentId.equals(s._id) && (!teacher || batchOf.has(String(e.batchId)))).map((e) => ({ course: courseOf.get(String(e.courseId))?.name ?? 'Course', batch: batchOf.get(String(e.batchId))?.name ?? null })),
@@ -76,12 +94,53 @@ studentRouter.get('/', requirePermission('students:view'), async (req, res) => {
   });
 });
 
+const EXPORT_MAX = 20_000;
+/** The same list as an Excel file. Every export is written to the audit log. */
+studentRouter.get('/export', requirePermission('students:export'), async (req, res) => {
+  const input = parse(listSchema, req.query);
+  const workspaceId = req.workspace!._id;
+  const fees = has(req, 'fees:view');
+  const rows = await Student.find(await listFilter(req, input)).sort(SORTS[input.sort]).limit(EXPORT_MAX).select('-events').lean();
+  const ids = rows.map((s) => s._id);
+  const [contacts, enrolments, due, courses, batches, branches] = await Promise.all([
+    Contact.find({ workspaceId, _id: { $in: rows.map((s) => s.contactId) } }).select('phoneE164 email').lean(),
+    Enrolment.find({ workspaceId, studentId: { $in: ids }, status: 'active' }).select('studentId courseId batchId').lean(),
+    fees ? FeeInvoice.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { workspaceId, subjectId: { $in: ids }, status: { $in: ['open', 'partial'] } } }, { $group: { _id: '$subjectId', n: { $sum: { $subtract: ['$total', '$paid'] } } } }]) : [],
+    Course.find({ workspaceId }).select('name').lean(),
+    Batch.find({ workspaceId }).select('name').lean(),
+    listBranches(workspaceId),
+  ]);
+  const [contactOf, courseOf, batchOf] = [byId(contacts), byId(courses), byId(batches)];
+  const dueOf = new Map(due.map((d) => [String(d._id), d.n]));
+  const main = branches.find((b) => b.isMain)?.name ?? '';
+  const inCourses = new Map<string, typeof enrolments>();
+  for (const e of enrolments) inCourses.set(String(e.studentId), [...(inCourses.get(String(e.studentId)) ?? []), e]);
+  const sheet = writeXlsx([
+    {
+      name: 'Students',
+      rows: [
+        ['Admission no.', 'Name', 'Status', 'Roll no.', 'Course', 'Batch', 'Branch', 'Parent', 'Relation', 'Parent phone', 'Email', 'Date of birth', 'Gender', 'Address', 'Admission date', ...(fees ? [`Fees due (${req.workspace!.currency})`] : [])],
+        ...rows.map((s) => {
+          const mine = inCourses.get(String(s._id)) ?? [];
+          const contact = contactOf.get(String(s.contactId));
+          return [s.number, s.name, s.status, s.rollNo, mine.map((e) => courseOf.get(String(e.courseId))?.name ?? '').join(', '), mine.map((e) => batchOf.get(String(e.batchId))?.name ?? '').filter(Boolean).join(', '), s.branchId ? (branches.find((b) => b._id.equals(s.branchId))?.name ?? '') : main, s.guardianName, s.guardianRelation, contact?.phoneE164, s.email || contact?.email, s.birthDate, s.gender, s.address, s.joinedOn, ...(fees ? [(dueOf.get(String(s._id)) ?? 0) / 100] : [])];
+        }),
+      ],
+    },
+  ]);
+  await audit(req, { workspaceId, action: 'education.students_exported', metadata: { count: rows.length, status: input.status } });
+  res.set({ 'Content-Type': XLSX_TYPE, 'Content-Disposition': `attachment; filename="students-${today(req)}.xlsx"`, 'Cache-Control': 'no-store' }).send(sheet);
+});
+
 const personSchema = z.object({
   name: z.string().trim().min(1, "Enter the student's name.").max(120),
   guardianName: z.string().trim().max(120).default(''),
   guardianRelation: z.string().trim().max(40).default(''),
   birthDate: daySchema.nullable().default(null),
   address: z.string().trim().max(500).default(''),
+  branchId: idSchema.nullable().default(null),
+  gender: z.enum(['male', 'female', 'other']).nullable().default(null),
+  rollNo: z.string().trim().max(30).default(''),
 });
 const enrolSchema = z.object({ courseId: idSchema, batchId: idSchema.nullable().default(null), startedOn: daySchema.optional(), plan: planSchema.nullable().default(null), welcome: z.boolean().default(true), /** Made once per form, so a double click counts once. */ key: z.string().min(8).max(80) });
 
@@ -99,9 +158,10 @@ async function enrolInput(req: Request, input: z.infer<typeof enrolSchema>) {
 /** A student who never was an enquiry, for example everyone already studying here. */
 studentRouter.post('/', requirePermission('students:manage'), async (req, res) => {
   const { phone, ...input } = parse(personSchema.merge(enrolSchema).extend({ phone: z.string().trim().min(5, "Enter the parent's phone number.").max(30) }), req.body);
+  if (input.branchId) await checkBranch(req, input.branchId);
   const enrol = await enrolInput(req, input);
   const { contact } = await contactFor(req, phone, input.guardianName || input.name);
-  const r = await admit(req.workspace!, { ...enrol, key: `form:${input.key}`, student: { name: input.name, guardianName: input.guardianName, guardianRelation: input.guardianRelation, birthDate: input.birthDate, address: input.address, contactId: contact._id } });
+  const r = await admit(req.workspace!, { ...enrol, key: `form:${input.key}`, student: { name: input.name, guardianName: input.guardianName, guardianRelation: input.guardianRelation, birthDate: input.birthDate, address: input.address, gender: input.gender, rollNo: input.rollNo, branchId: input.branchId ? new Types.ObjectId(input.branchId) : (enrol.batch?.branchId ?? null), contactId: contact._id } });
   if (r.created) await audit(req, { workspaceId: req.workspace!._id, action: 'education.student_added', targetType: 'student', targetId: r.student.id as string, metadata: { course: enrol.course.name, discount: input.plan?.discount ?? 0 } });
   changed(req);
   res.status(r.created ? 201 : 200).json({ studentId: r.student.id as string, already: !r.created, message: r.message });
@@ -168,6 +228,14 @@ async function detail(req: Request, s: StudentDoc) {
       phone: teacher ? null : (s.phone ?? null),
       birthDate: teacher ? null : (s.birthDate ?? null),
       address: teacher ? '' : s.address,
+      branchId: s.branchId ? String(s.branchId) : null,
+      gender: s.gender ?? null,
+      email: teacher ? '' : (s.email ?? ''),
+      rollNo: s.rollNo ?? '',
+      emergencyName: teacher ? '' : (s.emergencyName ?? ''),
+      emergencyPhone: teacher ? null : (s.emergencyPhone ?? null),
+      photoId: teacher ? null : s.photoId ? String(s.photoId) : null,
+      archived: !!s.archivedAt,
       referredBy: referrer ? { id: String(referrer._id), name: referrer.name } : null,
     },
     enrolments: enrolments.map((e) => ({
@@ -185,6 +253,7 @@ async function detail(req: Request, s: StudentDoc) {
     tests: tests.map((t) => ({ id: String(t._id), name: t.name, day: t.day, maxMarks: t.maxMarks, marks: t.results.find((r) => r.studentId.equals(s._id))?.marks ?? null })),
     files: files.map(toPublicPrivateFile),
     referred: referred ? { students: referred[0].map((x) => ({ id: String(x._id), name: x.name })), openEnquiries: referred[1].length } : null,
+    discipline: teacher ? [] : s.events.filter((e) => e.kind === 'discipline').map((e) => ({ at: e.at, text: e.text, by: e.by ?? null })).reverse(),
     timeline: activity,
   };
 }
@@ -200,6 +269,14 @@ const editSchema = z
     guardianRelation: z.string().trim().max(40),
     birthDate: daySchema.nullable(),
     address: z.string().trim().max(500),
+    branchId: idSchema.nullable(),
+    gender: z.enum(['male', 'female', 'other']).nullable(),
+    email: z.string().trim().email('Enter a valid email address.').max(254).or(z.literal('')),
+    rollNo: z.string().trim().max(30),
+    emergencyName: z.string().trim().max(120),
+    emergencyPhone: z.string().trim().max(30),
+    /** One of this student's own picture files. */
+    photoId: idSchema.nullable(),
     /** The student's own number. */
     phone: z.string().trim().max(30),
     /** The parent's number: another number is another contact. */
@@ -207,10 +284,17 @@ const editSchema = z
   })
   .partial();
 studentRouter.patch('/:studentId', requirePermission('students:manage'), async (req, res) => {
-  const { phone, contactPhone, ...input } = parse(editSchema, req.body);
+  const { phone, contactPhone, emergencyPhone, ...input } = parse(editSchema, req.body);
   const workspaceId = req.workspace!._id;
   const s = await loadStudent(req, req.params.studentId);
+  if (input.branchId) await checkBranch(req, input.branchId);
+  if (input.photoId && !(await PrivateFile.exists({ _id: input.photoId, workspaceId, ownerId: s._id, scope: 'student', mimeType: { $in: ['image/jpeg', 'image/png'] } }))) throw invalid('photoId', 'Choose a picture of this student.');
   s.set(input);
+  if (emergencyPhone !== undefined) {
+    const p = emergencyPhone ? normalizePhone(emergencyPhone, req.workspace!.country) : null;
+    if (emergencyPhone && !p) throw invalid('emergencyPhone', 'Enter a valid phone number.');
+    s.emergencyPhone = p;
+  }
   if (phone !== undefined) {
     const own = phone ? normalizePhone(phone, req.workspace!.country) : null;
     if (phone && !own) throw invalid('phone', 'Enter a valid phone number.');
@@ -228,6 +312,72 @@ studentRouter.patch('/:studentId', requirePermission('students:manage'), async (
   await FeeInvoice.updateMany({ workspaceId, subjectId: s._id, status: { $in: ['open', 'partial'] } }, { $set: { subjectName: s.name, contactId: s.contactId } });
   changed(req);
   res.json(await detail(req, s));
+});
+
+const STATUS_TEXT: Record<(typeof STUDENT_STATUSES)[number], string> = { active: 'Active again', completed: 'Graduated', left: 'Left', suspended: 'Suspended', transferred: 'Transferred to another institute', dropout: 'Dropped out' };
+/**
+ * Suspended students keep their seat and bills. Everyone who goes (graduated, left, transferred, dropped
+ * out) leaves their batches, so the seats are free again.
+ */
+studentRouter.post('/:studentId/status', requirePermission('students:manage'), async (req, res) => {
+  const { status, reason } = parse(z.object({ status: z.enum(STUDENT_STATUSES), reason: z.string().trim().max(300).default('') }), req.body);
+  const s = await loadStudent(req, req.params.studentId);
+  if (status === s.status) throw conflict('SAME_STATUS', 'The student already has this status.');
+  if (!['active', 'completed'].includes(status) && !reason) throw invalid('reason', 'Say why.');
+  const workspaceId = s.workspaceId;
+  const running = await Enrolment.find({ workspaceId, studentId: s._id, status: 'active' });
+  if (status === 'active' && !running.length) throw conflict('NO_COURSE', 'Add the student to a course: that makes them active again.');
+  if (status !== 'active' && status !== 'suspended') for (const e of running) await endEnrolment(req.workspace!, e, status === 'completed' ? 'completed' : 'left', reason, req.user!.name);
+  await Student.updateOne({ _id: s._id, workspaceId }, { $set: { status }, $push: { events: { at: new Date(), kind: 'event', text: `${STATUS_TEXT[status]}${reason ? `: ${reason}` : ''}`, by: req.user!.name } } });
+  await audit(req, { workspaceId, action: 'education.student_status', targetType: 'student', targetId: s.id as string, metadata: { from: s.status, to: status, reason } });
+  res.json(await reload(req, s));
+});
+
+/** Out of the lists, never deleted. Deleting a person's data is a privacy request (Settings, Privacy). */
+studentRouter.post('/:studentId/archive', requirePermission('students:archive'), async (req, res) => {
+  const { archived } = parse(z.object({ archived: z.boolean() }), req.body);
+  const s = await loadStudent(req, req.params.studentId);
+  if (archived && (await Enrolment.exists({ workspaceId: s.workspaceId, studentId: s._id, status: 'active' }))) throw conflict('STUDENT_ACTIVE', 'This student is still in a course. End the course first.');
+  await Student.updateOne({ _id: s._id, workspaceId: s.workspaceId }, { $set: { archivedAt: archived ? new Date() : null }, $push: { events: { at: new Date(), kind: 'event', text: archived ? 'Archived' : 'Taken out of the archive', by: req.user!.name } } });
+  await audit(req, { workspaceId: s.workspaceId, action: archived ? 'education.student_archived' : 'education.student_restored', targetType: 'student', targetId: s.id as string });
+  res.json(await reload(req, s));
+});
+
+/**
+ * Moves many students to the next class or batch. Their old course is completed. Each student is done on
+ * their own: one full batch does not undo the others, and the answer says who was not moved and why.
+ */
+studentRouter.post('/promote', requirePermission('batches:manage'), async (req, res) => {
+  const input = parse(z.object({ fromBatchId: idSchema, toBatchId: idSchema, studentIds: z.array(idSchema).min(1, 'Choose at least one student.').max(500), startedOn: daySchema.optional() }), req.body);
+  const workspaceId = req.workspace!._id;
+  const [from, to] = [await loadBatch(req, input.fromBatchId), await loadBatch(req, input.toBatchId)];
+  if (from._id.equals(to._id)) throw invalid('toBatchId', 'Choose another batch.');
+  const course = await loadCourse(req, String(to.courseId));
+  const moved: string[] = [];
+  const failed: { id: string; name: string; reason: string }[] = [];
+  for (const id of new Set(input.studentIds)) {
+    const student = await Student.findOne({ ...studentScope(req), workspaceId, _id: id });
+    const old = student ? await Enrolment.findOne({ workspaceId, studentId: student._id, batchId: from._id, status: 'active' }) : null;
+    if (!student || !old) {
+      failed.push({ id, name: student?.name ?? 'Student', reason: 'Not in this batch any more.' });
+      continue;
+    }
+    try {
+      // Another batch of the same course is a move; another course is a new enrolment.
+      if (from.courseId.equals(to.courseId)) await moveBatch(req.workspace!, old, to, req.user!.name);
+      else {
+        await admit(req.workspace!, { key: `promote:${old.id as string}:${to.id as string}`, course, batch: to, plan: null, startedOn: input.startedOn ?? today(req), welcome: false, actor: { id: req.user!._id, name: req.user!.name }, student });
+        await endEnrolment(req.workspace!, old, 'completed', `Promoted to ${to.name}`, req.user!.name);
+      }
+      moved.push(id);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      failed.push({ id, name: student.name, reason: err.message });
+    }
+  }
+  await audit(req, { workspaceId, action: 'education.students_promoted', targetType: 'batch', targetId: to.id as string, metadata: { from: from.name, to: to.name, moved: moved.length, failed: failed.length } });
+  changed(req);
+  res.json({ moved: moved.length, failed });
 });
 
 /** Joins the next course, or the same one again after it was completed. */
@@ -290,7 +440,7 @@ studentRouter.post('/:studentId/charges', requirePermission('fees:manage'), asyn
 
 /** A note, or a complaint: that also opens a ticket on the task board. */
 studentRouter.post('/:studentId/notes', requirePermission('students:manage'), async (req, res) => {
-  const { kind, text } = parse(z.object({ kind: z.enum(['note', 'complaint']), text: z.string().trim().min(1, 'Write something first.').max(2000) }), req.body);
+  const { kind, text } = parse(z.object({ kind: z.enum(['note', 'complaint', 'discipline']), text: z.string().trim().min(1, 'Write something first.').max(2000) }), req.body);
   const s = await loadStudent(req, req.params.studentId);
   const workspaceId = s.workspaceId;
   let ticket: number | null = null;

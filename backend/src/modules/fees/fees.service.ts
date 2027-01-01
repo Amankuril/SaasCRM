@@ -121,6 +121,8 @@ export interface MoneyIn {
   day?: string;
   key: string;
   by: string | null;
+  /** No receipt message: for payments of the past. */
+  quiet?: boolean;
 }
 
 /** Records money taken by staff. Refuses more than the balance; the same key counts once. */
@@ -150,6 +152,7 @@ async function save(workspace: WorkspaceDoc, invoice: FeeInvoiceDoc, input: Mone
     return { invoice: current, payment: (await FeePayment.findOne({ workspaceId, key: input.key }))!, receipt: null };
   }
   const after = await recalculate(workspaceId, invoice._id, { text: `Received ${formatMoney(input.amount, invoice.currency)} (${input.method})`, by: input.by });
+  if (input.quiet) return { invoice: after, payment, receipt: null };
   const contact = after.contactId ? await Contact.findOne({ _id: after.contactId, workspaceId }) : null;
   const receipt = await sendPanelMessage(workspace, contact, 'fee_receipt', { name: contact?.name || contact?.profileName || after.subjectName, amount: formatMoney(payment.amount, after.currency), title: after.title, receipt: String(payment.receipt), balance: formatMoney(balanceOf(after), after.currency) }, `fee-receipt:${payment._id}`);
   return { invoice: after, payment, receipt };

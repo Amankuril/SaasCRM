@@ -29,6 +29,7 @@ import { rmAutomationTick } from '../modules/rmdialer/rm.automation.js';
 import '../modules/rmdialer/rm.listeners.js';
 import { sendClinicReminders } from '../modules/appointments/clinic.service.js';
 import { processKnowledgeFile } from '../modules/ai/knowledge.service.js';
+import { runImport, stuckImports, undoImport } from '../modules/education/import/run.js';
 import { aiCallsTick, processAiCallResult } from '../modules/aicalls/aicalls.service.js';
 import '../modules/aicalls/aicalls.triggers.js';
 import { removeOldRecordings } from '../modules/privacy/recordings.job.js';
@@ -43,9 +44,15 @@ import { processSocialEvent } from '../modules/social/social.engine.js';
 import { tickSocial } from '../modules/social/social.tick.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
-import { registerProcessor, registerRepeating } from './queue.js';
+import { enqueue, registerProcessor, registerRepeating } from './queue.js';
 
 /** Registers every job processor. Imported by both the API and the worker process. */
+// Education uploads: saved in the background; one that stopped with the server goes on after ten minutes.
+registerProcessor('edu.import', (data) => (data.action === 'run' ? runImport(data) : undoImport(data)));
+registerProcessor('edu.import.resume', async () => {
+  for (const j of await stuckImports(new Date(Date.now() - 10 * 60_000))) await enqueue('edu.import', { workspaceId: String(j.workspaceId), importId: String(j._id), action: j.status === 'running' ? 'run' : 'undo', by: j.userName }, { jobId: `edu-import-${String(j._id)}-${Date.now()}` });
+});
+registerRepeating('edu.import.resume', 5 * 60_000);
 registerProcessor('whatsapp.send', processSendJob);
 registerProcessor('webhook.process', processWebhookJob);
 registerProcessor('campaign.dispatch', processCampaignDispatch);
