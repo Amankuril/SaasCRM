@@ -122,7 +122,8 @@ describe('API keys', () => {
     const missing = await api().get('/api/v1/me').expect(401);
     expect(missing.body.error).toMatchObject({ code: 'API_KEY_MISSING', request_id: expect.any(String) });
     await api().get(`/api/v1/me?api_key=${key}`).expect(401);
-    await api().get('/api/v1/me').set(bearer(`${key.slice(0, -1)}X`)).expect(401);
+    // Another last character, also when the key happens to end in X.
+    await api().get('/api/v1/me').set(bearer(`${key.slice(0, -1)}${key.endsWith('X') ? 'Y' : 'X'}`)).expect(401);
     expect((await ApiKey.findOne({ _id: id, workspaceId: ctx.ws.id }))!.lastUsedAt).toBeTruthy();
   });
 
