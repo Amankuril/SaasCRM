@@ -147,6 +147,30 @@ describe('applications', () => {
   });
 });
 
+describe('a new institute', () => {
+  it('starts in the new design with its admission steps, and other panels do not', async () => {
+    const institute = (await get('/institute').expect(200)).body.institute;
+    expect(institute).toMatchObject({ newUi: true, mode: 'school' });
+    const keys = (await get('/enquiries').expect(200)).body.stages.map((s: { key: string }) => s.key);
+    expect(keys).toEqual(['new', 'contacted', 'interested', 'counselling', 'demo', 'application', 'negotiation', 'admitted', 'lost']);
+    // Without a mode it is a coaching institute, in the new design too.
+    const make = async (body: object) => (await api().post('/api/workspaces').set(as(owner)).send({ name: 'Second', timezone: 'Asia/Kolkata', country: 'IN', currency: 'INR', ...body }).expect(201)).body.workspace;
+    expect((await make({ panel: 'education' })).institute).toMatchObject({ newUi: true, mode: 'coaching' });
+    expect((await make({ panel: 'clinic' })).institute?.newUi ?? false).toBe(false);
+  });
+
+  it('can go back to the earlier design, and switching again adds no step twice', async () => {
+    await patch('/institute', { newUi: false }).expect(200);
+    expect((await get('/institute').expect(200)).body.institute.newUi).toBe(false);
+    const before = (await get('/enquiries').expect(200)).body.stages.length;
+    expect(before).toBe(7);
+    await patch('/institute', { newUi: true }).expect(200);
+    await patch('/institute', { newUi: false }).expect(200);
+    await patch('/institute', { newUi: true }).expect(200);
+    expect((await get('/enquiries').expect(200)).body.stages).toHaveLength(9);
+  });
+});
+
 describe('leads', () => {
   it('filters the ready-made lists, moves and archives in bulk, and merges', async () => {
     await api().patch(root('/education/institute')).set(as(owner)).send({ newUi: true }).expect(200);
@@ -233,6 +257,7 @@ describe('students and parents', () => {
 
   it('hides the totals of the institute from a counsellor in the new layout', async () => {
     const k = await staff('counsellor');
+    await api().patch(root('/education/institute')).set(as(owner)).send({ newUi: false }).expect(200);
     await api().get(root('/fees/summary')).set(as(k)).expect(200);
     await api().patch(root('/education/institute')).set(as(owner)).send({ newUi: true }).expect(200);
     await api().get(root('/fees/summary')).set(as(k)).expect(403);

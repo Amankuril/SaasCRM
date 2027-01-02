@@ -45,6 +45,13 @@ const PANEL_DEFAULTS: Record<Panel, readonly { key: string; name: string; color:
   ],
 };
 
+/** The admissions screen of the new institute layout has two steps more (see addAdmissionStages for those who switch later). */
+const INSTITUTE_DEFAULTS = PANEL_DEFAULTS.education.flatMap((s) => [
+  s,
+  ...(s.key === 'contacted' ? [{ key: 'interested', name: 'Interested', color: 'indigo' as const }] : []),
+  ...(s.key === 'demo' ? [{ key: 'application', name: 'Application', color: 'orange' as const }] : []),
+]);
+
 // Stages from before stages were customisable, kept when contacts still use them.
 const LEGACY_NAMES: Record<string, string> = { contacted: 'Contacted', qualified: 'Qualified', follow_up: 'Follow-up', converted: 'Converted', lost: 'Lost' };
 
@@ -54,8 +61,8 @@ export async function listStages(workspaceId: Types.ObjectId): Promise<StageDoc[
   if (stages.length) return stages;
 
   const used = (await Contact.distinct('lifecycleStage', { workspaceId })) as string[];
-  const workspace = await Workspace.findById(workspaceId).select('panel').lean();
-  const defaults = PANEL_DEFAULTS[(workspace?.panel ?? 'general') as Panel];
+  const workspace = await Workspace.findById(workspaceId).select('panel institute.newUi').lean();
+  const defaults = workspace?.panel === 'education' && workspace.institute?.newUi ? INSTITUTE_DEFAULTS : PANEL_DEFAULTS[(workspace?.panel ?? 'general') as Panel];
   const seed = [
     ...defaults,
     ...used.filter((k) => !defaults.some((d) => d.key === k)).map((key) => ({ key, name: LEGACY_NAMES[key] ?? key.replace(/_/g, ' '), color: 'gray' as const })),

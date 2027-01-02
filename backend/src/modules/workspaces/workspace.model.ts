@@ -19,7 +19,7 @@ const choice = { type: Boolean, default: null };
 const instituteSchema = new Schema(
   {
     mode: { type: String, enum: INSTITUTE_MODES, default: 'coaching' },
-    /** The new layout. Off until the owner or an admin switches it on; they can switch back at any time. */
+    /** The new layout. On for new institutes (createWorkspace); the owner or an admin can switch at any time. */
     newUi: { type: Boolean, default: false },
     /** Catalog and Orders are not part of an institute's menu unless asked for. */
     showCatalog: { type: Boolean, default: false },

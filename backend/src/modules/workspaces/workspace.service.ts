@@ -36,7 +36,9 @@ export async function listUserWorkspaces(userId: Types.ObjectId) {
 
 export async function createWorkspace(user: UserDoc, input: CreateWorkspaceInput): Promise<WorkspaceDoc> {
   const { mode, ...fields } = input;
-  const workspace = await Workspace.create({ ...fields, ...(input.panel === 'education' && mode ? { institute: { mode } } : {}), slug: await uniqueSlug(input.name), createdBy: user._id });
+  // A new institute starts in the new design. Those from before it keep the earlier one until they switch.
+  const institute = input.panel === 'education' ? { institute: { newUi: true, ...(mode ? { mode } : {}) } } : {};
+  const workspace = await Workspace.create({ ...fields, ...institute, slug: await uniqueSlug(input.name), createdBy: user._id });
   try {
     await WorkspaceMember.create({ workspaceId: workspace._id, userId: user._id, role: 'owner' });
     await startSubscription(workspace._id, user._id);
