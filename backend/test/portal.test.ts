@@ -183,7 +183,8 @@ describe('what the institute shows', () => {
     await i.put(`/exams/${exam}/hold/${asha.id}`, { hold: true, reason: 'Fees not paid' }).expect(200);
     const held = (await get(t, `${p}/results`).expect(200)).body;
     expect(held.exams[0]).toMatchObject({ held: true });
-    expect(JSON.stringify(held)).not.toMatch(/80|Fees not paid/);
+    // Ids and times may contain "80" by chance.
+    expect(JSON.stringify(held).replace(/[0-9a-f]{24}|\d{4}-\d\d-\d\dT[\d:.]+Z/g, '')).not.toMatch(/80|Fees not paid/);
     await get(t, `${p}/exams/${exam}/report-card.pdf`).expect(404);
   });
 

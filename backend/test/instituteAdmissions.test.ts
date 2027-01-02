@@ -1,4 +1,6 @@
+import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { bookingSettings } from '../src/modules/appointments/slots.js';
 import { FeeInvoice, FeePayment } from '../src/modules/fees/fees.model.js';
 import { Enquiry, Enrolment, Student } from '../src/modules/education/education.model.js';
 import { WorkspaceMember } from '../src/modules/workspaces/member.model.js';
@@ -144,6 +146,32 @@ describe('applications', () => {
     expect(bills.map((b) => [b.status, b.paid])).toEqual([['paid', 20_000_00], ['partial', 5_000_00]]);
     const paid = await FeePayment.find({ workspaceId: ws }).lean();
     expect(paid.reduce((x, p) => x + p.amount, 0)).toBe(25_000_00);
+  });
+
+  it('records the first payment once when the same admission is sent again later', async () => {
+    const c = await course(27_000_00);
+    const { enquiry } = await enquire('9811112222', { courseId: c });
+    const plan = { fee: 27_000_00, installments: [{ amount: 13_500_00, dueDate: '2027-01-05' }, { amount: 13_500_00, dueDate: '2027-02-05' }] };
+    const admit = (amount: number) => post(`/enquiries/${enquiry.id}/admit`, { studentName: 'Asha', courseId: c, welcome: false, plan, payment: { amount, method: 'cash' } });
+    const bills = async () => (await FeeInvoice.find({ workspaceId: ws }).sort({ dueDate: 1 }).lean()).map((b) => b.paid);
+    // Less than the first installment: the rest must not land on the second one.
+    expect((await admit(10_000_00).expect(201)).body.paid).toBe(10_000_00);
+    for (let i = 0; i < 2; i++) expect((await admit(10_000_00).expect(200)).body).toMatchObject({ already: true, paid: 10_000_00 });
+    expect(await bills()).toEqual([10_000_00, 0]);
+    expect(await FeePayment.countDocuments({ workspaceId: ws })).toBe(1);
+    expect(await Student.countDocuments({ workspaceId: ws })).toBe(1);
+  });
+});
+
+describe('booking settings of a new workspace', () => {
+  it('does not call a demo visitor of an institute "Clinic"', async () => {
+    const map = async (panel: string) => {
+      const id = (await api().post('/api/workspaces').set(as(owner)).send({ name: 'Booking test', timezone: 'Asia/Kolkata', country: 'IN', currency: 'INR', panel }).expect(201)).body.workspace.id as string;
+      const s = await bookingSettings(new Types.ObjectId(id));
+      return [s.statusMap?.booked, s.statusMap?.completed, s.statusMap?.noShow];
+    };
+    expect(await map('education')).toEqual(['Qualified', 'Interested', 'Follow-Up']);
+    expect(await map('clinic')).toEqual(['Qualified', 'Clinic', 'Follow-Up']);
   });
 });
 

@@ -16,7 +16,7 @@ import { admit, checkPlan } from './admission.service.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { recordPayment } from '../fees/fees.service.js';
 import { mayDiscount } from '../fees/approvals.js';
-import { FEE_METHODS, FeeInvoice } from '../fees/fees.model.js';
+import { FEE_METHODS, FeeInvoice, FeePayment } from '../fees/fees.model.js';
 import { inBranch } from './branch.model.js';
 import { checkBranch } from './institute.routes.js';
 import { applyList, enquiryTimeline } from './enquiry.lists.js';
@@ -411,10 +411,29 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
   await PrivateFile.updateMany({ workspaceId, ownerId: enquiry._id, scope: 'student' }, { $set: { ownerId: r.student._id } });
   let paid = 0;
   if (input.payment) {
-    for (const invoice of await FeeInvoice.find({ workspaceId, sourceId: r.enrolment._id, status: { $in: ['open', 'partial'] } }).sort({ dueDate: 1, _id: 1 })) {
-      const amount = Math.min(input.payment.amount - paid, invoice.total - invoice.paid);
+    const bills = await FeeInvoice.find({ workspaceId, sourceId: r.enrolment._id }).sort({ dueDate: 1, _id: 1 });
+    const keyOf = (invoice: (typeof bills)[number]) => `admission:${String(r.enrolment._id)}:${invoice.id as string}`;
+    const recorded = async (keys: string[]) => FeePayment.find({ workspaceId, key: { $in: keys } }).lean();
+    // The same click sent twice: what the first one recorded counts, so the rest never lands on the next bill.
+    const before = new Map((await recorded(bills.map(keyOf))).map((p) => [p.key, p.amount]));
+    for (const amount of before.values()) paid += amount;
+    for (const invoice of bills) {
+      const key = keyOf(invoice);
+      if (before.has(key) || invoice.status === 'cancelled') continue;
+      // From the whole bill, not its balance: both requests then split the money in the same way.
+      const amount = Math.min(input.payment.amount - paid, invoice.total);
       if (amount <= 0) break;
-      await recordPayment(req.workspace!, invoice, { ...input.payment, amount, key: `admission:${String(r.enrolment._id)}:${invoice.id as string}`, by: req.user!.name });
+      try {
+        await recordPayment(req.workspace!, invoice, { ...input.payment, amount, key, by: req.user!.name });
+      } catch (err) {
+        // The other request may hold this bill at this moment: its payment appears right after.
+        let theirs = false;
+        for (let i = 0; i < 10 && !theirs; i++) {
+          await new Promise((done) => setTimeout(done, 100));
+          theirs = (await recorded([key])).length > 0;
+        }
+        if (!theirs) throw err;
+      }
       paid += amount;
     }
   }

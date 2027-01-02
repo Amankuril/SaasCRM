@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { Workspace } from '../workspaces/workspace.model.js';
 import { CalendarBusy, CalendarConnection } from '../integrations/calendar.model.js';
 import { Appointment } from './appointment.model.js';
 import { BlockedSlot, BookingSettings, ClinicService, Doctor, type BookingSettingsDoc, type Hours } from './clinic.model.js';
@@ -29,8 +30,10 @@ const toMin = (s: string | null | undefined) => {
 export async function bookingSettings(workspaceId: Types.ObjectId): Promise<BookingSettingsDoc> {
   const found = await BookingSettings.findOne({ workspaceId });
   if (found) return found;
+  // "Clinic" is the clinics' word for a visit, and counts as won. Someone who came to a demo is not admitted yet.
+  const education = await Workspace.exists({ _id: workspaceId, panel: 'education' });
   try {
-    return await BookingSettings.create({ workspaceId });
+    return await BookingSettings.create({ workspaceId, ...(education ? { statusMap: { completed: 'Interested' } } : {}) });
   } catch {
     return (await BookingSettings.findOne({ workspaceId }))!;
   }
