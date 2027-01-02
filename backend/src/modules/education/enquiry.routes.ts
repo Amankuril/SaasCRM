@@ -13,7 +13,14 @@ import { findOrCreateContact, normalizePhone } from '../contacts/contact.service
 import { seesOwnOnly } from '../roles.js';
 import { changed, daySchema, enquiryScope, escapeRe, has, idSchema, invalid, loadBatch, loadCourse, moneySchema, namesOf, roleOf, staffWith, today } from './access.js';
 import { admit, checkPlan } from './admission.service.js';
-import { Course, ENQUIRY_SOURCES, Enquiry, Student, openKeyOf, type EnquiryDoc } from './education.model.js';
+import { PrivateFile } from '../panel/panel.model.js';
+import { recordPayment } from '../fees/fees.service.js';
+import { mayDiscount } from '../fees/approvals.js';
+import { FEE_METHODS, FeeInvoice } from '../fees/fees.model.js';
+import { inBranch } from './branch.model.js';
+import { checkBranch } from './institute.routes.js';
+import { applyList, enquiryTimeline } from './enquiry.lists.js';
+import { Course, ENQUIRY_SOURCES, Enquiry, INTERESTS, Student, openKeyOf, type EnquiryDoc } from './education.model.js';
 import { admissionStages, mirrorStage, serializeEnquiries } from './enquiry.service.js';
 
 /** Enquiries hold lead data: teachers and accountants never reach them. */
@@ -23,12 +30,12 @@ enquiryRouter.use(requirePermission('students:manage'));
 const PER_COLUMN = 40;
 const PER_PAGE = 50;
 
-async function load(req: Request): Promise<EnquiryDoc> {
+export async function load(req: Request): Promise<EnquiryDoc> {
   const enquiry = await Enquiry.findOne({ ...enquiryScope(req), workspaceId: req.workspace!._id, _id: objectId(req.params.enquiryId, 'Enquiry') });
   if (!enquiry) throw notFound('Enquiry not found.');
   return enquiry;
 }
-const one = async (req: Request, e: EnquiryDoc) => (await serializeEnquiries(req.workspace!._id, [e]))[0]!;
+export const one = async (req: Request, e: EnquiryDoc) => (await serializeEnquiries(req.workspace!._id, [e]))[0]!;
 
 /** Nothing is left to do once the person's last enquiry is closed. */
 async function finishFollowUps(req: Request, enquiry: EnquiryDoc): Promise<void> {
@@ -69,6 +76,10 @@ const listSchema = z.object({
   source: z.enum(ENQUIRY_SOURCES).optional(),
   courseId: idSchema.optional(),
   owner: z.union([z.enum(['me', 'none']), idSchema]).optional(),
+  branchId: idSchema.optional(),
+  interest: z.enum(INTERESTS).optional(),
+  /** Ready-made lists (enquiry.lists). */
+  list: z.enum(['all', 'not_contacted', 'follow_up', 'demo_scheduled', 'demo_completed', 'applications', 'duplicates', 'archived']).default('all'),
   page: z.coerce.number().int().min(1).default(1),
 });
 enquiryRouter.get('/', async (req, res) => {
@@ -84,6 +95,9 @@ enquiryRouter.get('/', async (req, res) => {
     const contacts = await Contact.find({ workspaceId, $or: [{ name: rx }, { profileName: rx }, ...(digits.length >= 3 ? [{ phoneE164: { $regex: digits } }] : [])] }).select('_id').limit(1000).lean();
     and.push({ $or: [{ studentName: rx }, { contactId: { $in: contacts.map((c) => c._id) } }] });
   }
+  if (input.interest) and.push({ interest: input.interest });
+  if (input.branchId) and.push(await inBranch(workspaceId, input.branchId));
+  await applyList(req, input.list, and);
   const filter = { ...enquiryScope(req), workspaceId, ...(and.length ? { $and: and } : {}) };
   const stages = await admissionStages(workspaceId);
   if (input.view === 'list') {
@@ -129,7 +143,24 @@ const createSchema = z.object({
   ownerId: idSchema.nullable().optional(),
   note: z.string().trim().max(2000).default(''),
   referredBy: idSchema.nullable().default(null),
+  email: z.string().trim().email('Enter a valid email address.').max(254).or(z.literal('')).default(''),
+  branchId: idSchema.nullable().optional(),
+  interest: z.enum(INTERESTS).nullable().optional(),
+  parentName: z.string().trim().max(120).optional(),
+  parentPhone: z.string().trim().max(30).optional(),
+  qualification: z.string().trim().max(120).optional(),
+  school: z.string().trim().max(160).optional(),
+  location: z.string().trim().max(160).optional(),
+  expectedOn: daySchema.nullable().optional(),
 });
+/** The extra lead details, checked. */
+async function profile(req: Request, input: { branchId?: string | null | undefined; interest?: (typeof INTERESTS)[number] | null | undefined; parentName?: string | undefined; parentPhone?: string | undefined; qualification?: string | undefined; school?: string | undefined; location?: string | undefined; expectedOn?: string | null | undefined }) {
+  if (input.branchId) await checkBranch(req, input.branchId);
+  const parentPhone = input.parentPhone ? normalizePhone(input.parentPhone, req.workspace!.country) : null;
+  if (input.parentPhone && !parentPhone) throw invalid('parentPhone', 'Enter a valid phone number.');
+  const all = { branchId: input.branchId, interest: input.interest, parentName: input.parentName, parentPhone: input.parentPhone === undefined ? undefined : parentPhone, qualification: input.qualification, school: input.school, location: input.location, expectedOn: input.expectedOn };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
+}
 enquiryRouter.post('/', async (req, res) => {
   const input = parse(createSchema, req.body);
   const workspaceId = req.workspace!._id;
@@ -138,7 +169,12 @@ enquiryRouter.post('/', async (req, res) => {
   await checkOwner(req, ownerId);
   if (input.courseId) await loadCourse(req, input.courseId);
   if (input.referredBy && !(await Student.exists({ _id: input.referredBy, workspaceId }))) throw invalid('referredBy', 'Choose a student.');
+  const details = await profile(req, input);
   const { contact, isNew } = await contactFor(req, input.phone, input.contactName);
+  if (input.email && !contact.email) {
+    contact.email = input.email.toLowerCase();
+    await contact.save();
+  }
 
   const merge = async (): Promise<EnquiryDoc | null> => {
     const open = await Enquiry.find({ workspaceId, contactId: contact._id, status: 'open' }).sort({ createdAt: 1 });
@@ -155,6 +191,9 @@ enquiryRouter.post('/', async (req, res) => {
     if (!same.ownerId && ownerId) same.ownerId = new Types.ObjectId(ownerId);
     if (!same.referredBy && input.referredBy) same.referredBy = new Types.ObjectId(input.referredBy);
     if (input.note && !same.note.includes(input.note)) same.note = [same.note, input.note].filter(Boolean).join('\n').slice(0, 2000);
+    for (const [k, v] of Object.entries(details)) if (v && !same.get(k)) same.set(k, v);
+    same.archivedAt = null;
+    same.events.push({ at: new Date(), text: `Asked again (${input.source.replace('_', ' ')})`, by: req.user!.name });
     same.openKey = openKeyOf(contact._id, same.courseId, same.studentName);
     await same.save();
     return same;
@@ -164,7 +203,7 @@ enquiryRouter.post('/', async (req, res) => {
   const merged = !!enquiry;
   if (!enquiry) {
     try {
-      enquiry = await Enquiry.create({ workspaceId, contactId: contact._id, studentName: input.studentName, courseId: input.courseId, source: input.source, ownerId, note: input.note, referredBy: input.referredBy, stage: 'new', openKey: openKeyOf(contact._id, input.courseId, input.studentName), createdBy: req.user!._id });
+      enquiry = await Enquiry.create({ ...details, events: [{ at: new Date(), text: 'Enquiry added', by: req.user!.name }], workspaceId, contactId: contact._id, studentName: input.studentName, courseId: input.courseId, source: input.source, ownerId, note: input.note, referredBy: input.referredBy, stage: 'new', openKey: openKeyOf(contact._id, input.courseId, input.studentName), createdBy: req.user!._id });
     } catch (err) {
       if ((err as { code?: number }).code !== 11000) throw err;
       enquiry = (await merge())!;
@@ -179,6 +218,69 @@ enquiryRouter.post('/', async (req, res) => {
 enquiryRouter.get('/:enquiryId', async (req, res) => {
   res.json({ enquiry: await one(req, await load(req)) });
 });
+enquiryRouter.get('/:enquiryId/timeline', async (req, res) => {
+  res.json(await enquiryTimeline(req, await load(req)));
+});
+
+const bulkSchema = z.object({ ids: z.array(idSchema).min(1).max(200), action: z.enum(['assign', 'stage', 'archive', 'restore']), ownerId: idSchema.nullable().optional(), stage: z.string().max(40).optional() });
+/** The same change for several enquiries. Admitted and lost ones are left as they are, except for archiving. */
+enquiryRouter.post('/bulk', async (req, res) => {
+  const input = parse(bulkSchema, req.body);
+  const workspaceId = req.workspace!._id;
+  const where = { ...enquiryScope(req), workspaceId, _id: { $in: input.ids.map((i) => new Types.ObjectId(i)) } };
+  const rows = await Enquiry.find(where);
+  const note = (text: string) => ({ at: new Date(), text, by: req.user!.name });
+  let changedRows = 0;
+  if (input.action === 'archive' || input.action === 'restore') {
+    const on = input.action === 'archive';
+    const r = await Enquiry.updateMany({ ...where, archivedAt: on ? null : { $ne: null } }, { $set: { archivedAt: on ? new Date() : null }, $push: { events: note(on ? 'Archived' : 'Taken out of the archive') } });
+    changedRows = r.modifiedCount;
+  } else if (input.action === 'assign') {
+    if (input.ownerId === undefined) throw invalid('ownerId', 'Choose a team member.');
+    await checkOwner(req, input.ownerId);
+    const to = input.ownerId ? ((await namesOf([new Types.ObjectId(input.ownerId)])).get(input.ownerId) ?? 'someone') : 'nobody';
+    const r = await Enquiry.updateMany({ ...where, status: 'open' }, { $set: { ownerId: input.ownerId }, $push: { events: note(`Given to ${to}`) } });
+    changedRows = r.modifiedCount;
+  } else {
+    if (!input.stage || input.stage === 'admitted' || input.stage === 'lost') throw invalid('stage', 'Choose an open stage.');
+    const stage = (await admissionStages(workspaceId)).find((s) => s.key === input.stage);
+    if (!stage) throw invalid('stage', 'Choose a stage.');
+    for (const e of rows.filter((x) => x.status === 'open' && x.stage !== stage.key)) {
+      e.set({ stage: stage.key, stageAt: new Date() });
+      e.events.push(note(`Moved to ${stage.name}`));
+      await e.save();
+      await mirrorStage(workspaceId, e);
+      changedRows++;
+    }
+  }
+  await audit(req, { workspaceId, action: `education.enquiries_${input.action}`, metadata: { count: changedRows } });
+  changed(req);
+  res.json({ changed: changedRows, skipped: input.ids.length - changedRows });
+});
+
+/** Two open enquiries of the same person become one; the other is archived, not deleted. */
+enquiryRouter.post('/:enquiryId/merge', async (req, res) => {
+  const { otherId } = parse(z.object({ otherId: idSchema }), req.body);
+  const keep = await load(req);
+  const other = await Enquiry.findOne({ ...enquiryScope(req), workspaceId: req.workspace!._id, _id: new Types.ObjectId(otherId) });
+  if (!other || other._id.equals(keep._id) || !other.contactId.equals(keep.contactId)) throw invalid('otherId', 'Choose another enquiry of the same person.');
+  if (keep.status !== 'open' || other.status !== 'open') throw conflict('ENQUIRY_CLOSED', 'Only open enquiries can be merged.');
+  for (const k of ['studentName', 'courseId', 'ownerId', 'referredBy', 'branchId', 'interest', 'parentName', 'parentPhone', 'qualification', 'school', 'location', 'expectedOn'] as const) if (!keep.get(k) && other.get(k)) keep.set(k, other.get(k));
+  if (other.note && !keep.note.includes(other.note)) keep.note = [keep.note, other.note].filter(Boolean).join('\n').slice(0, 2000);
+  if (!keep.application && other.application) keep.set('application', other.application);
+  const at = new Date();
+  // The other one first: its key has to be free before this one may take its course or name.
+  other.set({ archivedAt: at, status: 'lost', stage: 'lost', lostReason: 'Merged with another enquiry', closedAt: at, openKey: null });
+  other.events.push({ at, text: 'Merged into another enquiry', by: req.user!.name });
+  await other.save();
+  keep.openKey = openKeyOf(keep.contactId, keep.courseId, keep.studentName);
+  keep.events.push({ at, text: 'Merged with a second enquiry of the same person', by: req.user!.name });
+  await keep.save();
+  await PrivateFile.updateMany({ workspaceId: keep.workspaceId, ownerId: other._id, scope: 'student' }, { $set: { ownerId: keep._id } });
+  await audit(req, { workspaceId: keep.workspaceId, action: 'education.enquiries_merged', targetType: 'enquiry', targetId: keep.id as string, metadata: { other: otherId } });
+  changed(req);
+  res.json({ enquiry: await one(req, keep) });
+});
 
 const editSchema = z
   .object({
@@ -189,6 +291,15 @@ const editSchema = z
     note: z.string().trim().max(2000),
     stage: z.string().max(40),
     lostReason: z.string().trim().max(300),
+    email: z.string().trim().email('Enter a valid email address.').max(254).or(z.literal('')),
+    branchId: idSchema.nullable(),
+    interest: z.enum(INTERESTS).nullable(),
+    parentName: z.string().trim().max(120),
+    parentPhone: z.string().trim().max(30),
+    qualification: z.string().trim().max(120),
+    school: z.string().trim().max(160),
+    location: z.string().trim().max(160),
+    expectedOn: daySchema.nullable(),
   })
   .partial();
 enquiryRouter.patch('/:enquiryId', async (req, res) => {
@@ -199,7 +310,10 @@ enquiryRouter.patch('/:enquiryId', async (req, res) => {
   if (input.ownerId !== undefined && input.ownerId !== (enquiry.ownerId ? String(enquiry.ownerId) : null)) {
     await checkOwner(req, input.ownerId);
     enquiry.ownerId = input.ownerId ? new Types.ObjectId(input.ownerId) : null;
+    enquiry.events.push({ at: new Date(), text: input.ownerId ? `Given to ${(await namesOf([enquiry.ownerId])).get(input.ownerId) ?? 'someone'}` : 'Given to nobody', by: req.user!.name });
   }
+  enquiry.set(await profile(req, input));
+  if (input.email !== undefined) await Contact.updateOne({ _id: enquiry.contactId, workspaceId }, { $set: { email: input.email.toLowerCase() || null } });
   if (input.courseId !== undefined) enquiry.courseId = input.courseId ? (await loadCourse(req, input.courseId))._id : null;
   if (input.studentName !== undefined) enquiry.studentName = input.studentName;
   if (input.source) enquiry.source = input.source;
@@ -207,7 +321,9 @@ enquiryRouter.patch('/:enquiryId', async (req, res) => {
   const moving = input.stage !== undefined && input.stage !== enquiry.stage;
   if (moving) {
     if (input.stage === 'admitted') throw conflict('USE_ADMIT', 'Use "Admit" to turn an enquiry into a student.');
-    if (!(await admissionStages(workspaceId)).some((s) => s.key === input.stage)) throw invalid('stage', 'Choose a stage.');
+    const to = (await admissionStages(workspaceId)).find((s) => s.key === input.stage);
+    if (!to) throw invalid('stage', 'Choose a stage.');
+    enquiry.events.push({ at: new Date(), text: `Moved to ${to.name}`, by: req.user!.name });
     if (input.stage === 'lost' && !input.lostReason) throw invalid('lostReason', 'Say why this enquiry was lost.');
     const lost = input.stage === 'lost';
     enquiry.set({ stage: input.stage, stageAt: new Date(), status: lost ? 'lost' : 'open', closedAt: lost ? new Date() : null, lostReason: lost ? input.lostReason : '' });
@@ -258,6 +374,8 @@ const admitSchema = z.object({
   startedOn: daySchema.optional(),
   plan: planSchema.nullable().default(null),
   welcome: z.boolean().default(true),
+  /** Money taken now. It pays the bills in order of their due date. */
+  payment: z.object({ amount: moneySchema.min(1, 'Enter an amount.'), method: z.enum(FEE_METHODS), reference: z.string().trim().max(100).default('') }).nullable().default(null),
 });
 /** One click: student, seat, enrolment and installments. Clicking twice gives the same student. */
 enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
@@ -265,12 +383,20 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
   const workspaceId = req.workspace!._id;
   const enquiry = await load(req);
   if (enquiry.status === 'lost') throw conflict('ENQUIRY_LOST', 'This enquiry is marked as lost. Move it to another stage first.');
+  if (enquiry.application && enquiry.application.status !== 'approved' && enquiry.status === 'open') throw conflict('APPLICATION_NOT_APPROVED', 'This application is not approved yet. Check the documents and approve it first.');
   const course = await loadCourse(req, input.courseId);
   const batch = input.batchId ? await loadBatch(req, input.batchId) : null;
   if (batch && !batch.courseId.equals(course._id)) throw invalid('batchId', 'Choose a batch of this course.');
   if (input.plan) {
-    checkPlan(input.plan, course, has(req, 'fees:manage'));
+    checkPlan(input.plan, course, await mayDiscount(req));
     await assertFeature(workspaceId, 'fees');
+  }
+  const net = input.plan ? input.plan.fee - input.plan.discount : 0;
+  if (input.payment) {
+    if (!has(req, 'fees:manage')) throw forbidden('Only people who manage fees can record a payment.');
+    if (input.payment.amount > net) throw invalid('payment.amount', net ? 'This is more than the fee plan.' : 'Add a fee plan first: the payment belongs to a bill.');
+  } else if (req.workspace!.institute?.requirePayment && enquiry.status === 'open' && !(input.plan && net === 0)) {
+    throw conflict('PAYMENT_REQUIRED', 'Your institute confirms an admission only with its first payment. Add the fee plan and the amount received.');
   }
   const r = await admit(req.workspace!, {
     key: `enquiry:${enquiry.id as string}`,
@@ -280,8 +406,18 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
     startedOn: input.startedOn ?? today(req),
     welcome: input.welcome,
     actor: { id: req.user!._id, name: req.user!.name },
-    student: { name: input.studentName, guardianName: input.guardianName, guardianRelation: input.guardianRelation, contactId: enquiry.contactId, enquiryId: enquiry._id, referredBy: enquiry.referredBy ?? null },
+    student: { name: input.studentName, guardianName: input.guardianName, guardianRelation: input.guardianRelation, contactId: enquiry.contactId, enquiryId: enquiry._id, referredBy: enquiry.referredBy ?? null, branchId: enquiry.branchId ?? batch?.branchId ?? null },
   });
+  await PrivateFile.updateMany({ workspaceId, ownerId: enquiry._id, scope: 'student' }, { $set: { ownerId: r.student._id } });
+  let paid = 0;
+  if (input.payment) {
+    for (const invoice of await FeeInvoice.find({ workspaceId, sourceId: r.enrolment._id, status: { $in: ['open', 'partial'] } }).sort({ dueDate: 1, _id: 1 })) {
+      const amount = Math.min(input.payment.amount - paid, invoice.total - invoice.paid);
+      if (amount <= 0) break;
+      await recordPayment(req.workspace!, invoice, { ...input.payment, amount, key: `admission:${String(r.enrolment._id)}:${invoice.id as string}`, by: req.user!.name });
+      paid += amount;
+    }
+  }
   const done = await Enquiry.findOneAndUpdate({ _id: enquiry._id, workspaceId, status: { $ne: 'admitted' } }, { $set: { status: 'admitted', stage: 'admitted', stageAt: new Date(), closedAt: new Date(), openKey: null, studentId: r.student._id, courseId: r.enrolment.courseId, studentName: r.student.name, ownerId: enquiry.ownerId ?? req.user!._id } }, { new: true });
   if (done) {
     await mirrorStage(workspaceId, done);
@@ -289,5 +425,5 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
     await audit(req, { workspaceId, action: 'education.student_admitted', targetType: 'student', targetId: r.student.id as string, metadata: { course: course.name, discount: input.plan?.discount ?? 0 } });
   }
   changed(req);
-  res.status(r.created ? 201 : 200).json({ studentId: r.student.id as string, already: !r.created, message: r.message });
+  res.status(r.created ? 201 : 200).json({ studentId: r.student.id as string, already: !r.created, message: r.message, paid });
 });

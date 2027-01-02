@@ -35,6 +35,8 @@ const aiAgentSchema = new Schema(
     neverSay: { type: [String], default: [] },
     handoffRules: { type: String, trim: true, maxlength: 2000, default: '' },
     profile: { type: Schema.Types.Mixed, default: () => ({}) },
+    /** What to ask a new lead for (leadCapture). Empty: nothing is asked. */
+    leadFields: { type: [String], default: [] },
     /** Changes not live yet. */
     draft: { type: Schema.Types.Mixed, default: null },
     publishedVersion: { type: Number, default: null },
@@ -53,7 +55,7 @@ const aiUsageSchema = new Schema(
   {
     workspaceId: workspaceIdField,
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', default: null },
-    purpose: { type: String, enum: ['auto_reply', 'flow', 'draft', 'test', 'fb_lead', 'knowledge'], required: true },
+    purpose: { type: String, enum: ['auto_reply', 'flow', 'draft', 'test', 'fb_lead', 'knowledge', 'import', 'insight'], required: true },
     provider: { type: String, required: true },
     model: { type: String, required: true },
     outcome: { type: String, enum: ['answered', 'handoff', 'error', 'escalated', 'capped'], required: true },

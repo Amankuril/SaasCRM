@@ -1,18 +1,21 @@
 import type { Types } from 'mongoose';
 import { logger } from '../../lib/logger.js';
-import { handleBookingTap, isBookingReply } from '../appointments/bookingChat.js';
+import { handleBookingTap, handleBookingWord, isBookingReply } from '../appointments/bookingChat.js';
 import { autoReply } from '../ai/ai.service.js';
 import { findEventAutoReply, findKeywordAutoReply, fireAutoReply, messageSource } from '../autoreplies/autoReply.service.js';
 import { hasAccess } from '../billing/billing.service.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import type { ContactDoc } from '../contacts/contact.model.js';
+import { refuses } from '../contacts/consent.js';
+import { handleEventAnswer } from '../events/event.service.js';
+import { handleParentWord } from '../panelAutomations/parentWords.service.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import type { Graph } from './graph.js';
 import { deliverReply, exitExecutions, startExecution } from './engine.js';
 import { Flow, FlowExecution, FlowVersion, type FlowVersionDoc } from './flow.model.js';
 
 /** Consent keywords are handled by the opt-out logic and never start flows. */
-const CONSENT_WORDS = /^\s*(stop|unsubscribe|opt[\s-]?out|stop all|start|subscribe|opt[\s-]?in)\s*[.!]?\s*$/i;
+const CONSENT_WORDS = /^\s*(stop|unsubscribe|opt[\s-]?out|stop[\s-]*all|start|subscribe|opt[\s-]?in)\s*[.!]?\s*$/i;
 
 export async function activeVersions(workspaceId: Types.ObjectId): Promise<FlowVersionDoc[]> {
   const flows = await Flow.find({ workspaceId, status: 'active', publishedVersionId: { $ne: null } }).select('publishedVersionId').lean();
@@ -40,6 +43,7 @@ function messageText(message: { type: string; content: Record<string, unknown> }
 
 /**
  * Routes one inbound customer message through automations:
+ *  0. SUPPORT brings in a person, and while a person holds the chat nothing automatic answers;
  *  1. a run waiting for this contact's reply gets it;
  *  2. runs sleeping in a delay exit if their flow says "exit on reply";
  *  3. otherwise the first match answers: keyword auto reply > keyword flow >
@@ -59,9 +63,26 @@ export async function onInboundMessage(
     // A booking option carries its whole choice, so it works without a waiting flow. A flow that is
     // waiting on its own booking step still gets the tap first.
     const tapped = message.content.replyId;
-    if (isBookingReply(tapped) && contact.consent?.status !== 'opted_out' && !(await waitsOnBooking(workspaceId, contact._id, tapped))) {
+    if (isBookingReply(tapped) && !refuses(contact, 'service') && !(await waitsOnBooking(workspaceId, contact._id, tapped))) {
       const ws = await Workspace.findById(workspaceId);
       if (ws && ws.status !== 'suspended' && (await handleBookingTap(ws, contact, tapped, `booking:${message.id}`))) return true;
+    }
+
+    // A reminder's button is answered by the reminder (clinic.service), not by a flow or the AI as well.
+    if (typeof tapped === 'string' && tapped.startsWith('rem:')) return true;
+
+    const text = messageText(message);
+    const found = await Workspace.findById(workspaceId);
+    // Suspended workspaces keep their flows running, but auto replies and the AI stay quiet.
+    const workspace = found && found.status !== 'suspended' ? found : null;
+    const inbound = { id: message.id, text };
+
+    const conv = await Conversation.findOne({ workspaceId, contactId: contact._id }).select('botPaused').lean();
+    // The answer to an invitation. In words only while one is open, and not in a chat a person has taken over.
+    if (workspace && !refuses(contact, 'service') && !CONSENT_WORDS.test(text) && (await handleEventAnswer(workspace, contact, tapped, conv?.botPaused ? '' : text, `event:${message.id}`))) return true;
+    if (!message.form && !CONSENT_WORDS.test(text) && !refuses(contact, 'service')) {
+      if (conv?.botPaused) return false; // a human has taken over
+      if (workspace && (await handleParentWord(workspace, contact, inbound, 'support'))) return true;
     }
 
     const waiting = await FlowExecution.findOne({ workspaceId, contactId: contact._id, status: 'waiting', 'waiting.kind': 'reply' }).sort({ updatedAt: -1 });
@@ -82,29 +103,26 @@ export async function onInboundMessage(
       return true;
     }
 
-    const text = messageText(message);
-    if (CONSENT_WORDS.test(text) || contact.consent?.status === 'opted_out') return true;
-    const conv = await Conversation.findOne({ workspaceId, contactId: contact._id }).select('botPaused').lean();
-    if (conv?.botPaused) return false; // a human has taken over
-
-    const found = await Workspace.findById(workspaceId);
-    // Suspended workspaces keep their flows running, but auto replies and the AI stay quiet.
-    const workspace = found && found.status !== 'suspended' ? found : null;
-    const inbound = { id: message.id, text };
+    if (CONSENT_WORDS.test(text) || refuses(contact, 'service')) return true;
+    // STOP ends offers. What they ask for themselves is still answered, but flows may hold offers.
+    const noFlows = contact.consent?.status === 'opted_out';
 
     // Keyword auto replies first, then flow keywords, then event auto replies, then flow events.
     const source = await messageSource(workspaceId, contact._id, message.content);
     const keywordReply = workspace ? await findKeywordAutoReply(workspaceId, text, source) : null;
     if (workspace && keywordReply && (await fireAutoReply(workspace, contact, keywordReply.rule, inbound))) return true;
 
-    const versions = await activeVersions(workspaceId);
+    const versions = noFlows ? [] : await activeVersions(workspaceId);
     const keyword = keywordFlow(versions, text);
     if (keyword) {
       await startExecution(keyword, contact._id, { type: 'keyword', messageId: message.id, text: text.slice(0, 200) });
       return true;
     }
 
-    const eventReply = workspace ? await findEventAutoReply(workspaceId, createdContact, source) : null;
+    if (workspace && (await handleParentWord(workspace, contact, inbound, 'rest'))) return true;
+    if (workspace && (await handleBookingWord(workspace, contact, text, `booking:${message.id}`))) return true;
+
+    const eventReply = workspace && !noFlows ? await findEventAutoReply(workspaceId, createdContact, source) : null;
     if (workspace && eventReply && (await fireAutoReply(workspace, contact, eventReply, inbound))) return true;
 
     const chosen = eventFlow(versions, createdContact);

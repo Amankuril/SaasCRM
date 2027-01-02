@@ -1,5 +1,7 @@
 import type { Types } from 'mongoose';
 import { Appointment } from '../appointments/appointment.model.js';
+import { ReminderLog } from '../appointments/reminderFlow.model.js';
+import { whenLabel } from '../appointments/clinic.service.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { getEntitlements } from '../billing/billing.service.js';
 import { Campaign } from '../campaigns/campaign.model.js';
@@ -32,7 +34,7 @@ export interface Notice {
 }
 
 /** Everything in a workspace that needs this person's attention, computed fresh each time. */
-export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Types.ObjectId; role: Role }): Promise<Notice[]> {
+export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Types.ObjectId; role: Role; allowed?: readonly string[] | null }): Promise<Notice[]> {
   const workspaceId = workspace._id;
   const now = new Date();
   const week = new Date(now.getTime() - 7 * DAY);
@@ -69,6 +71,22 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
   for (const t of rejectedTemplates) items.push({ group: 'marketing', id: `template-${t._id.toString()}`, tone: 'amber', title: `Template rejected: ${t.name}`, detail: 'Meta did not approve this template. Edit and resubmit it.', path: 'templates', at: t.updatedAt });
   if (appointments > 0) items.push({ group: 'appointments', count: appointments, id: `appointments-${appointments}`, tone: 'blue', title: `${appointments} appointment(s) in the next 24 hours`, detail: 'See who is coming in.', path: 'flows?tab=appointments', at: null });
 
+  // What customers booked, moved or cancelled themselves, and reminders that did not arrive after every try.
+  const [changes, lost] = await Promise.all([
+    Appointment.find({ workspaceId, 'customerChange.at': { $gte: new Date(now.getTime() - 2 * DAY) } }).sort({ 'customerChange.at': -1 }).limit(5).select('contactId service startAt customerChange').lean(),
+    ReminderLog.find({ workspaceId, kind: 'before', status: 'failed', retryAt: null, createdAt: { $gte: new Date(now.getTime() - 2 * DAY) } }).sort({ createdAt: -1 }).limit(50).select('reason createdAt').lean(),
+  ]);
+  if (changes.length) {
+    const people = await Contact.find({ workspaceId, _id: { $in: changes.map((a) => a.contactId) } }).select('name profileName phoneE164').lean();
+    const WORD = { booked: 'New booking', rescheduled: 'Booking moved', cancelled: 'Booking cancelled' };
+    for (const a of changes) {
+      const c = people.find((p) => String(p._id) === String(a.contactId));
+      const change = a.customerChange!;
+      items.push({ group: 'appointments', id: `booking-${String(a._id)}-${change.at.getTime()}`, tone: change.kind === 'cancelled' ? 'amber' : 'blue', title: `${WORD[change.kind]}: ${a.service}`, detail: `${c?.name || c?.profileName || c?.phoneE164 || 'Customer'}, ${whenLabel(a.startAt, workspace.timezone)}`, path: 'audience/appointments', at: change.at });
+    }
+  }
+  if (lost.length) items.push({ group: 'appointments', count: lost.length, id: `booking-reminders-${String(lost[0]!._id)}-${lost.length}`, tone: 'red', title: `${lost.length} booking reminder(s) could not be sent`, detail: `${lost[0]!.reason || 'WhatsApp did not take them.'} Please call these customers.`, path: 'reminder-flow', at: lost[0]!.createdAt });
+
   // Calling (RMDialer): sync health, overdue follow-ups, new leads nobody called.
   const rm = await RmIntegration.findOne({ workspaceId }).lean();
   if (rm && rm.status !== 'setup' && rm.status !== 'paused') {
@@ -80,7 +98,7 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
     }
   }
   // Leads and follow-ups in Calling, for whoever may see them. Agents hear about their own.
-  if (can(person.role, 'calling:view')) {
+  if (can(person, 'calling:view')) {
     const own = seesOwnOnly(person.role);
     const employee = own ? await RmEmployee.findOne({ workspaceId, userId: person.userId }).select('rmUserId').lean() : null;
     const [due, uncalled] = await Promise.all([
@@ -93,7 +111,7 @@ export async function noticesFor(workspace: WorkspaceDoc, person: { userId: Type
   }
 
   // Campaigns over the cost-per-lead limit, and planned posts that did not go out.
-  if (can(person.role, 'ads:view')) {
+  if (can(person, 'ads:view')) {
     const [costly, posts] = await Promise.all([
       AdAlert.find({ workspaceId, createdAt: { $gte: new Date(now.getTime() - 2 * DAY) } }).sort({ createdAt: -1 }).limit(3).lean(),
       SocialPost.find({ workspaceId, status: { $in: ['failed', 'partly'] }, updatedAt: { $gte: week } }).sort({ updatedAt: -1 }).limit(3).select('updatedAt').lean(),

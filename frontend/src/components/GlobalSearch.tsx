@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Contact, Filter, GraduationCap, IndianRupee, MessageSquare, Phone, Search, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Contact, Filter, GraduationCap, HeartHandshake, IndianRupee, MessageSquare, Phone, ReceiptText, Search, UsersRound, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useWorkspace } from '../layouts/workspaceContext';
@@ -11,7 +11,7 @@ import { useToast } from './feedback';
 import { Input, cn, errorMessage } from './ui';
 
 interface Hit {
-  kind: 'student' | 'patient' | 'enquiry' | 'contact';
+  kind: 'student' | 'patient' | 'enquiry' | 'contact' | 'parent' | 'receipt' | 'staff';
   id: string;
   name: string;
   number: number | null;
@@ -26,13 +26,16 @@ const KIND: Record<Hit['kind'], { title: string; icon: LucideIcon; to: (h: Hit) 
   patient: { title: 'Patients', icon: UsersRound, to: (h) => `practice/patients/${h.id}` },
   enquiry: { title: 'Enquiries', icon: Filter, to: (h) => `education/admissions?id=${h.id}` },
   contact: { title: 'Contacts', icon: Contact, to: (h) => `contacts/${h.id}` },
+  parent: { title: 'Parents', icon: HeartHandshake, to: (h) => `education/parents?id=${h.id}` },
+  receipt: { title: 'Receipts', icon: ReceiptText, to: (h) => `fees?bill=${h.id}` },
+  staff: { title: 'Staff', icon: BadgeCheck, to: () => 'team' },
 };
 const HINT: Record<Panel, string> = { general: 'Name or phone number', education: 'Student, parent or phone number', clinic: 'Patient or phone number' };
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 /** The search button of the top bar. Ctrl+K (or Cmd+K), or / when nothing is being typed, opens it too. */
-export function GlobalSearch() {
+export function GlobalSearch({ bar = false }: { /** A wide field instead of a small button (institute layout). */ bar?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,9 +49,17 @@ export function GlobalSearch() {
   }, []);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={t('Search people')} aria-keyshortcuts="Control+K Meta+K" className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs">
-        <Search className="size-5 sm:size-3.5" /> <span className="hidden xl:inline">{t('Search')}</span>
-      </button>
+      {bar ? (
+        <button type="button" onClick={() => setOpen(true)} aria-label={t('Search')} aria-keyshortcuts="Control+K Meta+K" className="inline-flex h-[38px] min-w-0 shrink-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 text-left text-sm text-slate-500 transition-colors hover:border-brand-500 md:max-w-[26rem] md:flex-1 md:shrink md:bg-slate-100 md:px-3">
+          <Search className="size-[18px] shrink-0" />
+          <span className="hidden min-w-0 flex-1 truncate md:block">{t('Search student, lead, receipt')}</span>
+          <kbd className="hidden shrink-0 rounded-md border border-slate-200 bg-surface px-1.5 font-sans text-[11px] lg:block">Ctrl K</kbd>
+        </button>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} aria-label={t('Search people')} aria-keyshortcuts="Control+K Meta+K" className="inline-flex shrink-0 items-center gap-2 rounded-full p-2 text-sm font-medium text-slate-700 hover:text-ink sm:border sm:border-slate-200 sm:bg-surface sm:px-3 sm:py-1.5 sm:text-xs">
+          <Search className="size-5 sm:size-3.5" /> <span className="hidden xl:inline">{t('Search')}</span>
+        </button>
+      )}
       {open && <SearchDialog onClose={() => setOpen(false)} />}
     </>
   );

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bars, ChartCard, MetricCard } from '../../components/charts';
 import { CalendarCheck, GraduationCap, IndianRupee, Megaphone, UserPlus } from 'lucide-react';
 import { t as tr } from '../../lib/i18n';
-import { Card, Input, LoadError, PageHeader, Spinner } from '../../components/ui';
+import { Card, Input, LoadError, Spinner } from '../../components/ui';
 import { METHOD_LABEL, dayLabel, feeMoney, todayIn, type FeeMethod } from '../fees/shared';
 import { ReferralReport } from '../people/ReferralReport';
 import { SOURCES, useEdu, useEducation, type Source } from './shared';
@@ -20,7 +20,7 @@ interface Report {
   totals: Steps & { newStudents: number; left: number };
   bySource: (Steps & { source: Source })[];
   staff: (Steps & { name: string; followUps: number })[];
-  collection: { total: number; byMethod: Partial<Record<FeeMethod, number>>; days: { day: string; amount: number }[]; due: number; overdue: number };
+  collection: { total: number; byMethod: Partial<Record<FeeMethod, number>>; days: { day: string; amount: number }[]; due: number; overdue: number } | null;
   batches: { id: string; name: string; course: string; taken: number; seats: number }[];
   ads: { spend: number; admissions: number; cost: number | null } | { unavailable: string };
 }
@@ -56,6 +56,7 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
   );
 }
 
+/** The report by enquiry date: a tab of Reports. */
 export function ReportsPage() {
   const { tz } = useEducation();
   const today = todayIn(tz);
@@ -68,15 +69,10 @@ export function ReportsPage() {
   const seats = r?.batches.reduce((n, b) => n + b.seats, 0) ?? 0;
   return (
     <>
-      <PageHeader
-        title={tr('Institute reports')}
-        actions={
-          <>
+      <div className="mb-4 flex flex-wrap gap-2">
             <Input type="date" className="w-auto" aria-label={tr('From')} max={range.to} value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} />
             <Input type="date" className="w-auto" aria-label={tr('To')} min={range.from} max={today} value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} />
-          </>
-        }
-      />
+      </div>
       {q.isPending ? (
         <Spinner />
       ) : q.error || !r ? (
@@ -87,7 +83,7 @@ export function ReportsPage() {
             <MetricCard icon={UserPlus} tone="sky" label={tr('Enquiries')} value={r.totals.enquiries} hint={tr('{lost} lost so far', { lost: r.totals.lost })} />
             <MetricCard icon={CalendarCheck} tone="indigo" label={tr('Booked a demo')} value={r.totals.demos} hint={tr('{x} of enquiries', { x: pct(r.totals.demos, r.totals.enquiries) })} />
             <MetricCard icon={GraduationCap} tone="green" label={tr('Admitted')} value={r.totals.admissions} hint={tr('{x} of enquiries. {newStudents} students joined, {left} left', { x: pct(r.totals.admissions, r.totals.enquiries), newStudents: r.totals.newStudents, left: r.totals.left })} />
-            <MetricCard icon={IndianRupee} tone="amber" label={tr('Collected')} value={r.collection.total} format={money} hint={tr('{amount} still to come, {amount2} overdue', { amount: money(r.collection.due), amount2: money(r.collection.overdue) })} />
+            {r.collection && <MetricCard icon={IndianRupee} tone="amber" label={tr('Collected')} value={r.collection.total} format={money} hint={tr('{amount} still to come, {amount2} overdue', { amount: money(r.collection.due), amount2: money(r.collection.overdue) })} />}
           </section>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <ChartCard title={tr('From source to admission')} range={label} empty={!r.bySource.length && tr('No enquiries in this period.')}>
@@ -96,9 +92,11 @@ export function ReportsPage() {
             <ChartCard title={tr('Counsellors')} range={label} empty={!r.staff.length && tr('No enquiries in this period.')}>
               <Table head={['Name', 'Enquiries', 'Demos', 'Admitted', 'Rate', 'Lost', 'Follow-ups done']} rows={r.staff.map((s) => [s.name, ...steps(s), s.followUps])} />
             </ChartCard>
-            <ChartCard title={tr('Collection by method')} range={label} empty={!Object.keys(r.collection.byMethod).length && tr('No payments in this period.')}>
-              <Bars format={money} rows={Object.entries(r.collection.byMethod).map(([k, v]) => ({ key: k, label: tr(METHOD_LABEL[k as FeeMethod]), value: v }))} />
-            </ChartCard>
+            {r.collection && (
+              <ChartCard title={tr('Collection by method')} range={label} empty={!Object.keys(r.collection.byMethod).length && tr('No payments in this period.')}>
+                <Bars format={money} rows={Object.entries(r.collection.byMethod).map(([k, v]) => ({ key: k, label: tr(METHOD_LABEL[k as FeeMethod]), value: v }))} />
+              </ChartCard>
+            )}
             <ChartCard title={tr('Seats taken today')} unit={seats ? tr('{x} of {seats} seats', { x: r.batches.reduce((n, b) => n + b.taken, 0), seats }) : undefined} empty={!r.batches.length && tr('No running batches.')}>
               <ul className="space-y-3">
                 {r.batches.map((b) => (

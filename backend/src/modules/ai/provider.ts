@@ -14,6 +14,8 @@ export const answerSchema = z.object({
   source_ids: z.array(z.string()),
   // Only asked for when answers must be backed by knowledge: a greeting or thanks, with no facts in it.
   small_talk: z.boolean().optional(),
+  // Only when asked for: what the customer told about themselves. Empty text = not told.
+  lead: z.object({ student_name: z.string(), course: z.string(), class_or_qualification: z.string(), city: z.string() }).optional(),
 });
 export type AnswerOutput = z.infer<typeof answerSchema>;
 
@@ -35,6 +37,21 @@ const STRICT_JSON_SCHEMA = {
   required: [...ANSWER_JSON_SCHEMA.required, 'small_talk'],
 } as const;
 
+const told = (what: string) => ({ type: 'string', description: `${what}, exactly as the customer wrote it. Empty string if they did not say.` });
+const LEAD_JSON_SCHEMA = {
+  ...STRICT_JSON_SCHEMA,
+  properties: {
+    ...STRICT_JSON_SCHEMA.properties,
+    lead: {
+      type: 'object',
+      properties: { student_name: told('Name of the student or customer'), course: told('Course or service they want'), class_or_qualification: told('Class or qualification of the student'), city: told('Their city or area') },
+      required: ['student_name', 'course', 'class_or_qualification', 'city'],
+      additionalProperties: false,
+    },
+  },
+  required: [...STRICT_JSON_SCHEMA.required, 'lead'],
+} as const;
+
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
@@ -47,6 +64,8 @@ export interface AnswerRequest {
   messages: ChatTurn[];
   /** Every answer must name the snippets behind it. */
   strict?: boolean;
+  /** Also pick out what the customer said about themselves. */
+  lead?: boolean;
 }
 
 export interface AnswerResult extends AnswerOutput {
@@ -82,6 +101,9 @@ export interface StructuredRequest<T> {
   model: string;
   system: string;
   user: string;
+  /** PDF or photos the task is about. */
+  files?: { mimeType: 'application/pdf' | 'image/jpeg' | 'image/png'; data: Buffer }[];
+  maxTokens?: number;
   schema: Record<string, unknown>;
   parse: (value: unknown) => T;
   /** What the sandbox provider returns (deterministic, no API call). */
@@ -123,7 +145,7 @@ export class ClaudeProvider implements AiProvider {
         system: req.system,
         messages: req.messages,
         // Short chat replies: low effort keeps latency and cost down.
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: req.strict ? STRICT_JSON_SCHEMA : ANSWER_JSON_SCHEMA } },
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: req.lead ? LEAD_JSON_SCHEMA : req.strict ? STRICT_JSON_SCHEMA : ANSWER_JSON_SCHEMA } },
         // If a safety classifier declines, retry server-side on Anthropic's recommended model.
         ...(FALLBACK_MODELS.has(req.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       });
@@ -155,14 +177,18 @@ export class ClaudeProvider implements AiProvider {
   async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const apiKey = req.apiKey ?? env.ANTHROPIC_API_KEY;
     if (!apiKey) throw new AiProviderError('No Anthropic API key configured.', 'not_configured');
-    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
+    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: req.files ? 5 * 60_000 : 60_000 });
+    const files = (req.files ?? []).map((f) => {
+      const data = f.data.toString('base64');
+      return f.mimeType === 'application/pdf' ? { type: 'document' as const, source: { type: 'base64' as const, media_type: f.mimeType, data } } : { type: 'image' as const, source: { type: 'base64' as const, media_type: f.mimeType, data } };
+    });
     let response: Anthropic.Beta.BetaMessage;
     try {
       response = await client.beta.messages.create({
         model: req.model,
-        max_tokens: 4000,
+        max_tokens: req.maxTokens ?? 4000,
         system: req.system,
-        messages: [{ role: 'user', content: req.user }],
+        messages: [{ role: 'user', content: files.length ? [...files, { type: 'text', text: req.user }] : req.user }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: req.schema } },
         ...(FALLBACK_MODELS.has(req.model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       });
@@ -170,6 +196,8 @@ export class ClaudeProvider implements AiProvider {
       return asProviderError(err);
     }
     if (response.stop_reason === 'refusal') throw new AiProviderError('The AI declined this request.', 'refused');
+    // Half a list would look complete.
+    if (response.stop_reason === 'max_tokens' && files.length) throw new AiProviderError('This file is too long. Split it into smaller files.', 'invalid_output');
     const text = response.content
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
       .map((b) => b.text)

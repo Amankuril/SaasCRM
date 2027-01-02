@@ -170,7 +170,7 @@ async function checkReferences(workspaceId: Types.ObjectId, graph: Graph, add: (
     }
     if (node.type === 'handoff' && typeof d.assigneeId === 'string' && d.assigneeId) {
       const member = Types.ObjectId.isValid(d.assigneeId) ? await WorkspaceMember.findOne({ workspaceId, userId: d.assigneeId }).lean() : null;
-      if (!member || !can(member.role as Role, 'messages:send')) add(node.id, 'Hand off to a teammate who can reply.');
+      if (!member || !can(member, 'messages:send')) add(node.id, 'Hand off to a teammate who can reply.');
     }
   }
 }

@@ -29,7 +29,7 @@ export function ProfileTab({ form, set, error, studio }: Props) {
   );
 }
 
-const LANGUAGES = [['auto', 'The language the customer writes in'], ['Hinglish', 'Hinglish'], ['Hindi', 'Hindi'], ['English', 'English']] as const;
+export const LANGUAGES = [['auto', 'The language the customer writes in'], ['Hinglish', 'Hinglish'], ['Hindi', 'Hindi'], ['English', 'English']] as const;
 
 export function BehaviourTab({ form, set, error, studio, settings, provider }: Props & { settings: AiSettings; provider: string }) {
   const known = LANGUAGES.some(([v]) => v === form.language);

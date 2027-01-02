@@ -12,7 +12,10 @@ export interface AiConfig extends Omit<AiSettings, 'enabled' | 'autoReply' | 'ap
   neverSay: string[];
   handoffRules: string;
   profile: Record<string, string>;
+  /** What it asks new people for. */
+  leadFields: LeadField[];
 }
+export type LeadField = 'name' | 'course' | 'class' | 'city';
 export interface AiVersionRow {
   number: number;
   kind: 'initial' | 'publish' | 'settings' | 'restore';
@@ -30,6 +33,8 @@ export interface Studio {
   hasDraft: boolean;
   profileFields: { key: string; label: string }[];
   platformRules: string[];
+  /** All it can ask for. */
+  leadFields: LeadField[];
   versions: AiVersionRow[];
   openQuestions: number;
 }

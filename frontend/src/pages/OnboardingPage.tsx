@@ -19,6 +19,7 @@ export function OnboardingPage() {
   const { reload, workspaces, logout } = useAuth();
   const navigate = useNavigate();
   const [picked, setPicked] = useState<Panel[]>([]);
+  const [mode, setMode] = useState<'coaching' | 'school'>('coaching');
   const [half, setHalf] = useState<string | null>(null);
   // Panels created from this form, so trying again after a failure adds only what is missing.
   const [known] = useState(() => new Set(workspaces.map((w) => w.id)));
@@ -72,6 +73,27 @@ export function OnboardingPage() {
         </div>
       </fieldset>
 
+      {picked.includes('education') && (
+        <fieldset className="mb-6">
+          <legend className="text-sm font-medium text-slate-700">Which kind of institute?</legend>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {(
+              [
+                ['coaching', 'Coaching', 'Courses and batches'],
+                ['school', 'School', 'Classes and sections'],
+              ] as const
+            ).map(([value, label, text]) => (
+              <label key={value} className={cn('cursor-pointer rounded-xl border bg-surface px-3.5 py-3 focus-within:ring-3 focus-within:ring-brand-600/15', mode === value ? 'border-brand-600 ring-1 ring-brand-600' : 'border-slate-200 hover:border-slate-400')}>
+                <input type="radio" name="institute-kind" className="sr-only" checked={mode === value} onChange={() => setMode(value)} />
+                <span className="block text-sm font-medium text-ink">{label}</span>
+                <span className="block text-xs text-slate-500">{text}</span>
+              </label>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500">You can change this later in Settings.</p>
+        </fieldset>
+      )}
+
       {picked.length > 0 && (
         <WorkspaceForm
           initial={{ ...defaultWorkspaceValues(), name: existing.find((w) => w.role === 'owner')?.name ?? '' }}
@@ -84,7 +106,7 @@ export function OnboardingPage() {
             for (const panel of picked) {
               if (done.current.has(panel)) continue;
               try {
-                const { workspace } = await api.post<{ workspace: WorkspaceSummary }>('/workspaces', { ...values, panel, industry: CHOICES.find((c) => c.panel === panel)!.industry ?? (values.industry || null) });
+                const { workspace } = await api.post<{ workspace: WorkspaceSummary }>('/workspaces', { ...values, panel, ...(panel === 'education' ? { mode } : {}), industry: CHOICES.find((c) => c.panel === panel)!.industry ?? (values.industry || null) });
                 done.current.set(panel, workspace.id);
               } catch (err) {
                 if (done.current.size) setHalf(`${[...done.current.keys()].map(nameOf).join(' and ')} is ready. ${nameOf(panel)} could not be created yet.`);

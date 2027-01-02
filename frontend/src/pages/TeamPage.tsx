@@ -9,6 +9,7 @@ import { PANEL_ROLES } from '../config/panels';
 import { confirmThen } from '../components/confirm';
 import { ROLE_INFO, formatDate } from '../lib/options';
 import { useWorkspace } from '../layouts/workspaceContext';
+import { BranchAccess, CustomRoles, roleBody, useBranchList, useRoles } from './team/roles';
 
 interface Member {
   id: string;
@@ -16,6 +17,8 @@ interface Member {
   name: string;
   email: string | null;
   role: Role;
+  customRole?: { id: string; name: string } | null;
+  branchIds?: string[];
   joinedAt: string;
 }
 
@@ -56,6 +59,7 @@ export function TeamPage() {
         </Card>
 
         {canManage && <PendingInvitations />}
+        {canManage && workspace.panel === 'education' && <CustomRoles />}
         <RoleGuide />
       </div>
     </>
@@ -68,9 +72,12 @@ function MemberTable({ members, canManage }: { members: Member[]; canManage: boo
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [error, setError] = useState<unknown>(null);
+  const custom = useRoles(canManage && workspace.panel === 'education').data?.custom ?? [];
+  const branches = useBranchList(canManage);
+  const [limiting, setLimiting] = useState<Member | null>(null);
 
   const changeRole = useMutation({
-    mutationFn: ({ id, role }: { id: string; role: Role }) => api.patch(`/workspaces/${workspace.id}/members/${id}`, { role }),
+    mutationFn: ({ id, role }: { id: string; role: string }) => api.patch(`/workspaces/${workspace.id}/members/${id}`, roleBody(role)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['members', workspace.id] }),
     onError: setError,
   });
@@ -127,11 +134,11 @@ function MemberTable({ members, canManage }: { members: Member[]; canManage: boo
                       <div className="w-32 sm:w-40">
                         <Select
                           aria-label={`Role for ${m.name}`}
-                          value={m.role}
+                          value={m.customRole ? `custom:${m.customRole.id}` : m.role}
                           disabled={changeRole.isPending}
                           onChange={(e) => {
                             setError(null);
-                            changeRole.mutate({ id: m.id, role: e.target.value as Role });
+                            changeRole.mutate({ id: m.id, role: e.target.value });
                           }}
                         >
                           {assignable(m).map((r) => (
@@ -139,10 +146,20 @@ function MemberTable({ members, canManage }: { members: Member[]; canManage: boo
                               {ROLE_INFO[r].label}
                             </option>
                           ))}
+                          {custom.map((r) => (
+                            <option key={r.id} value={`custom:${r.id}`}>
+                              {r.name}
+                            </option>
+                          ))}
                         </Select>
                       </div>
                     ) : (
-                      <Badge tone={m.role === 'owner' ? 'green' : 'gray'}>{ROLE_INFO[m.role].label}</Badge>
+                      <Badge tone={m.role === 'owner' ? 'green' : 'gray'}>{m.customRole?.name ?? ROLE_INFO[m.role].label}</Badge>
+                    )}
+                    {branches.length > 0 && m.role !== 'owner' && (
+                      <button type="button" disabled={!editable} onClick={() => setLimiting(m)} className="mt-1 block text-xs text-slate-500 enabled:underline">
+                        {m.branchIds?.length ? branches.filter((b) => m.branchIds!.includes(b.id)).map((b) => b.name).join(', ') : 'All branches'}
+                      </button>
                     )}
                   </td>
                   <td className="hidden px-5 py-3 text-slate-500 sm:table-cell">{formatDate(m.joinedAt)}</td>
@@ -170,6 +187,18 @@ function MemberTable({ members, canManage }: { members: Member[]; canManage: boo
           </tbody>
         </table>
       </div>
+      {limiting && (
+        <BranchAccess
+          name={limiting.name}
+          chosen={limiting.branchIds ?? []}
+          branches={branches}
+          onSave={async (branchIds) => {
+            await api.patch(`/workspaces/${workspace.id}/members/${limiting.id}`, { branchIds });
+            await queryClient.invalidateQueries({ queryKey: ['members', workspace.id] });
+          }}
+          onClose={() => setLimiting(null)}
+        />
+      )}
     </>
   );
 }
@@ -178,13 +207,16 @@ function InviteCard({ actorRole }: { actorRole: Role }) {
   const { workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<Role>(workspace.panel === 'education' ? 'counsellor' : workspace.panel === 'clinic' ? 'receptionist' : 'agent');
+  const custom = useRoles(workspace.panel === 'education').data?.custom ?? [];
+  const branches = useBranchList(true);
+  const [branchId, setBranchId] = useState('');
+  const [role, setRole] = useState<string>(workspace.panel === 'education' ? 'counsellor' : workspace.panel === 'clinic' ? 'receptionist' : 'agent');
   const [link, setLink] = useState<string | null>(null);
   const [emailed, setEmailed] = useState(true);
   const [copied, setCopied] = useState(false);
 
   const invite = useMutation({
-    mutationFn: () => api.post<{ acceptUrl: string; emailed: boolean }>(`/workspaces/${workspace.id}/invitations`, { email, role }),
+    mutationFn: () => api.post<{ acceptUrl: string; emailed: boolean }>(`/workspaces/${workspace.id}/invitations`, { email, ...roleBody(role), ...(branchId ? { branchIds: [branchId] } : {}) }),
     onSuccess: (res) => {
       setLink(res.acceptUrl);
       setEmailed(res.emailed);
@@ -214,10 +246,15 @@ function InviteCard({ actorRole }: { actorRole: Role }) {
           <Input id="invite-email" type="email" required placeholder="teammate@business.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Role" htmlFor="invite-role">
-          <Select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+          <Select id="invite-role" value={role} onChange={(e) => setRole(e.target.value)}>
             {roles.map((r) => (
               <option key={r} value={r}>
                 {ROLE_INFO[r].label}
+              </option>
+            ))}
+            {custom.map((r) => (
+              <option key={r.id} value={`custom:${r.id}`}>
+                {r.name}
               </option>
             ))}
           </Select>
@@ -226,7 +263,21 @@ function InviteCard({ actorRole }: { actorRole: Role }) {
           Send invite
         </Button>
       </form>
-      <p className="mt-2 text-xs text-slate-500">{ROLE_INFO[role].description}</p>
+      {branches.length > 0 && (
+        <div className="mt-3 max-w-xs">
+          <Field label="Branch" htmlFor="invite-branch">
+            <Select id="invite-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              <option value="">All branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-slate-500">{role.startsWith('custom:') ? 'A role made by your institute.' : ROLE_INFO[role as Role].description}</p>
 
       {err != null && !isFieldError && (
         <div className="mt-4">

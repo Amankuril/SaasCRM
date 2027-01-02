@@ -11,6 +11,7 @@ import { FollowUp } from '../audience/followUp.model.js';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizeImportPhone, normalizePhone } from '../contacts/contact.service.js';
+import { afterCall } from '../panelAutomations/calls.service.js';
 import { can, type Role } from '../roles.js';
 import { setLeadStatus } from '../rmdialer/rm.automation.js';
 import { refreshNextFollowup } from '../rmdialer/rm.ingest.js';
@@ -21,16 +22,20 @@ import { CallingAccount, readCredentials, sealCredentials } from './account.mode
 import { activeAccount, handleCallback, openRecording, reconcileCalls } from './call.service.js';
 import { activeProvider, type CallbackStep } from './provider/index.js';
 
-/** What a caller picks after a call. `status` moves the lead along with it. */
-export const OUTCOMES = [
+/** What a caller picks after a call. `status` moves the lead along with it; `panel` / `not` say where it is offered. */
+export const OUTCOMES: readonly { key: string; label: string; status: string | null; panel?: string; not?: string }[] = [
   { key: 'interested', label: 'Interested', status: 'Interested' },
   { key: 'callback', label: 'Call back later', status: 'Follow-Up' },
   { key: 'not_interested', label: 'Not interested', status: 'Not Interested' },
   { key: 'no_answer', label: 'No answer', status: 'No Response / Unreachable' },
   { key: 'wrong_number', label: 'Wrong number', status: null },
-  { key: 'converted', label: 'Converted', status: 'Won' },
+  { key: 'demo_required', label: 'Demo required', status: 'Interested', panel: 'education' },
+  { key: 'fees_issue', label: 'Fees issue', status: 'Follow-Up', panel: 'education' },
+  { key: 'admission_confirmed', label: 'Admission confirmed', status: 'Won', panel: 'education' },
+  { key: 'converted', label: 'Converted', status: 'Won', not: 'education' },
   { key: 'do_not_call', label: 'Asked not to be called', status: 'Not Interested' },
-] as const;
+];
+const outcomesFor = (panel: string | null | undefined) => OUTCOMES.filter((o) => (!o.panel || o.panel === panel) && o.not !== panel).map(({ key, label, status }) => ({ key, label, status }));
 
 export const callingRouter = Router({ mergeParams: true });
 const view = requirePermission('calling:view');
@@ -43,7 +48,7 @@ const separable = (workspaceId: Types.ObjectId) => ({ workspaceId, source: 'rmdi
 async function settingsView(req: Request) {
   const workspaceId = req.workspace!._id;
   const provider = activeProvider();
-  const manages = can(req.membership!.role as Role, 'calling:manage');
+  const manages = can(req.membership!, 'calling:manage');
   const [account, integration, me, shared] = await Promise.all([
     CallingAccount.findOne({ workspaceId, provider: provider.key }),
     RmIntegration.findOne({ workspaceId }).select('voice clickToCallKeyEnc').lean(),
@@ -70,7 +75,7 @@ async function settingsView(req: Request) {
       hours: { enabled: integration?.voice?.hours?.enabled ?? true, start: integration?.voice?.hours?.start ?? '09:00', end: integration?.voice?.hours?.end ?? '21:00' },
     },
     myPhone: me?.mobile ?? null,
-    outcomes: OUTCOMES,
+    outcomes: outcomesFor(req.workspace!.panel),
     inAudience: shared,
     publicUrlReady: /^https:\/\//.test(env.PUBLIC_API_URL),
   };
@@ -286,8 +291,10 @@ callingRouter.put('/calls/:id/outcome', edit, async (req, res) => {
       await FollowUp.create({ workspaceId, contactId: contact._id, dueAt: new Date(input.followUpAt), note: input.note, assigneeId: req.user!._id, createdBy: req.user!._id, source: 'zeta' });
       await refreshNextFollowup(workspaceId, contact._id);
     }
+    const next = await afterCall(req.workspace!, contact, { callId: String(call._id), outcome: input.outcome, planned: !!input.followUpAt, by: req.user!._id });
+    return void res.json({ ok: true, next });
   }
-  res.json({ ok: true });
+  res.json({ ok: true, next: null });
 });
 
 /** The call that is ringing right now, for the panel that follows it. */

@@ -57,7 +57,7 @@ export async function dashboardSummary(req: Request, days: number) {
     customerJourney(workspaceId, since, mine),
     Appointment.countDocuments({ workspaceId, createdAt: { $gte: since } }),
     Appointment.countDocuments({ workspaceId, createdAt: { $gte: start(addDays(from, -days)), $lt: since } }),
-    can(membership.role as Role, 'calling:view') ? RmIntegration.exists({ workspaceId, status: { $ne: 'setup' } }) : null,
+    can(membership, 'calling:view') ? RmIntegration.exists({ workspaceId, status: { $ne: 'setup' } }) : null,
     callReport(workspaceId, tz, since, until, employees),
     callReport(workspaceId, tz, start(addDays(from, -days)), since, employees),
     leadReport(workspaceId, since, until),

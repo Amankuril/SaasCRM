@@ -15,14 +15,25 @@ interface Quiet {
   start: string;
   end: string;
 }
+interface Step {
+  key: StepKey;
+  kind: string;
+  enabled: boolean;
+  days: number;
+}
 interface CollectionSettings {
-  reminders: { enabled: boolean; steps: { key: StepKey; kind: string; enabled: boolean; days: number }[] };
+  reminders: { enabled: boolean; steps: Step[]; extra: Step[] };
+  approvals: { enabled: boolean };
+  receiptFile: { enabled: boolean };
   quiet: Quiet;
   autopay: { enabled: boolean; razorpay: boolean; maxAmount: number; pinFree: number };
   onlinePayment: boolean;
 }
 interface Automations {
-  leads: { assign: { enabled: boolean; memberIds: string[] }; welcome: { enabled: boolean }; callTask: { enabled: boolean; minutes: number }; followUp: { enabled: boolean; hours: number; max: number } };
+  leads: { assign: { enabled: boolean; memberIds: string[] }; welcome: { enabled: boolean }; callTask: { enabled: boolean; minutes: number }; followUp: { enabled: boolean; hours: number; max: number; /** Empty: by hours. Otherwise the days after the first message. */ days: number[]; thenCall: boolean } };
+  calls: { enabled: boolean };
+  /** Only for institutes. */
+  students: { present: { enabled: boolean }; absence: { enabled: boolean; days: number }; low: { enabled: boolean; below: number }; report: { enabled: boolean }; birthday: { enabled: boolean }; homework: { enabled: boolean }; exam: { enabled: boolean }; event: { enabled: boolean }; library: { enabled: boolean } } | null;
   offer: { enabled: boolean; stage: string };
   review: { enabled: boolean; days: number };
   noShow: { enabled: boolean };
@@ -36,7 +47,7 @@ interface Automations {
 }
 interface LogLine {
   id: string;
-  kind: 'assign' | 'welcome' | 'call_task' | 'follow_up' | 'no_show' | 'summary' | 'offer' | 'review';
+  kind: 'assign' | 'welcome' | 'call_task' | 'follow_up' | 'no_show' | 'summary' | 'offer' | 'review' | 'call_result' | 'absence' | 'low_attendance' | 'monthly_report' | 'birthday' | 'homework' | 'exam' | 'event' | 'library';
   status: 'waiting' | 'running' | 'done' | 'skipped' | 'failed';
   detail: string;
   contact: { id: string; name: string } | null;
@@ -44,13 +55,15 @@ interface LogLine {
 }
 
 const STEP_TEXT: Record<StepKey, [label: string, what: string]> = {
+  early: ['Early reminder', 'WhatsApp message with the payment link'],
+  late: ['Second late reminder', 'WhatsApp message with the payment link'],
   before: ['Before the due date', 'WhatsApp message with the payment link'],
   due: ['On the due date', 'WhatsApp message with the payment link'],
   after: ['After the due date', 'WhatsApp message with the payment link'],
   call: ['Call task', 'A follow-up for your team to call'],
   owner: ['Owner alert', 'An email to the owner with the late bills'],
 };
-const KIND_TEXT: Record<LogLine['kind'], string> = { assign: 'Assignment', welcome: 'Welcome message', call_task: 'Call task', follow_up: 'Follow-up message', no_show: 'Missed appointment message', summary: 'Daily summary', offer: 'Booking offer', review: 'Google review request' };
+const KIND_TEXT: Record<LogLine['kind'], string> = { assign: 'Assignment', welcome: 'Welcome message', call_task: 'Call task', follow_up: 'Follow-up message', no_show: 'Missed appointment message', summary: 'Daily summary', offer: 'Booking offer', review: 'Google review request', call_result: 'After a call', absence: 'Absent many days', low_attendance: 'Low attendance', monthly_report: 'Monthly report', birthday: 'Birthday wish', homework: 'Homework reminder', exam: 'Exam reminder', event: 'Event reminder', library: 'Library reminder' };
 
 /** Everything that runs by itself in the Education and Clinic panels. All of it is off at first. */
 export function PanelAutomationSettings() {
@@ -94,6 +107,8 @@ function QuietFields({ id, value, onChange, disabled }: { id: string; value: Qui
   );
 }
 
+const plain = ({ key, enabled, days }: Step) => ({ key, enabled, days });
+
 function CollectionForm({ initial, editable }: { initial: CollectionSettings; editable: boolean }) {
   const { workspace, subscription } = useWorkspace();
   const qc = useQueryClient();
@@ -101,7 +116,7 @@ function CollectionForm({ initial, editable }: { initial: CollectionSettings; ed
   const [f, setF] = useState(initial);
   const education = workspace.panel === 'education';
   const save = useMutation({
-    mutationFn: () => api.patch<CollectionSettings>(`/workspaces/${workspace.id}/fees/collections/settings`, { reminders: { enabled: f.reminders.enabled, steps: f.reminders.steps.map(({ key, enabled, days }) => ({ key, enabled, days })) }, quiet: f.quiet, autopay: { enabled: f.autopay.enabled } }),
+    mutationFn: () => api.patch<CollectionSettings>(`/workspaces/${workspace.id}/fees/collections/settings`, { reminders: { enabled: f.reminders.enabled, steps: f.reminders.steps.map(plain), extra: f.reminders.extra.map(plain) }, quiet: f.quiet, autopay: { enabled: f.autopay.enabled }, approvals: f.approvals, receiptFile: f.receiptFile }),
     onSuccess: (d) => {
       qc.setQueryData(['collection-settings', workspace.id], d);
       void qc.invalidateQueries({ queryKey: ['fees', workspace.id] });
@@ -109,7 +124,13 @@ function CollectionForm({ initial, editable }: { initial: CollectionSettings; ed
       toast.success(tr('Saved.'));
     },
   });
-  const setStep = (key: StepKey, patch: { enabled?: boolean; days?: number }) => setF({ ...f, reminders: { ...f.reminders, steps: f.reminders.steps.map((s) => (s.key === key ? { ...s, ...patch } : s)) } });
+  const setStep = (key: StepKey, patch: { enabled?: boolean; days?: number }) => {
+    const change = (list: Step[]) => list.map((s) => (s.key === key ? { ...s, ...patch } : s));
+    setF({ ...f, reminders: { ...f.reminders, steps: change(f.reminders.steps), extra: change(f.reminders.extra) } });
+  };
+  const early = (key: StepKey) => key === 'before' || key === 'early';
+  // In the order they go out.
+  const steps = [...f.reminders.extra.filter((s) => s.key === 'early'), ...f.reminders.steps.slice(0, 3), ...f.reminders.extra.filter((s) => s.key === 'late'), ...f.reminders.steps.slice(3)];
   const m = (n: number) => feeMoney(n, 'INR');
   const stepError = fieldError(save.error, 'steps') ?? fieldError(save.error, 'reminders');
   return (
@@ -120,7 +141,7 @@ function CollectionForm({ initial, editable }: { initial: CollectionSettings; ed
             {f.reminders.enabled && (
               <>
                 <ul className="space-y-3 rounded-xl border border-slate-200 p-3">
-                  {f.reminders.steps.map((s) => {
+                  {steps.map((s) => {
                     const [label, text] = STEP_TEXT[s.key].map((x) => tr(x)) as [string, string];
                     return (
                       <li key={s.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -130,8 +151,8 @@ function CollectionForm({ initial, editable }: { initial: CollectionSettings; ed
                         </span>
                         {s.key !== 'due' && (
                           <label className="flex items-center gap-2 text-sm text-slate-500">
-                            <Input type="number" className="w-18" aria-label={tr('{label}: days', { label })} required min={1} max={s.key === 'before' ? 30 : 90} disabled={!editable || !s.enabled} value={Math.abs(s.days) || ''} onChange={(e) => setStep(s.key, { days: Number(e.target.value) * (s.key === 'before' ? -1 : 1) })} />
-                            {s.key === 'before' ? tr('days before') : tr('days after')}
+                            <Input type="number" className="w-18" aria-label={tr('{label}: days', { label })} required min={1} max={early(s.key) ? 30 : 90} disabled={!editable || !s.enabled} value={Math.abs(s.days) || ''} onChange={(e) => setStep(s.key, { days: Number(e.target.value) * (early(s.key) ? -1 : 1) })} />
+                            {early(s.key) ? tr('days before') : tr('days after')}
                           </label>
                         )}
                         <Toggle label={label} checked={s.enabled} disabled={!editable} onChange={(enabled) => setStep(s.key, { enabled })} />
@@ -145,6 +166,8 @@ function CollectionForm({ initial, editable }: { initial: CollectionSettings; ed
               </>
             )}
           </Row>
+          <Row label={tr('Approval for discounts and refunds')} text={tr('Everybody except the owner and admins has to ask before a discount, a refund or cancelling a bill. Requests are under Approvals on the fees page.')} checked={f.approvals.enabled} disabled={!editable} onChange={(enabled) => setF({ ...f, approvals: { enabled } })} />
+          <Row label={tr('Receipt as PDF on WhatsApp')} text={tr('The receipt message also carries the PDF while the chat is open (24 hours after their last message).')} checked={f.receiptFile.enabled} disabled={!editable} onChange={(enabled) => setF({ ...f, receiptFile: { enabled } })} />
           <Row
             label={tr('UPI AutoPay')}
             text={tr('A payer can allow you to collect their bills by UPI on the due date, through your own Razorpay account. You ask for it on a bill.')}
@@ -179,7 +202,7 @@ function AutomationForm({ initial, editable }: { initial: Automations; editable:
   const [f, setF] = useState(initial);
   const { leads, elsewhere } = f;
   const save = useMutation({
-    mutationFn: () => api.patch<Automations>(`/workspaces/${workspace.id}/panel/automations`, { leads: f.leads, offer: f.offer, review: f.review, noShow: f.noShow, summary: f.summary, quiet: f.quiet }),
+    mutationFn: () => api.patch<Automations>(`/workspaces/${workspace.id}/panel/automations`, { leads: f.leads, offer: f.offer, review: f.review, noShow: f.noShow, summary: f.summary, quiet: f.quiet, calls: f.calls, ...(f.students ? { students: f.students } : {}) }),
     onSuccess: (d) => (qc.setQueryData(['panel-automations', workspace.id], d), setF(d), toast.success(tr('Saved.'))),
   });
   const education = workspace.panel === 'education';
@@ -215,7 +238,27 @@ function AutomationForm({ initial, editable }: { initial: Automations; editable:
           <Row label={tr('Follow-up when there is no reply')} text={tr('Stops as soon as they reply, book or move on.')} checked={leads.followUp.enabled} disabled={!editable} onChange={(enabled) => setLeads({ followUp: { ...leads.followUp, enabled } })}>
             {leads.followUp.enabled && (
               <div className="space-y-3">
-                <div className="grid max-w-md grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label={tr('When')} htmlFor="pa-when" error={err('followUpDays')}>
+                  <Select id="pa-when" className="max-w-md" disabled={!editable} value={leads.followUp.days.length ? 'days' : 'hours'} onChange={(e) => setLeads({ followUp: { ...leads.followUp, days: e.target.value === 'days' ? [1, 3, 7] : [] } })}>
+                    <option value="hours">{tr('After some hours, again and again')}</option>
+                    <option value="days">{tr('On chosen days')}</option>
+                  </Select>
+                </Field>
+                {leads.followUp.days.length > 0 && (
+                  <div className="flex flex-wrap items-end gap-3">
+                    {leads.followUp.days.map((d, n) => (
+                      <Field key={n} label={tr('Message {n}: day', { n: n + 1 })} htmlFor={`pa-day-${n}`}>
+                        <Input id={`pa-day-${n}`} type="number" className="w-24" required min={1} max={14} disabled={!editable} value={d || ''} onChange={(e) => setLeads({ followUp: { ...leads.followUp, days: leads.followUp.days.map((x, i) => (i === n ? Number(e.target.value) : x)) } })} />
+                      </Field>
+                    ))}
+                    {leads.followUp.days.length > 1 && <Button type="button" variant="ghost" disabled={!editable} onClick={() => setLeads({ followUp: { ...leads.followUp, days: leads.followUp.days.slice(0, -1) } })}>{tr('Remove last')}</Button>}
+                    {leads.followUp.days.length < 3 && <Button type="button" variant="secondary" disabled={!editable} onClick={() => setLeads({ followUp: { ...leads.followUp, days: [...leads.followUp.days, Math.min(14, leads.followUp.days.at(-1)! + 2)] } })}>{tr('Add a message')}</Button>}
+                  </div>
+                )}
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input type="checkbox" className="mt-1" disabled={!editable} checked={leads.followUp.thenCall} onChange={(e) => setLeads({ followUp: { ...leads.followUp, thenCall: e.target.checked } })} /> {tr('Still no answer after the last message: make a call task')}
+                </label>
+                {!leads.followUp.days.length && <div className="grid max-w-md grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label={tr('Hours without a reply')} htmlFor="pa-hours"><Input id="pa-hours" type="number" required min={24} max={168} disabled={!editable} value={leads.followUp.hours || ''} onChange={(e) => setLeads({ followUp: { ...leads.followUp, hours: Number(e.target.value) } })} /></Field>
                   <Field label={tr('At most')} htmlFor="pa-max">
                     <Select id="pa-max" disabled={!editable} value={leads.followUp.max} onChange={(e) => setLeads({ followUp: { ...leads.followUp, max: Number(e.target.value) } })}>
@@ -224,11 +267,12 @@ function AutomationForm({ initial, editable }: { initial: Automations; editable:
                       <option value={3}>{tr('3 messages')}</option>
                     </Select>
                   </Field>
-                </div>
+                </div>}
                 <p className="text-sm text-slate-500">{tr('WhatsApp only allows an approved template after 24 hours. Choose one for this message further down.')}</p>
               </div>
             )}
           </Row>
+          <Row label={tr('After a call')} text={tr('No answer: one WhatsApp message and a task to call again, up to 3 calls. Call back: a task for tomorrow. Wrong number: nothing is sent to it any more.')} checked={f.calls.enabled} disabled={!editable} onChange={(enabled) => setF({ ...f, calls: { enabled } })} />
           <Row label={education ? tr('Offer a demo class') : tr('Offer an appointment')} text={tr('One WhatsApp message with your booking link when a lead reaches the step below. Skipped when they already have an appointment.')} checked={f.offer.enabled} disabled={!editable} onChange={(enabled) => setF({ ...f, offer: { ...f.offer, enabled } })}>
             {f.offer.enabled && (
               <div className="space-y-3">
@@ -246,6 +290,8 @@ function AutomationForm({ initial, editable }: { initial: Automations; editable:
           </Row>
         </div>
       </Section>
+
+      {f.students && <StudentMessages value={f.students} editable={editable} onChange={(students) => setF({ ...f, students })} />}
 
       <Section title={tr('Google reviews')}>
         <Row label={tr('Ask for a review')} text={tr('Everyone gets the same message, at most once in 6 months. Google does not allow asking only happy customers or offering a reward.')} checked={f.review.enabled} disabled={!editable} onChange={(enabled) => setF({ ...f, review: { ...f.review, enabled } })}>
@@ -294,10 +340,34 @@ function AutomationForm({ initial, editable }: { initial: Automations; editable:
             <p>{elsewhere.missedCall ? tr('Messages after a missed call are on.') : tr('Messages after a missed call are off.')}{' '}{link('calling/automations', tr('Open call automations'))}</p>
           </div>
         </div>
-        {save.error && !err('memberIds') && !err('phone') && !err('review') && !err('offerStage') && <div className="mt-4"><Alert>{errorMessage(save.error)}</Alert></div>}
+        {save.error && !err('followUpDays') && !err('memberIds') && !err('phone') && !err('review') && !err('offerStage') && <div className="mt-4"><Alert>{errorMessage(save.error)}</Alert></div>}
         {editable && <Button type="submit" className="mt-4" loading={save.isPending}>{tr('Save automations')}</Button>}
       </Section>
     </form>
+  );
+}
+
+/** What parents hear without anybody typing. */
+function StudentMessages({ value: v, editable, onChange }: { value: NonNullable<Automations['students']>; editable: boolean; onChange: (v: NonNullable<Automations['students']>) => void }) {
+  const { workspace } = useWorkspace();
+  return (
+    <Section title={tr('Messages to parents')} description={tr('Parents who asked for no messages get none. Choose a template for each message further down, for chats older than 24 hours.')}>
+      <div className="divide-y divide-slate-100">
+        <Row label={tr('Present message')} text={tr('Tells the parent every day that the child came. WhatsApp may charge for each message.')} checked={v.present.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, present: { enabled } })} />
+        <Row label={tr('Absent many days in a row')} text={tr('Makes a task for your team to call the parent.')} checked={v.absence.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, absence: { ...v.absence, enabled } })}>
+          {v.absence.enabled && <Field label={tr('Days in a row')} htmlFor="sm-days"><Input id="sm-days" type="number" className="max-w-32" required min={2} max={10} disabled={!editable} value={v.absence.days || ''} onChange={(e) => onChange({ ...v, absence: { ...v.absence, days: Number(e.target.value) } })} /></Field>}
+        </Row>
+        <Row label={tr('Low attendance')} text={tr('A message when the last 30 days fall below the limit, at most once a month.')} checked={v.low.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, low: { ...v.low, enabled } })}>
+          {v.low.enabled && <Field label={tr('Below (%)')} htmlFor="sm-below"><Input id="sm-below" type="number" className="max-w-32" required min={30} max={95} disabled={!editable} value={v.low.below || ''} onChange={(e) => onChange({ ...v, low: { ...v.low, below: Number(e.target.value) } })} /></Field>}
+        </Row>
+        <Row label={tr('Monthly report')} text={tr('Attendance and test marks of the month, at the start of the next one.')} checked={v.report.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, report: { enabled } })} />
+        <Row label={tr('Birthday wish')} text={tr('On the birthday saved on the student’s profile.')} checked={v.birthday.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, birthday: { enabled } })} />
+        <Row label={tr('Homework reminder')} text={tr('The day before the last date, to families whose child has not handed it in.')} checked={v.homework.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, homework: { enabled } })} />
+        <Row label={tr('Exam reminder')} text={tr('The day before each paper, once the exam timetable is out.')} checked={v.exam.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, exam: { enabled } })} />
+        <Row label={tr('Event reminder')} text={tr('The day before, to everybody who was invited and did not say no.')} checked={v.event.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, event: { enabled } })} />
+        {workspace.institute?.services.library && <Row label={tr('Library reminder')} text={tr('The day before a book is due, and once when it is late.')} checked={v.library.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, library: { enabled } })} />}
+      </div>
+    </Section>
   );
 }
 

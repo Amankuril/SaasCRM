@@ -7,11 +7,17 @@ import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
 import { queueOutboundMessage, type SendInput } from '../messages/message.service.js';
 import { leadFollowsAppointment } from '../practice/leadStage.js';
+import { enquiryFollowsAppointment } from '../education/bookingLeads.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import { appointmentEvent, bookingLink, setLeadStatus } from '../rmdialer/rm.automation.js';
 import { Appointment, type AppointmentDoc } from './appointment.model.js';
+import { languageOf, say, spokenService, whenText } from './bookingText.js';
 import { Doctor } from './clinic.model.js';
 import { bookingSettings } from './slots.js';
+import { BY_CUSTOMER, pastCutoff, recordChange } from './booking.service.js';
+import { manageUrl } from './bookingAccess.service.js';
+import { syncAppointmentLater } from '../integrations/calendar.service.js';
+import { publish } from '../../realtime/bus.js';
 
 const MIN = 60_000;
 
@@ -27,6 +33,7 @@ export async function onAppointmentChanged(workspaceId: Types.ObjectId, appt: Ap
   try {
     if (previous === appt.status) return;
     await leadFollowsAppointment(workspaceId, appt.contactId, appt.status, previous === null);
+    await enquiryFollowsAppointment(workspaceId, appt, previous === null);
     const settings = await bookingSettings(workspaceId);
     const map = settings.statusMap ?? { booked: '', completed: '', noShow: '', cancelled: '' };
     const contact = await Contact.findOne({ _id: appt.contactId, workspaceId });
@@ -63,6 +70,8 @@ const RESCHEDULE = /^\s*(reschedule|change|another time|change time)\b/i;
 export async function handleReminderReply(workspaceId: Types.ObjectId, contactId: Types.ObjectId, text: string, now = new Date(), replyId = ''): Promise<string | null> {
   // A button of our own message names the appointment; a template button or typed word means the next one.
   const [, tapped, tappedId] = /^rem:(confirm|reschedule|cancel):([a-f0-9]{24})$/.exec(replyId) ?? [];
+  // Options of the booking chat say what they mean in their id; their words are not an answer to a reminder.
+  if (replyId.startsWith('bk:')) return null;
   const kind = tapped ? ({ confirm: 'confirmed', reschedule: 'reschedule', cancel: 'cancelled' } as const)[tapped as 'confirm'] : CONFIRM.test(text) ? 'confirmed' : CANCEL.test(text) ? 'cancelled' : RESCHEDULE.test(text) ? 'reschedule' : null;
   if (!kind) return null;
   const appt = await Appointment.findOne({
@@ -77,18 +86,36 @@ export async function handleReminderReply(workspaceId: Types.ObjectId, contactId
           $and: [{ $or: REMINDED }, { $or: [{ startAt: { $lt: new Date(now.getTime() + 3 * 24 * 60 * MIN) } }, { remindedAt: { $gt: new Date(now.getTime() - 2 * 24 * 60 * MIN) } }] }],
         }),
   }).sort({ startAt: 1 });
-  if (!appt) return null;
+  if (!appt && !tappedId) return null;
   const workspace = await Workspace.findById(workspaceId);
   const contact = await Contact.findOne({ _id: contactId, workspaceId });
   if (!workspace || !contact) return null;
+  const settings = await bookingSettings(workspaceId);
+  const lang = languageOf(appt?.language, settings.language);
+  const answer = async (text: string, key: string) => {
+    if (!isInServiceWindow(contact)) return;
+    await queueOutboundMessage(workspace, null, { to: contact.phoneE164, type: 'text', text }, key, { source: 'chatbot' }).catch((err) => logger.warn({ err }, 'Reminder reply message failed'));
+  };
+  // A button of an old reminder: the booking was cancelled, moved into the past or is over.
+  if (!appt) {
+    await answer(say(lang, 'closed'), `clinic-reply-${tappedId}-closed-${now.getTime()}`);
+    return null;
+  }
+  if (kind !== 'confirmed' && pastCutoff(settings, appt, now.getTime())) {
+    await answer(say(lang, 'tooLate'), `clinic-reply-${appt.id as string}-late-${now.getTime()}`);
+    return null;
+  }
   const previous = appt.status;
+  const values = { service: spokenService(workspace, appt.service, lang), when: whenText(appt.startAt, workspace.timezone, lang), link: bookingLink(workspaceId) };
   let reply: string;
   if (kind === 'confirmed') {
     appt.set({ status: 'confirmed', reply: 'confirmed', statusChangedAt: now });
-    reply = `Thank you! Your ${appt.service} on ${whenLabel(appt.startAt, workspace.timezone)} is confirmed. See you soon.`;
+    recordChange(appt, 'status', BY_CUSTOMER.reminder, null, now);
+    reply = say(lang, 'thanks', values);
   } else if (kind === 'cancelled') {
     appt.set({ status: 'cancelled', reply: 'cancelled', statusChangedAt: now });
-    reply = `Your appointment is cancelled. To book again, use: ${bookingLink(workspaceId)}`;
+    recordChange(appt, 'cancelled', BY_CUSTOMER.reminder, null, now);
+    reply = say(lang, 'cancelledRebook', values);
   } else {
     appt.set({ reply: 'reschedule' });
     await appt.save();
@@ -101,13 +128,15 @@ export async function handleReminderReply(workspaceId: Types.ObjectId, contactId
       }
     }
     await FollowUp.create({ workspaceId, contactId, dueAt: now, note: `Wants to reschedule the ${appt.service} on ${whenLabel(appt.startAt, workspace.timezone)}`, source: 'automation' });
-    reply = `No problem. Pick a new time here: ${bookingLink(workspaceId)} — or our team will call you shortly.`;
+    reply = say(lang, 'pickNew', { link: manageUrl(workspaceId, appt._id) });
   }
   await appt.save();
-  await onAppointmentChanged(workspaceId, appt, previous, 'Patient (WhatsApp)');
-  if (isInServiceWindow(contact)) {
-    await queueOutboundMessage(workspace, null, { to: contact.phoneE164, type: 'text', text: reply }, `clinic-reply-${appt.id}-${kind}-${now.getTime()}`, { source: 'chatbot' }).catch((err) => logger.warn({ err }, 'Reminder reply message failed'));
+  if (previous !== appt.status) {
+    syncAppointmentLater(workspaceId, appt._id);
+    publish(String(workspaceId), { type: 'appointments.changed' });
   }
+  await onAppointmentChanged(workspaceId, appt, previous, 'Patient (WhatsApp)');
+  await answer(reply, `clinic-reply-${appt.id}-${kind}-${now.getTime()}`);
   return kind;
 }
 

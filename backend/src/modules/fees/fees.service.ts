@@ -6,12 +6,13 @@ import { commerceSettings } from '../commerce/catalog.service.js';
 import { formatMoney } from '../commerce/money.js';
 import { razorpayKeys } from '../commerce/order.service.js';
 import { createPaymentLink, getPaymentLink, type RazorpayKeys } from '../commerce/payments.js';
-import { AutopayCharge } from '../collections/collections.model.js';
+import { AutopayCharge, CollectionSettings } from '../collections/collections.model.js';
 import { Contact } from '../contacts/contact.model.js';
 import { sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
 import { Counter } from '../tasks/task.model.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { FeeInvoice, FeePayment, type FeeInvoiceDoc, type FeeMethod, type FeePaymentDoc } from './fees.model.js';
+import { sendReceiptFile } from './receipt.service.js';
 
 const log = (text: string, by: string | null = null) => ({ at: new Date(), text, by });
 const duplicate = (err: unknown) => (err as { code?: number }).code === 11000;
@@ -46,6 +47,8 @@ export interface NewInvoice {
   /** YYYY-MM-DD */
   dueDate: string;
   sourceId?: Types.ObjectId | null;
+  head?: string;
+  batchKey?: string;
   by: string | null;
   userId: Types.ObjectId | null;
 }
@@ -72,6 +75,8 @@ export async function createInvoice(workspace: WorkspaceDoc, input: NewInvoice):
     status: total === 0 ? 'paid' : 'open',
     dueDate: input.dueDate,
     sourceId: input.sourceId ?? null,
+    ...(input.head ? { head: input.head } : {}),
+    ...(input.batchKey ? { batchKey: input.batchKey } : {}),
     history: [log('Created', input.by)],
     createdBy: input.userId,
   });
@@ -121,6 +126,8 @@ export interface MoneyIn {
   day?: string;
   key: string;
   by: string | null;
+  /** No receipt message: for payments of the past. */
+  quiet?: boolean;
 }
 
 /** Records money taken by staff. Refuses more than the balance; the same key counts once. */
@@ -150,8 +157,10 @@ async function save(workspace: WorkspaceDoc, invoice: FeeInvoiceDoc, input: Mone
     return { invoice: current, payment: (await FeePayment.findOne({ workspaceId, key: input.key }))!, receipt: null };
   }
   const after = await recalculate(workspaceId, invoice._id, { text: `Received ${formatMoney(input.amount, invoice.currency)} (${input.method})`, by: input.by });
+  if (input.quiet) return { invoice: after, payment, receipt: null };
   const contact = after.contactId ? await Contact.findOne({ _id: after.contactId, workspaceId }) : null;
   const receipt = await sendPanelMessage(workspace, contact, 'fee_receipt', { name: contact?.name || contact?.profileName || after.subjectName, amount: formatMoney(payment.amount, after.currency), title: after.title, receipt: String(payment.receipt), balance: formatMoney(balanceOf(after), after.currency) }, `fee-receipt:${payment._id}`);
+  if (receipt.sent && contact && (await CollectionSettings.exists({ workspaceId, 'receiptFile.enabled': true }))) await sendReceiptFile(workspace, contact, after, payment, `fee-receipt-file:${payment._id}`);
   return { invoice: after, payment, receipt };
 }
 
@@ -181,7 +190,7 @@ export async function cancelInvoice(workspaceId: Types.ObjectId, invoice: FeeInv
 }
 
 /** Changes the discount, late fee, due date or title of an unpaid bill. */
-export async function editInvoice(workspaceId: Types.ObjectId, invoice: FeeInvoiceDoc, change: { discount?: number; lateFee?: number; dueDate?: string; title?: string }, by: string | null): Promise<FeeInvoiceDoc> {
+export async function editInvoice(workspaceId: Types.ObjectId, invoice: FeeInvoiceDoc, change: { discount?: number; lateFee?: number; dueDate?: string; title?: string; reason?: string }, by: string | null): Promise<FeeInvoiceDoc> {
   const discount = change.discount ?? invoice.discount;
   const lateFee = change.lateFee ?? invoice.lateFee;
   const total = invoice.subtotal - discount + lateFee;
@@ -195,7 +204,7 @@ export async function editInvoice(workspaceId: Types.ObjectId, invoice: FeeInvoi
   if (!what.length) return invoice;
   const next = await FeeInvoice.findOneAndUpdate(
     { _id: invoice._id, workspaceId, status: { $in: ['open', 'partial'] }, discount: invoice.discount, lateFee: invoice.lateFee, paid: { $lte: total } },
-    { $set: { discount, lateFee, total, ...(change.dueDate ? { dueDate: change.dueDate } : {}), ...(change.title ? { title: change.title } : {}) }, $push: { history: log(`Changed ${what.join(', ')}`, by) } },
+    { $set: { discount, lateFee, total, ...(change.dueDate ? { dueDate: change.dueDate } : {}), ...(change.title ? { title: change.title } : {}) }, $push: { history: log(`Changed ${what.join(', ')}${change.reason ? `. ${change.reason}` : ''}`, by) } },
     { new: true },
   );
   if (!next) throw conflict('INVOICE_CHANGED', 'This bill can no longer be changed that way. Reload it and check what was paid.');

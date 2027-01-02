@@ -1,5 +1,5 @@
 import { appName } from '../admin/admin.service.js';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
@@ -11,12 +11,14 @@ import { sendToAll } from '../../services/mailer.js';
 import { audit } from '../audit/audit.service.js';
 import { assertWithinLimit } from '../billing/billing.service.js';
 import { User } from '../auth/user.model.js';
-import { ROLES, canAssignRole, rolesFor, type Role } from '../roles.js';
+import { ROLES, canAssignRole, mayGrant, permissionsFor, rolesFor, type Role } from '../roles.js';
+import { CustomRole, checkBranches, customRoleFor } from '../workspaces/customRole.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Workspace, toPublicWorkspace, type Panel } from '../workspaces/workspace.model.js';
 import { INVITE_TTL_DAYS, Invitation, invitationStatus, type InvitationDoc } from './invitation.model.js';
 
-const createSchema = z.object({ email: emailSchema, role: z.enum(ROLES) });
+const idSchema = z.string().regex(/^[a-f0-9]{24}$/, 'Choose one from the list.');
+const createSchema = z.object({ email: emailSchema, role: z.enum(ROLES).optional(), customRoleId: idSchema.nullable().default(null), branchIds: z.array(idSchema).max(100).default([]) }).refine((v) => v.role || v.customRoleId, { message: 'Choose a role.', path: ['role'] });
 
 const acceptUrl = (token: string) => `${env.APP_URL}/invite/${token}`;
 
@@ -44,10 +46,19 @@ invitationRouter.get('/', async (req, res) => {
 });
 
 invitationRouter.post('/', async (req, res) => {
-  const { email, role } = parse(createSchema, req.body);
+  const input = parse(createSchema, req.body);
+  res.status(201).json(await invite(req, input));
+});
+
+/** Also used by the staff upload. */
+export async function invite(req: Request, input: { email: string; role?: Role | undefined; customRoleId: string | null; branchIds: string[] }) {
+  const { email } = input;
   const workspace = req.workspace!;
+  const custom = input.customRoleId ? await customRoleFor(workspace._id, input.customRoleId) : null;
+  const role = (custom?.baseRole ?? input.role) as Role;
+  await checkBranches(workspace._id, input.branchIds);
   if (!rolesFor((workspace.panel ?? 'general') as Panel).includes(role)) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { role: ['This role is not part of this panel.'] });
-  if (!canAssignRole(req.membership!.role as Role, role)) throw forbidden('You cannot invite someone with this role.');
+  if (!canAssignRole(req.membership!.role as Role, role) || !mayGrant(req.membership!, custom ? custom.permissions : permissionsFor(role))) throw forbidden('You cannot invite someone with this role.');
 
   const existingUser = await User.findOne({ email }).lean();
   if (existingUser && (await WorkspaceMember.exists({ workspaceId: workspace._id, userId: existingUser._id }))) {
@@ -72,6 +83,8 @@ invitationRouter.post('/', async (req, res) => {
     workspaceId: workspace._id,
     email,
     role,
+    customRoleId: custom?._id ?? null,
+    branchIds: role === 'owner' ? [] : input.branchIds,
     tokenHash: hashToken(token),
     invitedBy: req.user!._id,
     expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000),
@@ -79,7 +92,7 @@ invitationRouter.post('/', async (req, res) => {
 
   const emailed = await sendToAll([email], {
     subject: `${req.user!.name} invited you to ${workspace.name} on ${await appName()}`,
-    text: `You have been invited to join ${workspace.name} as ${role}.\n\nAccept the invitation: ${acceptUrl(token)}\n\nThis link expires in ${INVITE_TTL_DAYS} days.`,
+    text: `You have been invited to join ${workspace.name} as ${custom?.name ?? role.replace('_', ' ')}.\n\nAccept the invitation: ${acceptUrl(token)}\n\nThis link expires in ${INVITE_TTL_DAYS} days.`,
   });
   await audit(req, {
     workspaceId: workspace._id,
@@ -90,8 +103,8 @@ invitationRouter.post('/', async (req, res) => {
   });
 
   // The invitation counts even when the email failed: the inviter can share the link.
-  res.status(201).json({ invitation: serialize(invitation), acceptUrl: acceptUrl(token), emailed });
-});
+  return { invitation: serialize(invitation), acceptUrl: acceptUrl(token), emailed };
+}
 
 invitationRouter.delete('/:invitationId', async (req, res) => {
   const invitation = await Invitation.findOneAndUpdate(
@@ -162,7 +175,12 @@ publicInvitationRouter.post('/:token/accept', requireAuth, async (req, res) => {
 
   let membership = await WorkspaceMember.findOne({ workspaceId: workspace._id, userId: req.user!._id });
   if (!membership) {
+    // The role may have been changed or deleted since: its permissions are read now.
+    const custom = invitation.customRoleId ? await CustomRole.findOne({ _id: invitation.customRoleId, workspaceId: workspace._id }) : null;
+    if (invitation.customRoleId && !custom) throw new AppError(410, 'INVITE_NOT_PENDING', 'The role of this invitation was deleted. Ask for a new invitation.');
     membership = await WorkspaceMember.create({
+      ...(custom ? { customRoleId: custom._id, allowed: [...custom.permissions] } : {}),
+      branchIds: invitation.branchIds ?? [],
       workspaceId: workspace._id,
       userId: req.user!._id,
       role: invitation.role,

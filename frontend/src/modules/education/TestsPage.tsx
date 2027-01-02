@@ -7,6 +7,8 @@ import { Alert, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, S
 import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { dayLabel, todayIn } from '../fees/shared';
+import { SubjectField } from './academic/parts';
+import { ExamsNav } from './exams/shared';
 import { Actions, SendReport, useBatches, useEdu, useEducation, type StudentMessage } from './shared';
 
 interface Test {
@@ -31,11 +33,11 @@ export function TestsPage() {
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const batches = useBatches().data?.batches ?? [];
-  const q = useEdu<{ tests: Test[] }>(`/tests${batchId ? `?batchId=${batchId}` : ''}`);
+  const q = useEdu<{ tests: Test[] }>(`/tests?own=1${batchId ? `&batchId=${batchId}` : ''}`);
   return (
     <>
       <PageHeader
-        title={tr('Tests')}
+        title={tr('Class tests')}
         actions={
           marks && (
             <Button disabled={!batches.length} onClick={() => setAdding(true)}>
@@ -44,6 +46,7 @@ export function TestsPage() {
           )
         }
       />
+      <ExamsNav />
       <Select className="mb-4 w-full sm:w-72" aria-label={tr('Batch')} value={batchId} onChange={(e) => setBatchId(e.target.value)}>
         <option value="">{tr('All batches')}</option>
         {batches.map((b) => (
@@ -94,8 +97,8 @@ export function TestsPage() {
 
 function NewTest({ batches, initial, onClose, onSaved }: { batches: { id: string; name: string }[]; initial: string; onClose: () => void; onSaved: (id: string) => void }) {
   const { base, tz, refresh } = useEducation();
-  const [f, setF] = useState({ batchId: initial, name: '', day: todayIn(tz), maxMarks: '100' });
-  const save = useMutation({ mutationFn: () => api.post<TestDetail>(`${base}/tests`, { ...f, maxMarks: Number(f.maxMarks) }), onSuccess: (r) => (refresh(), onSaved(r.test.id)) });
+  const [f, setF] = useState({ batchId: initial, name: '', day: todayIn(tz), maxMarks: '100', subjectId: '' });
+  const save = useMutation({ mutationFn: () => api.post<TestDetail>(`${base}/tests`, { ...f, subjectId: f.subjectId || null, maxMarks: Number(f.maxMarks) }), onSuccess: (r) => (refresh(), onSaved(r.test.id)) });
   return (
     <Modal title={tr('New test')} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
@@ -112,6 +115,7 @@ function NewTest({ batches, initial, onClose, onSaved }: { batches: { id: string
         <Field label={tr('Name')} htmlFor="te-name" error={fieldError(save.error, 'name')}>
           <Input id="te-name" required maxLength={120} placeholder={tr('Unit test 1')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
+        <SubjectField id="te-subject" value={f.subjectId} onChange={(subjectId) => setF({ ...f, subjectId })} batchIds={f.batchId ? [f.batchId] : []} />
         <div className="grid grid-cols-2 gap-4">
           <Field label={tr('Date')} htmlFor="te-day">
             <Input id="te-day" type="date" required value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} />

@@ -3,6 +3,7 @@ import { AppError, badRequest, conflict } from '../../lib/errors.js';
 import type { JobContext } from '../../jobs/queue.js';
 import { enqueue } from '../../jobs/queue.js';
 import { Contact } from '../contacts/contact.model.js';
+import { refuses, type Purpose } from '../contacts/consent.js';
 import { countryOf, findOrCreateContact, isInServiceWindow, normalizePhone } from '../contacts/contact.service.js';
 import { invalidatePricingRollup } from '../reports/messagePricing.service.js';
 import { syncSequenceMessage } from '../sequences/sequence.engine.js';
@@ -41,6 +42,8 @@ export type SendInput =
 export interface SendOptions {
   flowExecutionId?: Types.ObjectId;
   aiGenerated?: boolean;
+  /** offer: not for people who sent STOP. Default: service, and offer for a marketing template. */
+  purpose?: Purpose;
   /** Defaults to `inbox` when a person sends it, else `chatbot` (automations, AI, forms). */
   source?: MessageSource;
 }
@@ -70,7 +73,7 @@ export async function queueOutboundMessage(
   const phoneE164 = normalizePhone(input.to, workspace.country);
   if (!phoneE164) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { to: ['Enter a valid phone number.'] });
   const contact = await findOrCreateContact(workspace._id, phoneE164, 'manual_send');
-  if (contact.consent?.status === 'opted_out') {
+  if (refuses(contact, options.purpose ?? 'service')) {
     throw new AppError(422, 'CONTACT_OPTED_OUT', 'This contact has opted out of WhatsApp messages.');
   }
   if (contact.blocked) throw new AppError(422, 'CONTACT_BLOCKED', 'This contact is blocked. Unblock them to send messages.');
@@ -106,6 +109,8 @@ export async function queueOutboundMessage(
       ? await MessageTemplate.findOne({ _id: input.templateId, workspaceId: workspace._id })
       : null;
     if (!template) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { templateId: ['Template not found.'] });
+    // Meta's own category counts: a marketing template is an offer, whoever sends it.
+    if (template.category === 'MARKETING' && refuses(contact, 'offer')) throw new AppError(422, 'CONTACT_OPTED_OUT', 'This contact asked for no more offers, and this is a marketing template.');
     content = buildTemplateContent(template, input.headerParams ?? [], input.bodyParams ?? [], input.buttonParams ?? [], input.extras ?? {});
   }
 

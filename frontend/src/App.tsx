@@ -87,6 +87,7 @@ import { CallingDashboardPage } from './pages/calling/CallingDashboardPage';
 import { LeadsPage as CallingLeadsPage } from './pages/calling/LeadsPage';
 import { CallLogsPage } from './pages/calling/CallLogsPage';
 import { CallingFollowUpsPage } from './pages/calling/CallingFollowUpsPage';
+import { MyBookingPage } from './pages/book/MyBookingPage';
 import { FrontDeskPage } from './pages/calling/FrontDeskPage';
 import { RecordingsPage } from './pages/calling/RecordingsPage';
 import { CallingReportsPage } from './pages/calling/CallingReportsPage';
@@ -114,6 +115,7 @@ import { SheetSetupPage } from './pages/integrations/SheetSetupPage';
 import { SheetDataPage } from './pages/integrations/SheetDataPage';
 import { ReminderFlowPage } from './pages/reminderflow/ReminderFlowPage';
 import { RemindersPage } from './pages/reminders/RemindersPage';
+import { ScheduledPage } from './pages/ScheduledPage';
 import { ReminderTypePage } from './pages/reminders/ReminderTypePage';
 import { ReminderSetupPage } from './pages/reminders/ReminderSetupPage';
 import { SessionReplacedDialog, SingleTabGuard } from './auth/SessionGuards';
@@ -125,6 +127,7 @@ const EducationPages = lazy(() => loadPage(() => import('./modules/education')).
 const ClinicToday = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicToday })));
 const ClinicPages = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicPages })));
 const AiCallsPage = lazy(() => loadPage(() => import('./pages/aicalls')).then((m) => ({ default: m.AiCallsPage })));
+const PortalPage = lazy(() => loadPage(() => import('./pages/portal/PortalPage')).then((m) => ({ default: m.PortalPage })));
 const FeesPages = lazy(() => loadPage(() => import('./modules/fees')).then((m) => ({ default: m.FeesPages })));
 
 // The flow builder pulls in React Flow; load it only when opened.
@@ -168,7 +171,9 @@ export function App() {
       <Route path="/privacy" element={<PublicPage slug="privacy" />} />
       <Route path="/terms" element={<PublicPage slug="terms" />} />
       <Route path="/support" element={<PublicPage slug="support" />} />
+      <Route path="/portal/:workspaceId/:page?" element={<Suspense fallback={<Spinner />}><PortalPage /></Suspense>} />
       <Route path="/book/:workspaceId" element={<BookingPage />} />
+      <Route path="/book/:workspaceId/my/:token?" element={<MyBookingPage />} />
 
       <Route path="/w/:workspaceId" element={<RequireAuth><WorkspaceLayout /></RequireAuth>}>
         <Route index element={<PanelHome />} />
@@ -192,6 +197,7 @@ export function App() {
           <Route path="pipeline" element={<PipelinePage />} />
           <Route path="tasks" element={<TaskBoardPage />} />
           <Route path="appointments" element={<AppointmentsPage />} />
+          <Route path="appointments/desk" element={<FrontDeskPage />} />
           <Route
             path="appointments/setup"
             element={
@@ -268,6 +274,7 @@ export function App() {
         </Route>
         <Route path="reminder-flow" element={<ReminderFlowPage />} />
         <Route path="reminders" element={<RemindersPage />} />
+        <Route path="scheduled" element={<ScheduledPage />} />
         <Route path="reminders/type/:categoryKey" element={<ReminderTypePage />} />
         <Route path="reminders/:setupId" element={<ReminderSetupPage />} />
         <Route path="forms" element={<FormsListPage />} />

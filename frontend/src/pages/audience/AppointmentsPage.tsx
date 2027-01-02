@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpDown, BellRing, CalendarCheck, CalendarDays, CalendarFold, CalendarPlus, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, RefreshCw, Search, Settings2, Table2, XCircle } from 'lucide-react';
+import { ArrowUpDown, BellRing, CalendarCheck, CalendarDays, CalendarFold, CalendarPlus, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, ConciergeBell, Download, MoreHorizontal, RefreshCw, Search, Settings2, Table2, XCircle } from 'lucide-react';
 import { useDeferredValue, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { confirmThen } from '../../components/confirm';
@@ -124,6 +124,9 @@ export function AppointmentsPage() {
                 <Settings2 className="size-4" /> Booking setup
               </LinkButton>
             )}
+            <LinkButton to={`/w/${workspace.id}/audience/appointments/desk`}>
+              <ConciergeBell className="size-4" /> Front desk
+            </LinkButton>
             <LinkButton to={`/w/${workspace.id}/reminder-flow`}>
               <BellRing className="size-4" /> Reminders
             </LinkButton>
@@ -316,9 +319,9 @@ function RowActions({ appointment: a, editable, onEdit, onStatus, onDelete }: { 
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} width={180} align="right">
         {item(editable ? 'Open or reschedule' : 'Open', onEdit)}
-        {editable && a.status !== 'completed' && item('Mark as done', () => onStatus('completed'))}
+        {editable && a.status !== 'completed' && a.status !== 'cancelled' && item('Mark as done', () => onStatus('completed'))}
         {editable && a.status === 'scheduled' && item('Mark no-show', () => onStatus('no_show'))}
-        {editable && a.status !== 'scheduled' && item('Reopen', () => onStatus('scheduled'))}
+        {editable && a.status !== 'scheduled' && a.status !== 'cancelled' && item('Reopen', () => onStatus('scheduled'))}
         {editable && a.status !== 'cancelled' && item('Cancel', () => confirmThen('Cancel this appointment? The customer will not get further reminders.', () => onStatus('cancelled'), 'Yes, cancel it'), true)}
         {editable && item('Delete', onDelete, true)}
       </Popover>

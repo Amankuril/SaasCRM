@@ -5,7 +5,8 @@ import type { UserDoc } from '../auth/user.model.js';
 import { WorkspaceMember, type MemberDoc } from './member.model.js';
 import { Subscription } from '../billing/billing.model.js';
 import { getPlan, startSubscription } from '../billing/billing.service.js';
-import { type Panel, Workspace, toPublicWorkspace, type WorkspaceDoc } from './workspace.model.js';
+import { CustomRole } from './customRole.model.js';
+import { type InstituteMode, type Panel, Workspace, toPublicWorkspace, type WorkspaceDoc } from './workspace.model.js';
 
 export interface CreateWorkspaceInput {
   name: string;
@@ -14,6 +15,8 @@ export interface CreateWorkspaceInput {
   currency: string;
   panel?: Panel;
   industry?: string | null;
+  /** Education: coaching institute or school. */
+  mode?: InstituteMode;
 }
 
 /** All workspaces the user belongs to, with their role in each. */
@@ -32,7 +35,8 @@ export async function listUserWorkspaces(userId: Types.ObjectId) {
 }
 
 export async function createWorkspace(user: UserDoc, input: CreateWorkspaceInput): Promise<WorkspaceDoc> {
-  const workspace = await Workspace.create({ ...input, slug: await uniqueSlug(input.name), createdBy: user._id });
+  const { mode, ...fields } = input;
+  const workspace = await Workspace.create({ ...fields, ...(input.panel === 'education' && mode ? { institute: { mode } } : {}), slug: await uniqueSlug(input.name), createdBy: user._id });
   try {
     await WorkspaceMember.create({ workspaceId: workspace._id, userId: user._id, role: 'owner' });
     await startSubscription(workspace._id, user._id);
@@ -45,11 +49,12 @@ export async function createWorkspace(user: UserDoc, input: CreateWorkspaceInput
   return workspace;
 }
 
-export function workspaceContext(workspace: WorkspaceDoc, membership: MemberDoc) {
+export async function workspaceContext(workspace: WorkspaceDoc, membership: MemberDoc) {
   const role = membership.role as Role;
+  const custom = membership.customRoleId ? await CustomRole.findOne({ _id: membership.customRoleId, workspaceId: workspace._id }).select('name').lean() : null;
   return {
     workspace: toPublicWorkspace(workspace),
-    membership: { id: membership.id as string, role, permissions: permissionsFor(role) },
+    membership: { id: membership.id as string, role, roleName: custom?.name ?? null, permissions: permissionsFor(membership), branchIds: (membership.branchIds ?? []).map(String) },
   };
 }
 

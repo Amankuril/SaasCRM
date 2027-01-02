@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { forbidden, notFound } from '../../lib/errors.js';
 import { objectId } from '../../lib/validate.js';
-import { can, type Role } from '../roles.js';
+import { can } from '../roles.js';
 import { PrivateFile } from './panel.model.js';
 import { auditOpened, mayOpenClinicalFile } from '../practice/access.js';
 import { privateBucket } from './privateFile.service.js';
@@ -12,9 +12,10 @@ export const privateFileRouter = Router({ mergeParams: true });
 privateFileRouter.get('/:fileId', async (req, res) => {
   const file = await PrivateFile.findOne({ _id: objectId(req.params.fileId, 'File'), workspaceId: req.workspace!._id });
   if (!file) throw notFound('File not found.');
-  const role = req.membership!.role as Role;
   // Teachers reach students, but not their identity papers.
-  const allowed = file.scope === 'student' ? can(role, 'students:manage') : await mayOpenClinicalFile(req.membership!, file);
+  // Homework and study material open through their own pages, which know whose batch it is.
+  if (file.scope === 'academic' || file.scope === 'homework') throw forbidden();
+  const allowed = file.scope === 'staff' ? can(req.membership!, 'staff:manage') : file.scope === 'student' ? can(req.membership!, 'students:manage') : await mayOpenClinicalFile(req.membership!, file);
   if (!allowed) throw forbidden();
   if (file.scope === 'clinical') await auditOpened(req, 'clinical_file', file.id as string);
   res.set({

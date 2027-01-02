@@ -4,13 +4,14 @@ import { useDeferredValue, useState, type FormEvent, type ReactNode } from 'reac
 import { Link } from 'react-router';
 import { Modal } from '../../components/crm';
 import { useToast } from '../../components/feedback';
-import { Alert, Badge, Button, Field, Input, LinkButton, LoadError, Select, Spinner, errorMessage, fieldError } from '../../components/ui';
+import { Alert, Badge, Button, Field, Input, LinkButton, LoadError, Select, Spinner, Tabs, errorMessage, fieldError } from '../../components/ui';
 import { api, type Appointment } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
 import { zonedLocalToIso } from '../../lib/options';
 import { formatPhone } from '../../lib/phone';
 import { AppointmentDialog } from '../../pages/audience/AppointmentDialog';
 import { AdmitDialog } from './AdmitDialog';
+import { ApplicationTab, HistoryTab, LeadDetailFields, LeadDetailsForm, detailsOf, toDetails } from './EnquiryExtras';
 import { Actions, SOURCES, demoStatus, useCourses, useEdu, useEducation, useStaff, whenLabel, type Enquiry, type Source, type Stage } from './shared';
 
 const area = 'block w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none';
@@ -28,14 +29,15 @@ function Lookup({ phone }: { phone: string }) {
   );
 }
 
-export function NewEnquiryDialog({ onClose, onSaved, referredBy }: { onClose: () => void; onSaved?: (e: Enquiry) => void; referredBy?: { id: string; name: string } }) {
-  const { base, refresh } = useEducation();
+export function NewEnquiryDialog({ onClose, onSaved, referredBy, initial }: { onClose: () => void; onSaved?: (e: Enquiry) => void; referredBy?: { id: string; name: string }; /** Already written down elsewhere, such as at the reception. */ initial?: { phone: string; contactName: string; note: string } }) {
+  const { base, refresh, modern, branchId } = useEducation();
   const toast = useToast();
   const courses = useCourses().data?.courses.filter((c) => c.active) ?? [];
-  const [f, setF] = useState({ phone: '', contactName: '', studentName: '', courseId: '', source: (referredBy ? 'referral' : 'walk_in') as Source, note: '' });
+  const [more, setMore] = useState(() => detailsOf(null, branchId));
+  const [f, setF] = useState({ phone: '', contactName: '', studentName: '', courseId: '', source: (referredBy ? 'referral' : 'walk_in') as Source, note: '', ...initial });
   const set = (change: Partial<typeof f>) => setF({ ...f, ...change });
   const save = useMutation({
-    mutationFn: () => api.post<{ enquiry: Enquiry; merged: boolean }>(`${base}/enquiries`, { ...f, courseId: f.courseId || null, referredBy: referredBy?.id ?? null }),
+    mutationFn: () => api.post<{ enquiry: Enquiry; merged: boolean }>(`${base}/enquiries`, { ...f, ...(modern ? toDetails(more) : {}), courseId: f.courseId || null, referredBy: referredBy?.id ?? null }),
     onSuccess: (r) => {
       refresh();
       if (r.merged) toast.info(tr('This person already had an open enquiry, so your details were added to it.'));
@@ -73,6 +75,14 @@ export function NewEnquiryDialog({ onClose, onSaved, referredBy }: { onClose: ()
         <Field label={tr('Note')} htmlFor="en-note">
           <textarea id="en-note" rows={2} maxLength={2000} className={area} value={f.note} onChange={(e) => set({ note: e.target.value })} />
         </Field>
+        {modern && (
+          <details className="rounded-xl border border-slate-200 p-4">
+            <summary className="cursor-pointer text-sm font-medium text-ink">{tr('More details')}</summary>
+            <div className="mt-4">
+              <LeadDetailFields value={more} onChange={(c) => setMore({ ...more, ...c })} error={save.error} />
+            </div>
+          </details>
+        )}
         {save.error != null && !fieldError(save.error, 'phone') && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -91,11 +101,13 @@ function SourceField({ value, onChange, disabled }: { value: Source; onChange: (
   return (
     <Field label={tr('Source')} htmlFor="en-source">
       <Select id="en-source" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Source)}>
-        {Object.entries(SOURCES).map(([k, label]) => (
-          <option key={k} value={k}>
-            {tr(label)}
-          </option>
-        ))}
+        {Object.entries(SOURCES)
+          .filter(([k]) => k !== 'import' || value === 'import')
+          .map(([k, label]) => (
+            <option key={k} value={k}>
+              {tr(label)}
+            </option>
+          ))}
       </Select>
     </Field>
   );
@@ -142,7 +154,8 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 
 /** One enquiry: who, what next, and the way to a demo or an admission. */
 export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Stage[]; onClose: () => void }) {
-  const { base, home, manage, tz, key, refresh } = useEducation();
+  const { base, home, manage, tz, key, refresh, modern } = useEducation();
+  const [tab, setTab] = useState<'overview' | 'application' | 'history'>('overview');
   const client = useQueryClient();
   const toast = useToast();
   const q = useEdu<{ enquiry: Enquiry }>(`/enquiries/${id}`);
@@ -222,6 +235,22 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
           )}
         </div>
         {error != null && <Alert>{errorMessage(error)}</Alert>}
+        {modern && (
+          <Tabs
+            label={tr('Lead')}
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { value: 'overview', label: tr('Overview') },
+              { value: 'application', label: tr('Application') },
+              { value: 'history', label: tr('Timeline and documents') },
+            ]}
+          />
+        )}
+        {tab === 'application' && <ApplicationTab enquiry={e} disabled={!manage || e.status !== 'open'} onSaved={done} />}
+        {tab === 'history' && <HistoryTab enquiry={e} disabled={!manage} onSaved={done} />}
+        {tab === 'overview' && (
+          <>
         {e.status === 'lost' && <Alert tone="info">{tr('Lost: {x}. Move it to another stage to open it again.', { x: e.lostReason || tr('no reason given') })}</Alert>}
 
         {e.status === 'open' && (
@@ -319,6 +348,14 @@ export function EnquiryDialog({ id, stages, onClose }: { id: string; stages: Sta
           )}
           <Row label={tr('Received')}>{whenLabel(e.createdAt, tz)}</Row>
         </dl>
+            {modern && (
+              <section className="border-t border-slate-200 pt-4">
+                <h3 className="mb-3 text-sm font-semibold text-ink">{tr('More details')}</h3>
+                <LeadDetailsForm enquiry={e} disabled={!open} onSaved={done} />
+              </section>
+            )}
+          </>
+        )}
       </div>
     </Modal>
   );

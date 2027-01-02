@@ -14,9 +14,23 @@ const sources = new Map<string, string>();
 
 const fill = (text: string, vars?: Vars) => (vars ? text.replace(/\{(\w+)\}/g, (all, k: string) => (k in vars ? String(vars[k]) : all)) : text);
 
+/** A school says class and section where a coaching institute says course and batch. */
+let vocabulary: 'school' | null = null;
+export const setVocabulary = (v: typeof vocabulary) => void (vocabulary = v);
+const SCHOOL: Record<string, string> = { course: 'class', courses: 'classes', batch: 'section', batches: 'sections' };
+const schoolWords = (line: string) =>
+  line
+    .replace(/(?<!of )(?<!\{)\b(courses?|batch(?:es)?)\b(?!\})/gi, (w) => {
+      const to = SCHOOL[w.toLowerCase()]!;
+      return w[0] === w[0]!.toUpperCase() ? to[0]!.toUpperCase() + to.slice(1) : to;
+    })
+    .replaceAll('कोर्स', 'कक्षा')
+    .replaceAll('बैच', 'सेक्शन');
+
 export function t(text: string, vars?: Vars): string {
-  const line = shown === 'hi' ? words?.[text] : undefined;
-  if (!line) return fill(text, vars);
+  const own = shown === 'hi' ? words?.[text] : undefined;
+  const line = vocabulary ? schoolWords(own ?? text) : own;
+  if (!line || line === text) return fill(text, vars);
   const out = fill(line, vars);
   if (sources.size > 500) sources.clear();
   sources.set(out, text);

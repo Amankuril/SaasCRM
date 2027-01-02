@@ -18,7 +18,7 @@ import { sendPanelMessage } from '../panel/panel.messages.js';
 import { Patient, Visit } from '../practice/practice.model.js';
 import { bookingLink } from '../rmdialer/rm.automation.js';
 import { RmRule } from '../rmdialer/rm.model.js';
-import { rolesWith } from '../roles.js';
+import { membersWith } from '../roles.js';
 import { Sequence, SequenceEnrollment } from '../sequences/sequence.model.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { Workspace, type WorkspaceDoc } from '../workspaces/workspace.model.js';
@@ -43,7 +43,7 @@ export const leadPermission = (panel: string) => (panel === 'education' ? ('stud
 
 /** Members who may take new leads: right role, and the account is not disabled. */
 export async function leadTakers(ws: WorkspaceDoc) {
-  const members = await WorkspaceMember.find({ workspaceId: ws._id, role: { $in: rolesWith(leadPermission(ws.panel)) } }).select('userId role').lean();
+  const members = await WorkspaceMember.find({ workspaceId: ws._id, ...membersWith(leadPermission(ws.panel)) }).select('userId role').lean();
   const users = await User.find({ _id: { $in: members.map((m) => m.userId) }, status: 'active' }).select('name').lean();
   return users.map((u) => ({ id: String(u._id), name: u.name, role: members.find((m) => m.userId.equals(u._id))!.role })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -90,7 +90,7 @@ async function startLead(ws: WorkspaceDoc, s: PanelAutomationDoc, row: LeadRunDo
     await welcome(ws, run, contact);
   }
   const follow = s.leads?.followUp;
-  if (follow?.enabled && run.source !== 'booking_page') await setRun(run, { status: 'waiting', runAt: new Date(run.createdAt.getTime() + follow.hours * HOUR) });
+  if (follow?.enabled && run.source !== 'booking_page') await setRun(run, { status: 'waiting', runAt: new Date(run.createdAt.getTime() + (follow.days?.[0] ? follow.days[0] * 24 : follow.hours) * HOUR) });
   else await setRun(run, { status: 'done' });
 }
 
@@ -166,7 +166,8 @@ async function settled(ws: WorkspaceDoc, run: LeadRunDoc, contact: ContactDoc | 
   if (contact.lastInboundAt && contact.lastInboundAt > from) return 'They replied.';
   if (ws.panel === 'education') {
     if (await Student.exists({ workspaceId, contactId: contact._id })) return 'They are a student now.';
-    const all = await Enquiry.find({ workspaceId, contactId: contact._id }).select('status stage').lean();
+    const all = await Enquiry.find({ workspaceId, contactId: contact._id }).select('status stage interest').lean();
+    if (all.length && all.every((e) => e.interest === 'not_interested')) return 'They are not interested.';
     if (all.length && !all.some((e) => e.status === 'open' && ['new', 'contacted'].includes(e.stage))) return 'The enquiry moved on.';
   } else {
     if (await Patient.exists({ workspaceId, contactId: contact._id })) return 'They are a patient now.';
@@ -186,10 +187,22 @@ async function followUp(ws: WorkspaceDoc, s: PanelAutomationDoc, row: LeadRunDoc
   const contact = await Contact.findOne({ _id: run.contactId, workspaceId });
   const why = (await settled(ws, run, contact)) ?? ((await SequenceEnrollment.exists({ workspaceId, contactId: run.contactId, active: true })) ? 'A sequence writes to this person.' : null) ?? (now.getTime() - run.createdAt.getTime() > 21 * 24 * HOUR ? 'It is too long ago.' : null);
   if (why) return void (await setRun(run, { status: 'done', stopReason: why }));
-  const wait = conf.hours * HOUR;
+  const days = conf.days ?? [];
+  const total = days.length || conf.max;
+  const wait = days.length ? 24 * HOUR : conf.hours * HOUR;
   // Anyone's last message counts: 24 hours of silence, not 24 hours since the lead came in.
   const last = contact!.lastOutboundAt?.getTime() ?? 0;
   if (now.getTime() - last < wait - 5 * 60_000) return void (await setRun(run, { runAt: new Date(last + wait) }));
+  if (run.followUps >= total) {
+    const t = await claim(workspaceId, 'call_task', `call_task:silent:${String(run.contactId)}`, run.contactId);
+    if (t && (await FollowUp.exists({ workspaceId, contactId: run.contactId, status: 'open' }))) await end(t, 'skipped', 'There is already an open follow-up.');
+    else if (t) {
+      await FollowUp.create({ workspaceId, contactId: run.contactId, dueAt: now, note: `Call this lead: no reply to ${run.followUps} ${run.followUps === 1 ? 'message' : 'messages'}`, assigneeId: contact!.ownerId ?? null, source: 'automation' });
+      await end(t, 'done', 'No reply to the follow-ups');
+      publish(String(workspaceId), { type: 'panel.changed' });
+    }
+    return void (await setRun(run, { status: 'done', stopReason: 'No reply after the last follow-up.' }));
+  }
   const n = run.followUps + 1;
   const l = await claim(workspaceId, 'follow_up', `follow_up:${String(run.contactId)}:${n}`, run.contactId);
   if (l) {
@@ -199,7 +212,8 @@ async function followUp(ws: WorkspaceDoc, s: PanelAutomationDoc, row: LeadRunDoc
       await end(l, r.sent ? 'done' : 'skipped', r.sent ? '' : r.reason, r.sent);
     }
   }
-  await setRun(run, n >= conf.max ? { followUps: n, status: 'done', stopReason: 'No reply after the last follow-up.' } : { followUps: n, runAt: new Date(now.getTime() + wait) });
+  const next = days[n] ? Math.max(run.createdAt.getTime() + days[n] * 24 * HOUR, now.getTime() + 24 * HOUR) : now.getTime() + wait;
+  await setRun(run, n >= total && !conf.thenCall ? { followUps: n, status: 'done', stopReason: 'No reply after the last follow-up.' } : { followUps: n, runAt: new Date(next) });
 }
 
 // ---- missed appointments ----

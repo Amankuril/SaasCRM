@@ -71,7 +71,8 @@ describe('booking from WhatsApp keywords', () => {
     expect(String(first!.doctorId)).toBe(ctx.doc);
     const all = fake.sent.map((s) => JSON.stringify(s.message));
     expect(all.some((m) => m.includes('no longer free'))).toBe(true);
-    expect(all.some((m) => m.includes('calendar.google.com/calendar/render'))).toBe(true);
+    // The confirmation has buttons to move or cancel, and the link to the booking.
+    expect(all.some((m) => m.includes(`bk:reschedule:${first!.id as string}`) && m.includes(`bk:cancel:${first!.id as string}`) && m.includes(`/my/${first!.id as string}.`))).toBe(true);
 
     const winner = (await import('../src/modules/contacts/contact.model.js')).Contact;
     const from = (await winner.findOne({ _id: first!.contactId, workspaceId: ctx.ws.id }))!.phoneE164.slice(1);

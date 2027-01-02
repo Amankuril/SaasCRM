@@ -1,15 +1,19 @@
 import { Router, type Request } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { notFound } from '../../lib/errors.js';
+import { conflict, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { Contact } from '../contacts/contact.model.js';
 import { dayLabel } from '../fees/fees.service.js';
 import { sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
 import { addDays } from '../reminders/schedule.js';
+import { Subject } from '../academics/academics.model.js';
 import { batchScope, byId, changed, daySchema, idSchema, invalid, loadBatch, today } from './access.js';
 import { attendancePct } from './attendance.service.js';
+import { XLSX_TYPE, writeXlsx } from '../../lib/sheet.js';
+import { PanelAutomation } from '../panelAutomations/panelAutomation.model.js';
+import { checkAbsences } from '../panelAutomations/students.service.js';
 import { Attendance, Batch, Enrolment, MARKS, Student, Test, type BatchDoc, type TestDoc } from './education.model.js';
 
 export const attendanceRouter = Router({ mergeParams: true });
@@ -19,12 +23,12 @@ testRouter.use(requirePermission('attendance:mark'));
 
 type Sent = SendResult & { studentId: string; name: string };
 /** A few at a time: a class of 100 should not take a minute, nor flood the queue. */
-async function each<T>(items: T[], fn: (item: T) => Promise<void>): Promise<void> {
+export async function each<T>(items: T[], fn: (item: T) => Promise<void>): Promise<void> {
   for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn));
 }
 
 /** Students in the batch on a day, plus anyone already marked then (they may have moved since). */
-async function roster(req: Request, batch: BatchDoc, day: string, marked: Types.ObjectId[]) {
+export async function roster(req: Request, batch: BatchDoc, day: string, marked: Types.ObjectId[]) {
   const workspaceId = req.workspace!._id;
   const ids = await Enrolment.distinct('studentId', { workspaceId, batchId: batch._id, status: 'active', startedOn: { $lte: day } });
   return Student.find({ workspaceId, _id: { $in: [...ids, ...marked] } }).select('name number contactId').sort({ name: 1 }).lean();
@@ -42,6 +46,7 @@ attendanceRouter.get('/', async (req, res) => {
     day,
     today: today(req),
     taken: saved ? { by: saved.takenBy ?? null, at: saved.updatedAt } : null,
+    changes: (saved?.changes ?? []).slice(-50).reverse().map((c) => ({ at: c.at, studentId: String(c.studentId), from: c.from ?? null, to: c.to, by: c.by ?? null })),
     students: students.map((s) => ({ id: String(s._id), name: s.name, number: s.number, status: status.get(String(s._id)) ?? null, alerted: alerted.has(String(s._id)) })),
   });
 });
@@ -56,11 +61,13 @@ attendanceRouter.put('/', async (req, res) => {
   if (input.day > now) throw invalid('day', 'Attendance cannot be marked for a future day.');
   const batch = await loadBatch(req, input.batchId);
   const where = { workspaceId, batchId: batch._id, day: input.day };
-  const before = await Attendance.findOne(where).select('marks').lean();
+  const before = await Attendance.findOne(where).select('marks alerted corrected').lean();
   const students = byId(await roster(req, batch, input.day, (before?.marks ?? []).map((m) => m.studentId)));
   const marks = [...new Map(input.marks.map((m) => [m.studentId, m])).values()];
   if (marks.some((m) => !students.has(m.studentId))) throw invalid('marks', 'Someone on this list is not in the batch any more. Reload the page.');
-  const write = () => Attendance.findOneAndUpdate(where, { $set: { marks: marks.map((m) => ({ studentId: new Types.ObjectId(m.studentId), status: m.status })), takenBy: req.user!.name } }, { upsert: true, new: true });
+  const was = new Map((before?.marks ?? []).map((m) => [String(m.studentId), m.status as string]));
+  const changes = before ? marks.filter((m) => was.get(m.studentId) !== m.status).map((m) => ({ at: new Date(), studentId: new Types.ObjectId(m.studentId), from: was.get(m.studentId) ?? null, to: m.status, by: req.user!.name })) : [];
+  const write = () => Attendance.findOneAndUpdate(where, { $set: { marks: marks.map((m) => ({ studentId: new Types.ObjectId(m.studentId), status: m.status })), takenBy: req.user!.name }, ...(changes.length ? { $push: { changes: { $each: changes, $slice: -500 } } } : {}) }, { upsert: true, new: true });
   const saved = (await write().catch((err: { code?: number }) => {
     if (err.code === 11000) return write();
     throw err;
@@ -82,8 +89,63 @@ attendanceRouter.put('/', async (req, res) => {
       messages.push({ ...r, studentId: m.studentId, name: student.name });
     });
   }
+  const corrections: Sent[] = [];
+  if (input.alert) {
+    // A parent who was told "absent" by mistake hears it, whatever day it was about. Once.
+    const wrong = marks.filter((m) => m.status !== 'absent' && (before?.alerted ?? []).some((a) => String(a) === m.studentId));
+    const contacts = byId(await Contact.find({ workspaceId, _id: { $in: wrong.map((m) => students.get(m.studentId)!.contactId) } }));
+    await each(wrong, async (m) => {
+      const id = new Types.ObjectId(m.studentId);
+      const student = students.get(m.studentId)!;
+      const claimed = await Attendance.updateOne({ _id: saved._id, workspaceId, corrected: { $ne: id } }, { $push: { corrected: id } });
+      if (!claimed.modifiedCount) return;
+      const r = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'attendance_corrected', { student: student.name, date: dayLabel(input.day), status: MARK_WORDS[m.status], business: workspace.name }, `edu-corrected:${String(batch._id)}:${input.day}:${m.studentId}`);
+      if (!r.sent) await Attendance.updateOne({ _id: saved._id, workspaceId }, { $pull: { corrected: id } });
+      corrections.push({ ...r, studentId: m.studentId, name: student.name });
+    });
+    if (input.day === now && (await PanelAutomation.exists({ workspaceId, 'students.present.enabled': true }))) {
+      const here = marks.filter((m) => m.status === 'present' || m.status === 'late');
+      const people = byId(await Contact.find({ workspaceId, _id: { $in: here.map((m) => students.get(m.studentId)!.contactId) } }));
+      await each(here, async (m) => {
+        const student = students.get(m.studentId)!;
+        await sendPanelMessage(workspace, people.get(String(student.contactId)) ?? null, 'attendance_present', { student: student.name, batch: batch.name, date: dayLabel(input.day), business: workspace.name }, `edu-present:${String(batch._id)}:${input.day}:${m.studentId}`);
+      });
+    }
+  }
+  if (input.day === now && absent.length) await checkAbsences(workspace, absent.map((m) => new Types.ObjectId(m.studentId)), input.day);
   changed(req);
-  res.json({ present: marks.length - absent.length, absent: absent.length, messages, alertsSkipped: input.alert && input.day !== now && absent.length > 0 });
+  res.json({ present: marks.filter((m) => m.status !== 'absent' && m.status !== 'leave').length, absent: absent.length, leave: marks.filter((m) => m.status === 'leave').length, messages, corrections, alertsSkipped: input.alert && input.day !== now && absent.length > 0 });
+});
+const MARK_WORDS: Record<(typeof MARKS)[number], string> = { present: 'present', late: 'present (late)', half_day: 'present for half a day', leave: 'on leave', absent: 'absent' };
+
+/** A month of one batch: every marked day, every student. */
+async function monthOf(req: Request) {
+  const input = parse(z.object({ batchId: idSchema, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month.') }), req.query);
+  const batch = await loadBatch(req, input.batchId);
+  const workspaceId = req.workspace!._id;
+  const days = await Attendance.find({ workspaceId, batchId: batch._id, day: { $gte: `${input.month}-01`, $lte: `${input.month}-31` } }).sort({ day: 1 }).select('day marks').lean();
+  const marked = [...new Set(days.flatMap((d) => d.marks.map((m) => String(m.studentId))))].map((x) => new Types.ObjectId(x));
+  const students = await roster(req, batch, `${input.month}-31`, marked);
+  return {
+    month: input.month,
+    batch: { id: batch.id as string, name: batch.name },
+    days: days.map((d) => d.day),
+    students: students.map((s) => {
+      const marks = days.map((d) => (d.marks.find((m) => m.studentId.equals(s._id))?.status ?? null) as (typeof MARKS)[number] | null);
+      const n = (...of: string[]) => marks.filter((m) => m && of.includes(m)).length;
+      const counted = n('present', 'late', 'half_day', 'absent');
+      return { id: String(s._id), name: s.name, number: s.number, marks, present: n('present', 'late'), halfDays: n('half_day'), late: n('late'), absent: n('absent'), leave: n('leave'), percent: counted ? Math.round(((n('present', 'late') + n('half_day') / 2) / counted) * 100) : null };
+    }),
+  };
+}
+attendanceRouter.get('/month', async (req, res) => {
+  res.json(await monthOf(req));
+});
+const SHORT: Record<(typeof MARKS)[number], string> = { present: 'P', absent: 'A', late: 'L', half_day: 'H', leave: 'LV' };
+attendanceRouter.get('/month.xlsx', async (req, res) => {
+  const m = await monthOf(req);
+  const file = writeXlsx([{ name: 'Attendance', rows: [['No.', 'Student', ...m.days.map((d) => d.slice(8)), 'Present', 'Late', 'Half days', 'Absent', 'Leave', '%'], ...m.students.map((s) => [s.number, s.name, ...s.marks.map((x) => (x ? SHORT[x] : '')), s.present, s.late, s.halfDays, s.absent, s.leave, s.percent ?? ''])] }]);
+  res.set({ 'Content-Type': XLSX_TYPE, 'Content-Disposition': `attachment; filename="attendance-${m.month}.xlsx"` }).send(file);
 });
 
 export const LOW_ATTENDANCE = 75;
@@ -115,27 +177,28 @@ async function loadTest(req: Request): Promise<{ test: TestDoc; batch: BatchDoc 
 }
 const summary = (t: TestDoc, batchName: string) => {
   const scored = t.results.flatMap((r) => (r.marks === null || r.marks === undefined ? [] : [r.marks]));
-  return { id: t.id as string, name: t.name, day: t.day, maxMarks: t.maxMarks, batch: { id: String(t.batchId), name: batchName }, entered: t.results.length, scored: scored.length, average: scored.length ? Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10 : null, sent: t.sent.length };
+  return { id: t.id as string, name: t.name, subjectId: t.subjectId ? String(t.subjectId) : null, examId: t.examId ? String(t.examId) : null, locked: t.locked, day: t.day, maxMarks: t.maxMarks, batch: { id: String(t.batchId), name: batchName }, entered: t.results.length, scored: scored.length, average: scored.length ? Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10 : null, sent: t.sent.length };
 };
 async function testView(req: Request, test: TestDoc, batch: BatchDoc) {
   const students = await roster(req, batch, today(req), test.results.map((r) => r.studentId));
   const result = new Map(test.results.map((r) => [String(r.studentId), r]));
   const sent = new Set(test.sent.map(String));
-  return { test: summary(test, batch.name), students: students.map((s) => ({ id: String(s._id), name: s.name, number: s.number, marks: result.get(String(s._id))?.marks ?? null, entered: result.has(String(s._id)), sent: sent.has(String(s._id)) })) };
+  return { test: summary(test, batch.name), students: students.map((s) => ({ id: String(s._id), name: s.name, number: s.number, marks: result.get(String(s._id))?.marks ?? null, absent: test.absent.some((a) => a.equals(s._id)), entered: result.has(String(s._id)), sent: sent.has(String(s._id)) })) };
 }
 
 testRouter.get('/', async (req, res) => {
-  const { batchId } = parse(z.object({ batchId: idSchema.optional() }), req.query);
+  const { batchId, own } = parse(z.object({ batchId: idSchema.optional(), /** 1: without the papers of exams, which have their own page. */ own: z.literal('1').optional() }), req.query);
   const workspaceId = req.workspace!._id;
   const batches = batchId ? [await loadBatch(req, batchId)] : await Batch.find({ ...batchScope(req), workspaceId });
   const names = byId(batches);
-  const tests = await Test.find({ workspaceId, batchId: { $in: batches.map((b) => b._id) } }).sort({ day: -1, _id: -1 }).limit(200);
+  const tests = await Test.find({ workspaceId, batchId: { $in: batches.map((b) => b._id) }, ...(own ? { examId: null } : {}) }).sort({ day: -1, _id: -1 }).limit(200);
   res.json({ tests: tests.map((t) => summary(t, names.get(String(t.batchId))!.name)) });
 });
-const testSchema = z.object({ name: z.string().trim().min(1, 'Enter a name.').max(120), day: daySchema, maxMarks: z.number().min(1, 'Enter the highest marks.').max(10_000) });
+const testSchema = z.object({ name: z.string().trim().min(1, 'Enter a name.').max(120), day: daySchema, maxMarks: z.number().min(1, 'Enter the highest marks.').max(10_000), subjectId: idSchema.nullable().optional() });
 testRouter.post('/', async (req, res) => {
   const { batchId, ...input } = parse(testSchema.extend({ batchId: idSchema }), req.body);
   const batch = await loadBatch(req, batchId);
+  if (input.subjectId && !(await Subject.exists({ _id: input.subjectId, workspaceId: req.workspace!._id }))) throw invalid('subjectId', 'Choose a subject from the list.');
   const test = await Test.create({ ...input, workspaceId: req.workspace!._id, batchId: batch._id, by: req.user!.name });
   changed(req);
   res.status(201).json(await testView(req, test, batch));
@@ -147,7 +210,9 @@ testRouter.get('/:testId', async (req, res) => {
 testRouter.put('/:testId/marks', async (req, res) => {
   // marks null = did not take the test.
   const { results } = parse(z.object({ results: z.array(z.object({ studentId: idSchema, marks: z.number().min(0).max(10_000).nullable() })).max(5000) }), req.body);
+  const absentNow = new Set(results.filter((r) => r.marks === null).map((r) => r.studentId));
   const { test, batch } = await loadTest(req);
+  if (test.locked) throw conflict('RESULT_PUBLISHED', 'The result is published. Take it back first, then change the marks.');
   if (results.some((r) => r.marks !== null && r.marks > test.maxMarks)) throw invalid('results', `Marks cannot be more than ${test.maxMarks}.`);
   const allowed = new Set((await roster(req, batch, today(req), test.results.map((r) => r.studentId))).map((s) => String(s._id)));
   if (results.some((r) => !allowed.has(r.studentId))) throw invalid('results', 'Someone on this list is not in the batch any more. Reload the page.');
@@ -155,6 +220,8 @@ testRouter.put('/:testId/marks', async (req, res) => {
   const next = new Map(results.map((r) => [r.studentId, r.marks]));
   test.sent = test.sent.filter((s) => next.has(String(s)) && next.get(String(s)) === old.get(String(s)));
   test.set('results', [...next].map(([studentId, marks]) => ({ studentId, marks })));
+  // Marks for someone noted as absent on the day: they were there after all.
+  test.absent = test.absent.filter((a) => !next.has(String(a)) || absentNow.has(String(a)));
   await test.save();
   changed(req);
   res.json(await testView(req, test, batch));
@@ -162,6 +229,7 @@ testRouter.put('/:testId/marks', async (req, res) => {
 /** Sends each parent their child's marks, once. */
 testRouter.post('/:testId/send', async (req, res) => {
   const { test, batch } = await loadTest(req);
+  if (test.examId) throw conflict('EXAM_PAPER', 'This is a paper of an exam. Parents get its marks when the exam result is published.');
   const workspace = req.workspace!;
   const workspaceId = workspace._id;
   const due = test.results.filter((r) => typeof r.marks === 'number' && !test.sent.some((s) => s.equals(r.studentId)));
@@ -182,6 +250,7 @@ testRouter.post('/:testId/send', async (req, res) => {
 });
 testRouter.delete('/:testId', async (req, res) => {
   const { test } = await loadTest(req);
+  if (test.examId) throw conflict('EXAM_PAPER', 'This is a paper of an exam. Remove it in the timetable of the exam.');
   await Test.deleteOne({ _id: test._id, workspaceId: req.workspace!._id });
   changed(req);
   res.status(204).end();

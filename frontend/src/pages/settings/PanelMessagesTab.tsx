@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useToast } from '../../components/feedback';
 import { Alert, Button, Field, Input, LoadError, Select, Spinner, Toggle, errorMessage, fieldError } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
+import { t as tr } from '../../lib/i18n';
 import { PanelAutomationSettings } from './PanelAutomationSettings';
 import { Section } from './shared';
 
@@ -35,6 +37,42 @@ export function PanelMessagesTab() {
   );
 }
 
+/** Writes a draft template for every message that has none, ready to send to Meta. */
+function StarterTemplates() {
+  const { workspace } = useWorkspace();
+  const qc = useQueryClient();
+  const [language, setLanguage] = useState('en');
+  const make = useMutation({
+    mutationFn: () => api.post<{ created: string[]; already: number }>(`/workspaces/${workspace.id}/panel/starter-templates`, { language }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['templates', workspace.id] }),
+  });
+  const r = make.data;
+  return (
+    <Section title={tr('Ready-made templates')} description={tr('Makes a draft template for each message below. Check them, send them to Meta for approval, and choose them here once approved.')}>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-44">
+          <Field label={tr('Language')} htmlFor="pm-lang">
+            <Select id="pm-lang" value={language} onChange={(e) => (setLanguage(e.target.value), make.reset())}>
+              <option value="en">{tr('English')}</option>
+              <option value="hi">{tr('Hindi')}</option>
+            </Select>
+          </Field>
+        </div>
+        <Button type="button" variant="secondary" loading={make.isPending} onClick={() => make.mutate()}>{tr('Make the drafts')}</Button>
+      </div>
+      {make.error != null && <div className="mt-3"><Alert>{errorMessage(make.error)}</Alert></div>}
+      {r && (
+        <div className="mt-3">
+          <Alert tone="success">
+            {r.created.length ? tr('{n} drafts made.', { n: r.created.length }) : tr('All drafts were there already.')}{' '}
+            <Link className="font-medium underline" to={`/w/${workspace.id}/templates`}>{tr('Open templates')}</Link>
+          </Alert>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function MessagesForm({ initial }: { initial: PanelSettings }) {
   const { workspace, can, subscription } = useWorkspace();
   const qc = useQueryClient();
@@ -54,6 +92,7 @@ function MessagesForm({ initial }: { initial: PanelSettings }) {
   const known = [...list.map((m) => m.key), 'reviewUrl'].some((k) => fieldError(save.error, k));
   return (
     <form className="space-y-6" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+      {can('templates:manage') && editable && <StarterTemplates />}
       <Section title="Message texts and templates" description="Within 24 hours of someone's last message the text below is sent as it is. After that WhatsApp only allows an approved template, so choose one for each message you use.">
         <ul className="divide-y divide-slate-100">
           {list.map((m) => (

@@ -5,6 +5,7 @@ import { enqueue } from '../../jobs/queue.js';
 import { publish } from '../../realtime/bus.js';
 import { consume, hasAccess, refund } from '../billing/billing.service.js';
 import { Contact } from '../contacts/contact.model.js';
+import { refuses } from '../contacts/consent.js';
 import { findOrCreateContact } from '../contacts/contact.service.js';
 import { messagePreview, recordOutboundOnConversation } from '../inbox/conversation.service.js';
 import { Message } from '../messages/message.model.js';
@@ -348,7 +349,9 @@ async function sendReminder(row: ReminderSendDoc, now: Date): Promise<boolean> {
 
   const contact = await findOrCreateContact(workspaceId, record.phoneE164, 'date_reminder');
   if (record.name && !contact.name) await Contact.updateOne({ _id: contact._id, workspaceId }, { name: record.name.slice(0, 120) });
-  if (contact.consent?.status === 'opted_out') return (await done('skipped', 'CONTACT_OPTED_OUT', 'This contact has opted out of WhatsApp messages.'), false);
+  // Wishes and offers stop with STOP. A payment or document date is about themselves: only STOP ALL ends it.
+  const offer = ['offers', 'birthdays', 'anniversaries'].includes(setup.category) || template.category === 'MARKETING';
+  if (refuses(contact, offer ? 'offer' : 'service')) return (await done('skipped', 'CONTACT_OPTED_OUT', 'This contact has opted out of WhatsApp messages.'), false);
   if (contact.blocked) return (await done('skipped', 'CONTACT_BLOCKED', 'This contact is blocked.'), false);
 
   const idempotencyKey = row.messageId ? `reminder:${row.id as string}:${row.messageId.toString()}` : `reminder:${row.id as string}`;

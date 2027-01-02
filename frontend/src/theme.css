@@ -588,6 +588,29 @@
  * Personal choices (Settings > Appearance, lib/theme.ts). !important: Admin > Branding sets --brand
  * on the element itself. Every accent carries white text at 4.5:1 or better.
  */
+/*
+ * Public booking pages: blue for education, teal for a clinic (pages/book/shared.tsx). The colour
+ * belongs to the page, not to the accent this browser may have chosen for the app.
+ */
+:root[data-book='education'] {
+  --book: #3b4cca;
+}
+:root[data-book='clinic'] {
+  --book: #0d7c6f;
+}
+:root:is([data-book='education'], [data-book='clinic']) {
+  --brand: var(--book) !important;
+  --brand-accent: var(--book) !important;
+  --color-brand-600: var(--book) !important;
+  --color-brand-700: color-mix(in oklab, var(--book) 84%, black) !important;
+  --color-canvas: #f1f5f9;
+  .bg-brand-600 {
+    --text-color-white: #ffffff !important;
+  }
+}
+:root:is([data-book='education'], [data-book='clinic']):is([data-theme='dark'], [data-theme='night']) {
+  --color-canvas: #161617;
+}
 :root[data-accent='brand'][data-panel='education'] {
   --brand: #0b7a43 !important;
   --brand-accent: #25d366 !important;

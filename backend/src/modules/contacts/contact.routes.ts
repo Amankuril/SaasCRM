@@ -58,6 +58,8 @@ const fields = {
   ownerId: z.string().nullable(),
   customFields: customFieldsSchema,
   consentStatus: z.enum(CONSENT_STATUSES),
+  /** With opted_out. offers: receipts and alerts still go. Left out: nothing goes, as before. */
+  consentScope: z.enum(['offers', 'all']),
 };
 
 const createSchema = z.object({ phone: z.string().trim().min(5).max(30), ...fields }).partial().required({ phone: true });
@@ -169,7 +171,7 @@ contactRouter.post('/', requirePermission('contacts:manage'), async (req, res) =
     tags: await validTags(workspaceId, input.tags ?? []),
     ownerId: await validOwner(workspaceId, input.ownerId ?? null),
     customFields: input.customFields ?? {},
-    ...(input.consentStatus ? { consent: { status: input.consentStatus, source: 'manual', updatedAt: new Date() } } : {}),
+    ...(input.consentStatus ? { consent: { status: input.consentStatus, scope: input.consentStatus === 'opted_out' ? (input.consentScope ?? 'all') : null, source: 'manual', updatedAt: new Date() } } : {}),
     source: 'manual',
   };
   const contact = callingLead ?? new Contact(values);
@@ -322,8 +324,9 @@ contactRouter.patch('/:contactId', requirePermission('contacts:manage'), async (
     contact.customFields = merged;
   }
   const optedOut = input.consentStatus === 'opted_out' && contact.consent?.status !== 'opted_out';
-  if (input.consentStatus && input.consentStatus !== contact.consent?.status) {
-    contact.consent = { status: input.consentStatus, source: 'manual', updatedAt: new Date() };
+  const scope = input.consentStatus === 'opted_out' ? (input.consentScope ?? (optedOut ? 'all' : (contact.consent?.scope ?? 'all'))) : null;
+  if (input.consentStatus && (input.consentStatus !== contact.consent?.status || scope !== (contact.consent?.status === 'opted_out' ? (contact.consent.scope ?? 'all') : null))) {
+    contact.consent = { status: input.consentStatus, scope, source: 'manual', updatedAt: new Date() };
   }
   await contact.save();
   if (events.length) await ContactEvent.insertMany(events.map((e) => ({ workspaceId, contactId: contact._id, byUserId: req.user!._id, ...e })));

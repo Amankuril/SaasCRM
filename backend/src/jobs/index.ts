@@ -29,12 +29,14 @@ import { rmAutomationTick } from '../modules/rmdialer/rm.automation.js';
 import '../modules/rmdialer/rm.listeners.js';
 import { sendClinicReminders } from '../modules/appointments/clinic.service.js';
 import { processKnowledgeFile } from '../modules/ai/knowledge.service.js';
+import { runImport, stuckImports, undoImport } from '../modules/education/import/run.js';
 import { aiCallsTick, processAiCallResult } from '../modules/aicalls/aicalls.service.js';
 import '../modules/aicalls/aicalls.triggers.js';
 import { removeOldRecordings } from '../modules/privacy/recordings.job.js';
 import { feeRemindersTick } from '../modules/collections/reminders.service.js';
 import { autopayTick } from '../modules/collections/autopay.service.js';
 import { leadAutomationTick } from '../modules/panelAutomations/leads.service.js';
+import { studentAutomationTick } from '../modules/panelAutomations/students.service.js';
 import { panelSummaryTick } from '../modules/panelAutomations/summary.service.js';
 import { tickLeadSync } from '../modules/leadsync/leadsync.send.js';
 import { syncAllAudiences } from '../modules/leadsync/retarget.js';
@@ -43,9 +45,19 @@ import { processSocialEvent } from '../modules/social/social.engine.js';
 import { tickSocial } from '../modules/social/social.tick.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
-import { registerProcessor, registerRepeating } from './queue.js';
+import { processEduTell } from '../modules/events/event.service.js';
+import { sendReportCards } from '../modules/exams/exam.service.js';
+import { enqueue, registerProcessor, registerRepeating } from './queue.js';
 
 /** Registers every job processor. Imported by both the API and the worker process. */
+// Education uploads: saved in the background; one that stopped with the server goes on after ten minutes.
+registerProcessor('edu.import', (data) => (data.action === 'run' ? runImport(data) : undoImport(data)));
+registerProcessor('edu.import.resume', async () => {
+  for (const j of await stuckImports(new Date(Date.now() - 10 * 60_000))) await enqueue('edu.import', { workspaceId: String(j.workspaceId), importId: String(j._id), action: j.status === 'running' ? 'run' : 'undo', by: j.userName }, { jobId: `edu-import-${String(j._id)}-${Date.now()}` });
+});
+registerRepeating('edu.import.resume', 5 * 60_000);
+registerProcessor('edu.tell', processEduTell);
+registerProcessor('exam.cards', sendReportCards);
 registerProcessor('whatsapp.send', processSendJob);
 registerProcessor('webhook.process', processWebhookJob);
 registerProcessor('campaign.dispatch', processCampaignDispatch);
@@ -153,6 +165,7 @@ registerRepeating('autopay.tick', 60_000);
 registerProcessor('panel.automations', async () => {
   await leadAutomationTick();
   await panelSummaryTick();
+  await studentAutomationTick();
 });
 registerRepeating('panel.automations', 60_000);
 // AI: read uploaded PDFs into the knowledge base.

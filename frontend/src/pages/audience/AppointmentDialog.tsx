@@ -388,10 +388,16 @@ function AppointmentDetails({ appointment: a, onClose }: { appointment: Appointm
             </p>
             <p className="text-sm font-medium text-ink">{whenIn(a.startAt, tz)}</p>
             {a.rescheduledFrom && <p className="text-xs text-slate-500">Moved from {whenIn(a.rescheduledFrom, tz)}</p>}
+            {a.payment && (
+              <p className="text-xs text-slate-600">
+                {a.payment.status === 'paid' ? 'Paid online' : 'Online payment not received'}: {new Intl.NumberFormat('en-IN', { style: 'currency', currency: a.payment.currency }).format(a.payment.amount / 100)}
+              </p>
+            )}
             {a.reply && <p className="mt-1 text-xs text-slate-600">Customer answered: {a.reply === 'confirmed' ? 'coming' : a.reply === 'cancelled' ? 'cancelled' : 'wants another time'}</p>}
           </div>
           <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset', STATUS[a.status].tone)}>{STATUS[a.status].label}</span>
         </div>
+        {a.status === 'cancelled' && <p className="text-sm text-slate-600">A cancelled booking cannot be opened again. Make a new booking instead.</p>}
 
         {moving ? (
           <div className="fade-in">
@@ -408,7 +414,7 @@ function AppointmentDetails({ appointment: a, onClose }: { appointment: Appointm
                 {open && action('Done', <CircleCheck className="size-4" />, () => status('completed', 'Marked as done'))}
                 {open && past && action('No-show', <UserX className="size-4" />, () => status('no_show', 'Marked as no-show'))}
                 {open && action('Cancel appointment', <XCircle className="size-4" />, () => confirmThen(`Cancel this appointment? ${a.contact?.name ?? 'The customer'} will not get further reminders.`, () => status('cancelled', 'Appointment cancelled'), 'Yes, cancel it'), 'danger')}
-                {!open && action('Reopen', <CalendarCheck className="size-4" />, () => status('scheduled', 'Reopened'))}
+                {!open && a.status !== 'cancelled' && action('Reopen', <CalendarCheck className="size-4" />, () => status('scheduled', 'Reopened'))}
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -452,7 +458,7 @@ function AppointmentDetails({ appointment: a, onClose }: { appointment: Appointm
                 </Select>
               </Field>
               <Field label="Status" htmlFor="ed-status">
-                <Select id="ed-status" disabled={!editable} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as AppointmentStatus })}>
+                <Select id="ed-status" disabled={!editable || a.status === 'cancelled'} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as AppointmentStatus })}>
                   {(Object.keys(STATUS) as AppointmentStatus[]).map((s) => (
                     <option key={s} value={s}>
                       {STATUS[s].label}
@@ -472,6 +478,22 @@ function AppointmentDetails({ appointment: a, onClose }: { appointment: Appointm
                 className="block w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-500/40 focus:outline-none disabled:bg-slate-50"
               />
             </Field>
+            {!!a.history?.length && (
+              <details className="rounded-2xl border border-slate-200 px-4 py-3 text-sm">
+                <summary className="font-medium text-slate-700">History ({a.history.length})</summary>
+                <ol className="mt-2 space-y-1.5 text-slate-600">
+                  {a.history.map((h, i) => (
+                    <li key={i}>
+                      <span className="font-medium text-ink">{h.kind === 'rescheduled' ? `Moved${h.from ? ` from ${whenIn(h.from, tz)}` : ''}${h.to ? ` to ${whenIn(h.to, tz)}` : ''}` : h.kind === 'booked' ? 'Booked' : h.kind === 'cancelled' ? 'Cancelled' : h.status ? STATUS[h.status].label : 'Changed'}</span>
+                      <span className="block text-xs text-slate-500">
+                        {whenIn(h.at, tz)}
+                        {h.by && `, ${h.by}`}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
           </>
         )}
       </div>

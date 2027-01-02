@@ -7,6 +7,8 @@ import { getAgent } from '../ai/ai.service.js';
 import { audit } from '../audit/audit.service.js';
 import { Flow } from '../flows/flow.model.js';
 import { activeVersions, eventFlow, keywordFlow } from '../flows/triggers.js';
+import { PanelAutomation } from '../panelAutomations/panelAutomation.model.js';
+import { PARENT_WORDS, keywordWarnings, wordFor } from '../panelAutomations/parentWords.service.js';
 import { ACTION_TYPES, AutoReply, MESSAGE_SOURCES, type AutoReplyDoc } from './autoReply.model.js';
 import { autoReplyInputSchema, findEventAutoReply, findKeywordAutoReply, saveAutoReply, setActive } from './autoReply.service.js';
 
@@ -83,6 +85,10 @@ autoReplyRouter.post('/try', requirePermission('workspace:read'), async (req, re
   const notes: string[] = [];
   if (input.outsideHours) notes.push('Working-hours replies (Default Actions) are not set up yet, so outside hours behaves the same.');
 
+  const words = req.workspace!.panel === 'education' ? (await PanelAutomation.findOne({ workspaceId }).select('words').lean())?.words : null;
+  const built = wordFor(words, input.text);
+  const asWord = () => res.json({ outcome: 'parent_word', matchedBy: 'keyword', word: built, label: PARENT_WORDS.find((w) => w.key === built)!.label, autoReply: null, flow: null, notes });
+  if (built === 'support') return asWord();
   const keyword = await findKeywordAutoReply(workspaceId, input.text, input.source);
   if (keyword) {
     await keyword.rule.populate('createdBy updatedBy', 'name');
@@ -92,6 +98,8 @@ autoReplyRouter.post('/try', requirePermission('workspace:read'), async (req, re
   const flowName = async (flowId: unknown) => (await Flow.findOne({ _id: flowId, workspaceId }).select('name').lean())?.name ?? 'Flow';
   const kf = keywordFlow(versions, input.text);
   if (kf) return res.json({ outcome: 'flow', matchedBy: 'keyword', autoReply: null, flow: { id: String(kf.flowId), name: await flowName(kf.flowId) }, notes });
+
+  if (built) return asWord();
 
   const ev = await findEventAutoReply(workspaceId, input.firstMessage, input.source);
   if (ev) {
@@ -133,7 +141,7 @@ autoReplyRouter.post('/', requirePermission('flows:manage'), async (req, res) =>
   const rule = await saveAutoReply(req.workspace!._id, req.user!._id, input);
   await audit(req, { workspaceId: req.workspace!._id, action: 'auto_reply.created', targetType: 'auto_reply', targetId: rule.id, metadata: { name: rule.name } });
   await rule.populate('createdBy updatedBy', 'name');
-  res.status(201).json({ autoReply: serialize(rule) });
+  res.status(201).json({ autoReply: serialize(rule), warnings: await keywordWarnings(req.workspace!._id, rule.keywords, rule.name) });
 });
 
 autoReplyRouter.get('/:autoReplyId', requirePermission('workspace:read'), async (req, res) => {
@@ -146,7 +154,7 @@ autoReplyRouter.put('/:autoReplyId', requirePermission('flows:manage'), async (r
   const saved = await saveAutoReply(req.workspace!._id, req.user!._id, input, rule);
   await audit(req, { workspaceId: req.workspace!._id, action: 'auto_reply.updated', targetType: 'auto_reply', targetId: saved.id, metadata: { name: saved.name } });
   await saved.populate('createdBy updatedBy', 'name');
-  res.json({ autoReply: serialize(saved) });
+  res.json({ autoReply: serialize(saved), warnings: await keywordWarnings(req.workspace!._id, saved.keywords, saved.name) });
 });
 
 autoReplyRouter.patch('/:autoReplyId/status', requirePermission('flows:manage'), async (req, res) => {

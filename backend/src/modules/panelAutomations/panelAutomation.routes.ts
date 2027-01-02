@@ -20,6 +20,8 @@ import { leadTakers, quietOf } from './leads.service.js';
 import { defaultOfferStage } from './offers.service.js';
 import { defaultReviewDays } from './reviews.service.js';
 import { messageKey } from './log.js';
+import { DAILY } from './students.service.js';
+import { LOCKED_WORDS, PARENT_WORDS, normalWord, wordsView } from './parentWords.service.js';
 import { AutomationLog, PanelAutomation, type PanelAutomationDoc } from './panelAutomation.model.js';
 
 /** Mounted at /api/workspaces/:workspaceId/panel/automations. Owner and admins only. */
@@ -45,8 +47,24 @@ async function view(ws: WorkspaceDoc, s: PanelAutomationDoc) {
       assign: { enabled: !!s.leads?.assign?.enabled, memberIds: (s.leads?.assign?.memberIds ?? []).map(String) },
       welcome: { enabled: !!s.leads?.welcome?.enabled },
       callTask: { enabled: !!s.leads?.callTask?.enabled, minutes: s.leads?.callTask?.minutes ?? 5 },
-      followUp: { enabled: !!s.leads?.followUp?.enabled, hours: s.leads?.followUp?.hours ?? 24, max: s.leads?.followUp?.max ?? 3 },
+      followUp: { enabled: !!s.leads?.followUp?.enabled, hours: s.leads?.followUp?.hours ?? 24, max: s.leads?.followUp?.max ?? 3, days: s.leads?.followUp?.days ?? [], thenCall: !!s.leads?.followUp?.thenCall },
     },
+    calls: { enabled: !!s.calls?.enabled },
+    students:
+      ws.panel === 'education'
+        ? {
+            present: { enabled: !!s.students?.present?.enabled },
+            absence: { enabled: !!s.students?.absence?.enabled, days: s.students?.absence?.days ?? 3 },
+            low: { enabled: !!s.students?.low?.enabled, below: s.students?.low?.below ?? 75 },
+            report: { enabled: !!s.students?.report?.enabled },
+            birthday: { enabled: !!s.students?.birthday?.enabled },
+            homework: { enabled: !!s.students?.homework?.enabled },
+            exam: { enabled: !!s.students?.exam?.enabled },
+            event: { enabled: !!s.students?.event?.enabled },
+            library: { enabled: !!s.students?.library?.enabled },
+          }
+        : null,
+    words: ws.panel === 'education' ? await wordsView(workspaceId, s.words) : null,
     offer: { enabled: !!s.offer?.enabled, stage: s.offer?.stage || (await defaultOfferStage(workspaceId, ws.panel ?? '')) },
     review: { enabled: !!s.review?.enabled, days: s.review?.days ?? defaultReviewDays(ws.panel ?? '') },
     noShow: { enabled: !!s.noShow?.enabled },
@@ -72,8 +90,21 @@ const schema = z
       assign: z.object({ enabled: z.boolean(), memberIds: z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(100) }),
       welcome: z.object({ enabled: z.boolean() }),
       callTask: z.object({ enabled: z.boolean(), minutes: z.number().int().min(1).max(240) }),
-      followUp: z.object({ enabled: z.boolean(), hours: z.number().int().min(24, 'Wait at least 24 hours.').max(168, 'Wait at most 7 days.'), max: z.number().int().min(1).max(3) }),
+      followUp: z.object({ enabled: z.boolean(), hours: z.number().int().min(24, 'Wait at least 24 hours.').max(168, 'Wait at most 7 days.'), max: z.number().int().min(1).max(3), days: z.array(z.number().int().min(1).max(14)).max(3).optional(), thenCall: z.boolean().optional() }),
     }),
+    calls: z.object({ enabled: z.boolean() }),
+    students: z.object({
+      present: z.object({ enabled: z.boolean() }),
+      absence: z.object({ enabled: z.boolean(), days: z.number().int().min(2).max(10) }),
+      low: z.object({ enabled: z.boolean(), below: z.number().int().min(30).max(95) }),
+      report: z.object({ enabled: z.boolean() }),
+      birthday: z.object({ enabled: z.boolean() }),
+      homework: z.object({ enabled: z.boolean() }).optional(),
+      exam: z.object({ enabled: z.boolean() }).optional(),
+      event: z.object({ enabled: z.boolean() }).optional(),
+      library: z.object({ enabled: z.boolean() }).optional(),
+    }),
+    words: z.object({ enabled: z.boolean(), off: z.array(z.enum(PARENT_WORDS.map((w) => w.key) as [string, ...string[]])).max(20), extra: z.record(z.string(), z.array(z.string().trim().min(1).max(40)).max(15)) }),
     offer: z.object({ enabled: z.boolean(), stage: stageKeySchema.or(z.literal('')) }),
     review: z.object({ enabled: z.boolean(), days: z.number().int().min(0).max(90) }),
     noShow: z.object({ enabled: z.boolean() }),
@@ -98,7 +129,28 @@ panelAutomationRouter.patch('/', async (req, res) => {
     if (assign.memberIds.some((m) => !able.has(m) && !known.has(m))) throw invalid('memberIds', 'Choose team members who can work on leads.');
     const memberIds = [...new Set(assign.memberIds)].filter((m) => able.has(m));
     if (assign.enabled && !memberIds.length) throw invalid('memberIds', 'Choose at least one team member.');
-    set.leads = { ...body.leads, assign: { enabled: assign.enabled, memberIds }, followUp: { ...followUp, since: followUp.enabled ? (old.leads?.followUp?.enabled ? (old.leads.followUp.since ?? now) : now) : null } };
+    const days = followUp.days ?? old.leads?.followUp?.days ?? [];
+    if (days.some((d, i) => i > 0 && d <= days[i - 1]!)) throw invalid('followUpDays', 'Put the days in order, like 1, 3 and 7.');
+    set.leads = { ...body.leads, assign: { enabled: assign.enabled, memberIds }, followUp: { ...followUp, days, thenCall: followUp.thenCall ?? !!old.leads?.followUp?.thenCall, since: followUp.enabled ? (old.leads?.followUp?.enabled ? (old.leads.followUp.since ?? now) : now) : null } };
+  }
+  if (body.calls) set.calls = body.calls;
+  if ((body.students || body.words) && ws.panel !== 'education') throw badRequest('NOT_FOR_THIS_PANEL', 'This is only for institutes.');
+  for (const k of ['present', 'absence', 'low', 'report', 'birthday', 'homework', 'exam', 'event', 'library'] as const) if (body.students?.[k]) set[`students.${k}`] = body.students[k];
+  // Something new is on: today's round may still do it.
+  if (body.students && DAILY.some((k) => body.students![k]?.enabled && !old.students?.[k]?.enabled)) set['students.doneOn'] = null;
+  if (body.words) {
+    const { extra } = body.words;
+    const taken = new Map<string, string>(PARENT_WORDS.flatMap((w) => w.words.map((x) => [normalWord(x), w.label] as const)));
+    const clean: Record<string, string[]> = {};
+    for (const w of PARENT_WORDS) {
+      clean[w.key] = [...new Set((extra[w.key] ?? []).map(normalWord).filter(Boolean))];
+      for (const x of clean[w.key]!) {
+        if (LOCKED_WORDS.includes(x)) throw invalid(`words.${w.key}`, `"${x}" is fixed and always stops or starts messages.`);
+        if (taken.has(x)) throw invalid(`words.${w.key}`, `"${x}" is already used for "${taken.get(x)}".`);
+        taken.set(x, w.label);
+      }
+    }
+    Object.assign(set, { 'words.enabled': body.words.enabled, 'words.off': body.words.off, 'words.extra': clean });
   }
   if (body.offer) {
     if (body.offer.enabled && !(await listStages(workspaceId)).some((x) => x.key === body.offer!.stage)) throw invalid('offerStage', 'Choose a step of your pipeline.');

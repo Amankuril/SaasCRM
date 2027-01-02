@@ -12,7 +12,7 @@ import type { MemberDoc } from '../workspaces/member.model.js';
 import { Patient, Visit, type PatientDoc } from './practice.model.js';
 
 export const roleOf = (req: Request) => req.membership!.role as Role;
-export const allowed = (req: Request, permission: Permission) => can(roleOf(req), permission);
+export const allowed = (req: Request, permission: Permission) => can(req.membership!, permission);
 export const isDoctor = (role: Role) => role === 'doctor';
 
 /** The people who run the visit: front desk, managers, owner and doctors. Accountants only see names and bills. */
@@ -54,7 +54,7 @@ export async function loadPatient(req: Request, id: unknown): Promise<PatientDoc
 export async function mayOpenClinicalFile(member: MemberDoc, file: PrivateFileDoc): Promise<boolean> {
   const role = member.role as Role;
   if (isDoctor(role)) return isOwnPatient(member.workspaceId, member.userId, file.ownerId);
-  return file.scope === 'clinical' ? can(role, 'clinical:view') : can(role, 'patients:manage');
+  return can(member, file.scope === 'clinical' ? 'clinical:view' : 'patients:manage');
 }
 
 /** Notes who opened a patient's clinical record: once per ten minutes, as an open page reloads itself. */

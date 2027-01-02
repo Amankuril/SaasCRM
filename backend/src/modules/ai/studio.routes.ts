@@ -2,11 +2,13 @@ import express, { Router, type Request } from 'express';
 import { z } from 'zod';
 import { enqueue } from '../../jobs/queue.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { docxText, readTable, sheetKind } from '../../lib/sheet.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { assertFeature } from '../billing/billing.service.js';
 import { AiAgent, AiQuestion, AiVersion, type AiQuestionDoc } from './ai.model.js';
+import { LEAD_FIELDS } from './leadCapture.js';
 import { KnowledgeSource } from './knowledge.model.js';
 import { csvToText, indexSource } from './knowledge.service.js';
 import { PLATFORM_RULES, PROFILE_FIELDS, configOf, configSchema, draftOf, ensureFirstVersion, profileLabel, publishConfig, type AiConfig } from './studio.service.js';
@@ -33,6 +35,7 @@ async function view(req: Request) {
     hasDraft: !!agent.draft,
     profileFields: PROFILE_FIELDS.map((f) => ({ key: f.key, label: profileLabel(f.key, req.workspace!.panel ?? 'general') })),
     platformRules: PLATFORM_RULES,
+    leadFields: LEAD_FIELDS,
     versions: versions.map((v) => ({ number: v.number, kind: v.kind, note: v.note, restoredFrom: v.restoredFrom ?? null, by: v.by ?? null, at: v.createdAt, live: v.number === agent.publishedVersion })),
     openQuestions,
   };
@@ -89,7 +92,23 @@ studioRouter.post('/studio/versions/:number/restore', manage, async (req, res) =
 
 // ---- files: PDF, text and price lists ----
 
-const FILE_TYPES = ['application/pdf', 'text/plain', 'text/csv'];
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const FILE_TYPES = ['application/pdf', 'text/plain', 'text/csv', XLSX, DOCX];
+
+/** The words of an uploaded file that needs no AI to read. */
+function fileText(type: string, data: Buffer): string {
+  if (type === XLSX || type === DOCX) {
+    if (sheetKind(data, '') !== (type === XLSX ? 'xlsx' : 'docx')) throw badRequest('INVALID_FILE', `This is not a real ${type === XLSX ? 'Excel (.xlsx)' : 'Word (.docx)'} file.`);
+    if (type === DOCX) return docxText(data);
+    const t = readTable(data, 'xlsx', 5000);
+    const rows = t.rows.map((r) => t.columns.map((c) => r.cells[c]).join(' | ')).filter((r) => r.replace(/[|\s]/g, ''));
+    return csvToText([t.columns.join(' | '), ...rows].map((r) => r.replace(/\s*\n\s*/g, ' ')).join('\n'));
+  }
+  if (data.includes(0)) throw badRequest('INVALID_FILE', 'This file is not plain text. Save it as CSV and try again.');
+  const text = data.toString('utf8');
+  return type === 'text/csv' ? csvToText(text) : text.replace(/^\uFEFF/, '');
+}
 const MAX_FILE = 8 * 1024 * 1024;
 
 studioRouter.post('/knowledge/files', manage, express.raw({ type: FILE_TYPES, limit: MAX_FILE + 1024 }), async (req, res) => {
@@ -97,7 +116,7 @@ studioRouter.post('/knowledge/files', manage, express.raw({ type: FILE_TYPES, li
   const { name } = parse(z.object({ name: z.string().trim().min(1).max(200) }), req.query);
   const workspaceId = req.workspace!._id;
   const data = req.body as unknown;
-  if (!Buffer.isBuffer(data) || !data.length || !FILE_TYPES.includes(type)) throw badRequest('INVALID_FILE', 'Upload a PDF, CSV or text file.');
+  if (!Buffer.isBuffer(data) || !data.length || !FILE_TYPES.includes(type)) throw badRequest('INVALID_FILE', 'Upload a PDF, Word, Excel, CSV or text file.');
   if (data.length > MAX_FILE) throw badRequest('FILE_TOO_LARGE', 'Files can be up to 8 MB.');
   await assertFeature(workspaceId, 'ai');
   if ((await KnowledgeSource.countDocuments({ workspaceId })) >= 200) throw conflict('KNOWLEDGE_LIMIT', 'A workspace can have at most 200 knowledge sources.');
@@ -109,9 +128,7 @@ studioRouter.post('/knowledge/files', manage, express.raw({ type: FILE_TYPES, li
     id = source.id as string;
     await enqueue('ai.file', { workspaceId: String(workspaceId), sourceId: id });
   } else {
-    if (data.includes(0)) throw badRequest('INVALID_FILE', 'This file is not plain text. Save it as CSV and try again.');
-    const text = data.toString('utf8');
-    const content = type === 'text/csv' ? csvToText(text) : text.replace(/^\uFEFF/, '');
+    const content = fileText(type, data);
     if (content.trim().length < 20) throw badRequest('INVALID_FILE', 'There is no text in this file.');
     if (content.length > 200_000) throw badRequest('FILE_TOO_LARGE', 'This file has too much text. Split it into smaller files.');
     const source = new KnowledgeSource({ ...base, content });

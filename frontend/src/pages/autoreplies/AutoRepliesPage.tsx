@@ -10,6 +10,7 @@ import { Alert, Button, EmptyState, errorMessage, Input, LoadError, Select, Spin
 import { api, type AutoReply, type FlowSummary, type MessageSource, type MessageTemplate, type TryResult, type WaForm } from '../../lib/api';
 import { formatDate } from '../../lib/options';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { ParentWords } from './ParentWords';
 import { ActionPill, EVENT_LABEL, MATCH_LABEL, PhonePreview, SOURCE_LABEL, actionLabel, triggerText } from './shared';
 
 /** Form / flow / template names for previews (all cached per workspace). */
@@ -111,6 +112,8 @@ export function AutoRepliesPage() {
           </>
         }
       />
+
+      <ParentWords />
 
       {error != null && (
         <div className="mb-3">
@@ -387,6 +390,10 @@ function TryModal({ onClose, onPreview }: { onClose: () => void; onPreview: (r: 
             ) : r.outcome === 'flow' && r.flow ? (
               <p>
                 No auto reply matches. The Flow Builder flow <strong>“{r.flow.name}”</strong> would start ({r.matchedBy === 'keyword' ? 'keyword trigger' : r.matchedBy?.replace('_', ' ')}).
+              </p>
+            ) : r.outcome === 'parent_word' ? (
+              <p>
+                The built-in parent keyword <strong>{r.label}</strong> would answer, from the records of the person who writes.
               </p>
             ) : r.outcome === 'ai' ? (
               <p>No trigger matches. Your AI agent would answer.</p>

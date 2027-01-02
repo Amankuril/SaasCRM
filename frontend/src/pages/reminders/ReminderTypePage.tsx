@@ -8,6 +8,7 @@ import { TemplatePreview } from '../../components/TemplatePreview';
 import { Alert, Button, Card, Field, Input, LoadError, errorMessage } from '../../components/ui';
 import { api, type ReminderSetup } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
+import { DoubleReminderWarning } from './FeeReminders';
 import { sampleText, useReminders } from './RemindersPage';
 import { RECURRENCE_LABEL, dateTime, ruleText } from './shared';
 import { UnlockPanel } from './UnlockPanel';
@@ -41,6 +42,7 @@ export function ReminderTypePage() {
   return (
     <>
       <PageHeader title={custom ? 'Your own event type' : c.name} description={c.description} />
+      <DoubleReminderWarning category={c.key} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">

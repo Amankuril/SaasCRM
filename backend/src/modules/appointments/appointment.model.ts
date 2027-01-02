@@ -6,6 +6,8 @@ export const APPOINTMENT_STATUSES = ['requested', 'scheduled', 'confirmed', 'che
 // ai_assistant: booked by the AI agent in chat; flow: a Flow Builder step; manual / api as named.
 export const APPOINTMENT_SOURCES = ['ai_assistant', 'flow', 'manual', 'api', 'booking_page', 'calling', 'whatsapp'] as const;
 
+export const HISTORY_KINDS = ['booked', 'rescheduled', 'cancelled', 'status'] as const;
+
 const appointmentSchema = new Schema(
   {
     workspaceId: workspaceIdField,
@@ -42,6 +44,25 @@ const appointmentSchema = new Schema(
     /** The patient's answer to a reminder. */
     reply: { type: String, enum: ['confirmed', 'cancelled', 'reschedule', null], default: null },
     rescheduledFrom: { type: Date, default: null },
+    /** What happened to this booking, oldest first. It keeps its id when it is moved. */
+    history: {
+      type: [new Schema({ at: { type: Date, required: true }, kind: { type: String, enum: HISTORY_KINDS, required: true }, from: { type: Date, default: null }, to: { type: Date, default: null }, status: { type: String, default: null }, by: { type: String, default: null, maxlength: 200 } }, { _id: false })],
+      default: [],
+    },
+    /** When the present time was set. A reminder that was due before this is not sent. */
+    timeSetAt: { type: Date, default: null },
+    /** Language of the messages about this booking; null = the one in the booking setup. */
+    language: { type: String, enum: ['en', 'hi', 'hinglish', null], default: null },
+    /** The last thing the customer did themselves, so the team hears about it. */
+    customerChange: { type: new Schema({ kind: { type: String, enum: ['booked', 'rescheduled', 'cancelled'], required: true }, at: { type: Date, required: true } }, { _id: false }), default: null },
+    /** Online payment of a paid service. Without it the customer pays at the visit. Amount in paise. */
+    payment: {
+      type: new Schema(
+        { status: { type: String, enum: ['pending', 'paid'], default: 'pending' }, amount: { type: Number, required: true }, currency: { type: String, default: 'INR' }, linkId: { type: String, default: null }, linkUrl: { type: String, default: null }, paymentId: { type: String, default: null }, paidAt: { type: Date, default: null } },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
   { timestamps: true },
 );
@@ -52,6 +73,8 @@ appointmentSchema.index({ workspaceId: 1, patientId: 1 }, { partialFilterExpress
 appointmentSchema.index({ workspaceId: 1, googleEventId: 1 }, { partialFilterExpression: { googleEventId: { $type: 'string' } } });
 appointmentSchema.index({ status: 1, startAt: 1, whatsappReminderAt: 1 });
 appointmentSchema.index({ workspaceId: 1, doctorId: 1, startAt: 1 });
+appointmentSchema.index({ workspaceId: 1, 'customerChange.at': -1 }, { partialFilterExpression: { 'customerChange.at': { $type: 'date' } } });
+appointmentSchema.index({ workspaceId: 1, 'payment.linkId': 1 }, { partialFilterExpression: { 'payment.linkId': { $type: 'string' } } });
 
 export type AppointmentDoc = HydratedDocument<InferSchemaType<typeof appointmentSchema>>;
 export const Appointment = model('Appointment', appointmentSchema);

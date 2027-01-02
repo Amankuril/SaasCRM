@@ -67,6 +67,8 @@ const contactSchema = new Schema(
     customFields: { type: Schema.Types.Mixed, default: {} },
     consent: {
       status: { type: String, enum: CONSENT_STATUSES, default: 'unknown' },
+      /** Only for opted_out. offers: no offers, but receipts and alerts still go (STOP). all, or empty as in old records: nothing goes (STOP ALL). */
+      scope: { type: String, enum: ['offers', 'all', null], default: null },
       source: { type: String, default: null },
       updatedAt: { type: Date, default: null },
     },
@@ -177,7 +179,7 @@ export function toPublicContact(c: ContactDoc | (InferSchemaType<typeof contactS
     lifecycleStage: c.lifecycleStage,
     ownerId: c.ownerId ? String(c.ownerId) : null,
     customFields: (c.customFields ?? {}) as Record<string, string>,
-    consent: { status: c.consent?.status ?? 'unknown', source: c.consent?.source ?? null, updatedAt: c.consent?.updatedAt ?? null },
+    consent: { status: c.consent?.status ?? 'unknown', scope: c.consent?.status === 'opted_out' ? (c.consent.scope ?? 'all') : null, source: c.consent?.source ?? null, updatedAt: c.consent?.updatedAt ?? null },
     externalId: c.externalId ?? null,
     blocked: !!c.blocked,
     callingOnly: !!c.callingOnly,

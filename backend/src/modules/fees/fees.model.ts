@@ -2,7 +2,7 @@ import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mong
 import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 
 export const FEE_STATUSES = ['open', 'partial', 'paid', 'cancelled', 'refunded'] as const;
-export const FEE_METHODS = ['cash', 'upi', 'card', 'bank', 'online'] as const;
+export const FEE_METHODS = ['cash', 'upi', 'card', 'bank', 'online', 'cheque'] as const;
 export type FeeMethod = (typeof FEE_METHODS)[number];
 
 /** A student's installment or a patient's bill. Money is in the currency's smallest unit. */
@@ -30,6 +30,10 @@ const invoiceSchema = new Schema(
     dueDate: { type: String, required: true },
     /** What made it: an enrolment, a visit, a package. */
     sourceId: { type: Schema.Types.ObjectId, default: null },
+    /** What kind of fee: Tuition, Transport... */
+    head: { type: String, default: '', maxlength: 80 },
+    /** Bills made for many students at once: the same key bills nobody twice. */
+    batchKey: { type: String, default: null },
     /** Every payment link made for it, newest last: a customer may pay an older one. */
     links: { type: [new Schema({ id: { type: String, default: null }, url: { type: String, required: true }, amount: { type: Number, required: true }, at: { type: Date, required: true }, settled: { type: Boolean, default: false } }, { _id: false })], default: [] },
     remindedAt: { type: Date, default: null },
@@ -48,6 +52,7 @@ invoiceSchema.index({ workspaceId: 1, number: 1 }, { unique: true });
 invoiceSchema.index({ workspaceId: 1, status: 1, dueDate: 1 });
 invoiceSchema.index({ workspaceId: 1, subjectId: 1, dueDate: 1 });
 invoiceSchema.index({ workspaceId: 1, sourceId: 1 });
+invoiceSchema.index({ workspaceId: 1, batchKey: 1 }, { unique: true, partialFilterExpression: { batchKey: { $type: 'string' } } });
 invoiceSchema.index({ workspaceId: 1, 'links.id': 1 });
 invoiceSchema.index({ workspaceId: 1, status: 1, 'hold.promise': 1 });
 export type FeeInvoiceDoc = HydratedDocument<InferSchemaType<typeof invoiceSchema>>;

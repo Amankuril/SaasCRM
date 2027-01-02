@@ -2,6 +2,7 @@ import { logger } from '../../lib/logger.js';
 import { checkBatches, requestCatalogSync } from './catalog.service.js';
 import { CommerceSettings, Product } from './commerce.model.js';
 import { checkFeeLinks } from '../fees/fees.service.js';
+import { checkBookingLinks } from '../appointments/bookingPayment.service.js';
 import { checkPaymentLinks } from './order.service.js';
 
 export async function commerceTick(): Promise<void> {
@@ -12,4 +13,5 @@ export async function commerceTick(): Promise<void> {
   for (const id of pending) await requestCatalogSync(id, 0);
   await checkPaymentLinks();
   await checkFeeLinks();
+  await checkBookingLinks();
 }

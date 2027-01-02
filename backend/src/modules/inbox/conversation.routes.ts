@@ -19,7 +19,7 @@ import { Message } from '../messages/message.model.js';
 import { queueOutboundMessage } from '../messages/message.service.js';
 import { credentialsOf, getConnection } from '../whatsapp/connection.service.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
-import { can, rolesWith, type Role } from '../roles.js';
+import { can, membersWith, type Role } from '../roles.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { CONVERSATION_STATUSES, Conversation, type ConversationDoc } from './conversation.model.js';
 import { canViewAll, findVisibleConversation, notify, visibilityFilter } from './conversation.service.js';
@@ -270,7 +270,7 @@ conversationRouter.get('/counts', async (req, res) => {
 
 /** Teammates who can be @mentioned or assigned (any role that can reply). */
 conversationRouter.get('/team', async (req, res) => {
-  const members = await WorkspaceMember.find({ workspaceId: req.workspace!._id, role: { $in: rolesWith('messages:send') } }).lean();
+  const members = await WorkspaceMember.find({ workspaceId: req.workspace!._id, ...membersWith('messages:send') }).lean();
   const users = await User.find({ _id: { $in: members.map((m) => m.userId) }, status: 'active' }).select('name email').lean();
   res.json({ team: users.map((u) => ({ id: u._id.toString(), name: u.name, email: u.email })) });
 });
@@ -287,7 +287,7 @@ conversationRouter.post('/bulk', requirePermission('messages:send'), async (req,
   const input = parse(bulkSchema, req.body);
   const workspaceId = req.workspace!._id;
   const userId = req.user!._id;
-  if (input.action === 'assign' && !can(req.membership!.role as Role, 'conversations:assign')) throw forbidden('Only managers can assign conversations to others.');
+  if (input.action === 'assign' && !can(req.membership!, 'conversations:assign')) throw forbidden('Only managers can assign conversations to others.');
   if (input.action === 'snooze' && (!input.snoozedUntil || new Date(input.snoozedUntil) <= new Date())) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { snoozedUntil: ['Pick a time in the future.'] });
   const target = input.action === 'assign' && input.assigneeId ? objectId(input.assigneeId, 'Member') : null;
   if (target) await assertAssignable(workspaceId, target);
@@ -440,7 +440,7 @@ conversationRouter.patch('/:conversationId', requirePermission('messages:send'),
   const input = parse(updateSchema, req.body);
   const conv = await visible(req);
   const userId = req.user!._id;
-  const canAssignOthers = can(req.membership!.role as Role, 'conversations:assign');
+  const canAssignOthers = can(req.membership!, 'conversations:assign');
 
   if (input.assigneeId !== undefined) {
     const target = input.assigneeId ? objectId(input.assigneeId, 'Member') : null;
@@ -500,13 +500,13 @@ function visible(req: Req) {
 }
 
 function canReply(req: Req, conv: ConversationDoc): boolean {
-  if (!can(req.membership!.role as Role, 'messages:send')) return false;
+  if (!can(req.membership!, 'messages:send')) return false;
   return canViewAll(req.membership!) || !conv.assigneeId || conv.assigneeId.equals(req.user!._id);
 }
 
 async function assertAssignable(workspaceId: Types.ObjectId, userId: Types.ObjectId) {
   const member = await WorkspaceMember.findOne({ workspaceId, userId }).lean();
-  if (!member || !can(member.role as Role, 'messages:send')) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { assigneeId: ['Choose a team member who can reply.'] });
+  if (!member || !can(member, 'messages:send')) throw badRequest('VALIDATION_ERROR', 'Some fields are invalid.', { assigneeId: ['Choose a team member who can reply.'] });
 }
 
 /** Opens, parks or resolves a chat (the caller saves it). Resolving records the cycle for reports. */

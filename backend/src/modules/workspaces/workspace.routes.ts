@@ -31,13 +31,16 @@ import { audienceRouter, customFieldRouter, followUpRouter, stageRouter } from '
 import { autoReplyRouter } from '../autoreplies/autoReply.routes.js';
 import { connectionRouter } from '../whatsapp/connection.routes.js';
 import { WorkspaceMember } from './member.model.js';
+import { staffRouter } from '../staff/staff.routes.js';
+import { scheduledRouter } from '../scheduled/scheduled.routes.js';
 import { educationRouter } from '../education/education.routes.js';
 import { practiceRouter } from '../practice/practice.routes.js';
 import { feesRouter } from '../fees/fees.routes.js';
 import { panelRouter } from '../panel/panel.routes.js';
 import { privateFileRouter } from '../panel/privateFile.routes.js';
 import { memberRouter } from './member.routes.js';
-import { PANELS, toPublicWorkspace } from './workspace.model.js';
+import { roleRouter } from './customRole.routes.js';
+import { INSTITUTE_MODES, PANELS, toPublicWorkspace } from './workspace.model.js';
 import { createWorkspace, listUserWorkspaces, workspaceContext } from './workspace.service.js';
 import { sheetsRouter } from '../integrations/sheets.routes.js';
 import { calendarRouter } from '../integrations/calendar.routes.js';
@@ -71,7 +74,7 @@ const workspaceFields = {
   industry: z.string().trim().max(60).nullish(),
 };
 
-const createSchema = z.object({ ...workspaceFields, panel: z.enum(PANELS).default('general') });
+const createSchema = z.object({ ...workspaceFields, panel: z.enum(PANELS).default('general'), mode: z.enum(INSTITUTE_MODES).optional() });
 const updateSchema = z
   .object({ ...workspaceFields, language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'Choose a language.') })
   .partial()
@@ -105,7 +108,7 @@ scoped.get('/', requirePermission('workspace:read'), async (req, res) => {
   const e = await getEntitlements(req.workspace!._id);
   const s = e.subscription;
   res.json({
-    ...workspaceContext(req.workspace!, req.membership!),
+    ...(await workspaceContext(req.workspace!, req.membership!)),
     supportAccess: req.supportAccess ?? false,
     // The day an owner or admin must have an authenticator app, while they have none.
     twoFactorDeadline: req.supportAccess ? null : twoFactorDeadline(req.workspace!, req.membership!, req.user!),
@@ -130,7 +133,7 @@ scoped.patch('/', requirePermission('workspace:update'), async (req, res) => {
     targetId: workspace.id,
     metadata: { before, after: changes },
   });
-  res.json(workspaceContext(workspace, req.membership!));
+  res.json(await workspaceContext(workspace, req.membership!));
 });
 
 scoped.use('/settings', settingsRouter);
@@ -140,6 +143,7 @@ scoped.use('/privacy', privacyRouter);
 scoped.use('/ads-hub', adsHubRouter);
 scoped.use('/social', socialRouter);
 scoped.use('/members', memberRouter);
+scoped.use('/roles', roleRouter);
 scoped.use('/invitations', invitationRouter);
 scoped.use('/audit-logs', auditRouter);
 scoped.use('/whatsapp', connectionRouter);
@@ -184,6 +188,7 @@ scoped.use('/analytics', analyticsRouter);
 // Industry panels.
 const industry = requirePanel('education', 'clinic');
 scoped.use('/education', requirePanel('education'), requirePlanForChanges, educationRouter);
+scoped.use('/staff', requirePanel('education'), requirePlanForChanges, staffRouter);
 scoped.use('/practice', requirePanel('clinic'), requirePlanForChanges, practiceRouter);
 scoped.use('/fees', industry, requirePlanForChanges, feesRouter);
 scoped.use('/panel', industry, requirePlanForChanges, panelRouter);
@@ -191,5 +196,6 @@ scoped.use('/private-files', industry, requirePlanForChanges, privateFileRouter)
 scoped.use('/reports', reportsRouter);
 scoped.use('/dashboard', dashboardRouter);
 scoped.use('/reminders', reminderRouter);
+scoped.use('/scheduled', scheduledRouter);
 scoped.use('/help', helpRouter);
 scoped.use('/assistant', assistantRouter);

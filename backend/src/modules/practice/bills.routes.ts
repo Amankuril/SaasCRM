@@ -6,6 +6,7 @@ import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { audit } from '../audit/audit.service.js';
 import { assertFeature } from '../billing/billing.service.js';
+import { mayDiscount } from '../fees/approvals.js';
 import { toPublicInvoice } from '../fees/fees.routes.js';
 import { createInvoice, dayIn } from '../fees/fees.service.js';
 import { allowed, careTeam, loadPatient } from './access.js';
@@ -32,7 +33,7 @@ billRouter.post('/bills', requirePermission('patients:view'), requirePermission(
   const workspace = req.workspace!;
   await assertFeature(workspace._id, 'fees');
   const trusted = allowed(req, 'fees:manage');
-  if (body.discount && !trusted) throw forbidden('Only a manager or accountant can give a discount.');
+  if (body.discount && !(await mayDiscount(req))) throw forbidden(trusted ? 'A discount needs the approval of the owner or an admin. Save the bill without it, then ask for it there.' : 'Only a manager or accountant can give a discount.');
   const patient = await loadPatient(req, body.patientId);
   if (body.visitId && !(await Visit.exists({ _id: body.visitId, workspaceId: workspace._id, patientId: patient._id }))) throw notFound('Visit not found.');
   const items = await billLines(workspace, body.items, trusted);
@@ -86,7 +87,7 @@ billRouter.post('/packages/sell', requirePermission('patients:manage'), requireP
   const workspace = req.workspace!;
   const workspaceId = workspace._id;
   await assertFeature(workspaceId, 'fees');
-  if (body.discount && !allowed(req, 'fees:manage')) throw forbidden('Only a manager or accountant can give a discount.');
+  if (body.discount && !(await mayDiscount(req))) throw forbidden(allowed(req, 'fees:manage') ? 'A discount needs the approval of the owner or an admin. Sell it without one, then ask for it on the bill.' : 'Only a manager or accountant can give a discount.');
   const patient = await loadPatient(req, body.patientId);
   const plan = await PackagePlan.findOne({ _id: body.planId, workspaceId, active: true }).lean();
   if (!plan) throw notFound('Package not found.');

@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import { Homework, Material, MaterialOpen, Remark, Submission } from '../academics/academics.model.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { AiCall } from '../aicalls/aicalls.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
@@ -14,6 +15,8 @@ import { Message } from '../messages/message.model.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { Patient, PatientPackage, Visit, type PatientDoc } from '../practice/practice.model.js';
 import { RmCall, RmRemark } from '../rmdialer/rm.model.js';
+import { Certificate } from '../certificates/certificate.model.js';
+import { Book, HostelRoll, HostelRoom, HostelStay, Loan, Rider, TransportRoute, Visitor } from '../services/services.model.js';
 import { Testimonial } from '../testimonials/testimonial.model.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { ParentConsent } from './privacy.model.js';
@@ -66,6 +69,7 @@ export class Exporter {
       Enquiry.find(q).sort({ createdAt: 1 }).lean(),
       AiCall.find(q).sort({ createdAt: 1 }).select('+transcript +summary createdAt kind status outcome seconds').lean(),
     ]);
+    const visits = await Visitor.find({ workspaceId: this.id, phone: c.phoneE164 }).sort({ inAt: 1 }).lean();
     const custom = Object.entries((c.customFields ?? {}) as Record<string, unknown>);
     return this.wrap(c.name || c.profileName || c.phoneE164, [
       table('Details', ['Field', 'Value'], [
@@ -84,6 +88,7 @@ export class Exporter {
       table('Orders', ['Number', 'Date', 'Items', 'Total', 'Status', 'Address'], orders.map((o) => [o.number, this.when(o.createdAt), o.items.map((i) => `${i.quantity} x ${i.name}`).join(', '), `${this.money(o.total)} ${o.currency}`, o.status, o.address])),
       table('Forms', ['Time', 'Answers'], forms.map((f) => [this.when(f.submittedAt), text(f.data)])),
       table('Ad forms', ['Time', 'Answers'], [...fbLeads.map((l): Cell[] => [this.when(l.leadCreatedAt ?? l.createdAt), text(l.fieldData)]), ...googleLeads.map((l): Cell[] => [this.when(l.submittedAt), l.fields.map((f) => `${f.name}: ${f.value}`).join(', ')])]),
+      table('Visits to the reception', ['In', 'Out', 'Name', 'To meet', 'Note'], visits.map((v) => [this.when(v.inAt), this.when(v.outAt), v.name, v.toMeet, v.note])),
       table('Course enquiries', ['Date', 'Student', 'Status', 'Note'], enquiries.map((e) => [this.when(e.createdAt), e.studentName, e.status, e.note])),
       { ...table('Linked records', ['Kind', 'Number', 'Name'], [...students.map((s): Cell[] => ['Student', s.number, s.name]), ...patients.map((p): Cell[] => ['Patient', p.number, p.name])]), ...(students.length + patients.length ? { note: 'Export each of them from their own page.' } : {}) },
     ]);
@@ -98,7 +103,13 @@ export class Exporter {
       Enquiry.find({ workspaceId, studentId: s._id }).lean(),
       ParentConsent.find({ workspaceId, studentId: s._id }).sort({ _id: 1 }).lean(),
     ]);
+    const [homework, remarks, opens] = await Promise.all([Submission.find({ workspaceId, studentId: s._id }).sort({ submittedAt: 1 }).lean(), Remark.find({ workspaceId, studentId: s._id }).sort({ createdAt: 1 }).lean(), MaterialOpen.find({ workspaceId, studentId: s._id }).sort({ firstAt: 1 }).lean()]);
+    const [tasks, materials] = await Promise.all([Homework.find({ workspaceId, _id: { $in: homework.map((h) => h.homeworkId) } }).select('title').lean(), Material.find({ workspaceId, _id: { $in: opens.map((o) => o.materialId) } }).select('title').lean()]);
+    const titleOf = (list: { _id: Types.ObjectId; title: string }[], id: Types.ObjectId) => list.find((x) => x._id.equals(id))?.title ?? '';
     const [courses, batches] = await Promise.all([Course.find({ workspaceId, _id: { $in: enrolments.map((e) => e.courseId) } }).select('name').lean(), Batch.find({ workspaceId, _id: { $in: [...enrolments.map((e) => e.batchId), ...attendance.map((a) => a.batchId)] } }).select('name').lean()]);
+    const q = { workspaceId, studentId: s._id };
+    const [rides, loans, stays, roll, certificates] = await Promise.all([Rider.find(q).sort({ from: 1 }).lean(), Loan.find(q).sort({ issuedOn: 1 }).lean(), HostelStay.find(q).sort({ from: 1 }).lean(), HostelRoll.find(q).sort({ day: 1 }).lean(), Certificate.find(q).sort({ number: 1 }).lean()]);
+    const [routes, books, rooms] = await Promise.all([TransportRoute.find({ workspaceId, _id: { $in: rides.map((r) => r.routeId) } }).select('name stops').lean(), Book.find({ workspaceId, _id: { $in: loans.map((l) => l.bookId) } }).select('title').lean(), HostelRoom.find({ workspaceId, _id: { $in: stays.map((x) => x.roomId) } }).select('name').lean()]);
     const nameOf = (list: { _id: Types.ObjectId; name: string }[], id: Types.ObjectId | null | undefined) => list.find((x) => id && x._id.equals(id))?.name ?? '';
     return this.wrap(`${s.name} (Student #${s.number})`, [
       table('Details', ['Field', 'Value'], ([['Name', s.name], ['Number', s.number], ['Parent or guardian', s.guardianName], ['Relation', s.guardianRelation], ['Phone', s.phone ?? ''], ['Date of birth', s.birthDate ?? ''], ['Address', s.address], ['Joined', s.joinedOn], ['Status', s.status]] as Cell[][]).filter((r) => r[1] !== '')),
@@ -106,6 +117,14 @@ export class Exporter {
       table('Courses', ['Course', 'Batch', 'From', 'To', 'Status'], enrolments.map((e) => [nameOf(courses, e.courseId), nameOf(batches, e.batchId), e.startedOn, e.endedOn ?? '', e.status])),
       table('Attendance', ['Day', 'Batch', 'Mark'], attendance.map((a) => [a.day, nameOf(batches, a.batchId), a.marks.find((m) => m.studentId.equals(s._id))?.status ?? ''])),
       table('Tests', ['Day', 'Test', 'Marks', 'Out of'], tests.map((t) => [t.day, t.name, t.results.find((r) => r.studentId.equals(s._id))?.marks ?? 'Absent', t.maxMarks])),
+      table('Homework', ['Handed in', 'Homework', 'Status', 'Marks', 'Text', 'Feedback'], homework.map((h) => [this.when(h.submittedAt), titleOf(tasks, h.homeworkId), h.status, h.marks ?? '', h.text, h.feedback])),
+      table('Study material opened', ['First', 'Last', 'Material', 'Times'], opens.map((o) => [this.when(o.firstAt), this.when(o.lastAt), titleOf(materials, o.materialId), o.times])),
+      table('Remarks', ['Time', 'Remark', 'By'], remarks.map((r) => [this.when(r.createdAt), r.text, r.by])),
+      table('Transport', ['Route', 'Stop', 'From', 'To'], rides.map((r) => [nameOf(routes, r.routeId), routes.find((x) => x._id.equals(r.routeId))?.stops.find((x) => x._id.equals(r.stopId))?.name ?? '', r.from, r.to ?? ''])),
+      table('Library', ['Book', 'Taken', 'Last day', 'Returned', 'Fine', 'Note'], loans.map((l) => [titleOf(books, l.bookId), l.issuedOn, l.dueOn, l.lost ? 'Lost' : (l.returnedOn ?? ''), this.money(l.fine), l.fineNote])),
+      table('Hostel', ['Room', 'From', 'To'], stays.map((x) => [nameOf(rooms, x.roomId), x.from, x.to ?? ''])),
+      table('Hostel roll call', ['Day', 'Mark'], roll.map((r) => [r.day, r.status])),
+      table('Certificates', ['Number', 'Day', 'Certificate', 'Text', 'Cancelled'], certificates.map((c) => [c.number, c.day, c.name, c.text, c.cancelledAt ? c.cancelReason || 'Yes' : ''])),
       table('Enquiries', ['Date', 'Status', 'Note'], enquiries.map((e) => [this.when(e.createdAt), e.status, e.note])),
       table('History and notes', ['Time', 'Kind', 'Text'], s.events.map((e) => [this.when(e.at), e.kind, e.text])),
       ...(await this.bills(s._id)),

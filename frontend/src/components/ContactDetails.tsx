@@ -72,6 +72,14 @@ export function ContactDetails({ contact, compact = false }: { contact: Contact;
             ))}
           </Select>
         </Field>
+        {contact.consent.status === 'opted_out' && (
+          <Field label="What is stopped" htmlFor={`scope-${contact.id}`}>
+            <Select id={`scope-${contact.id}`} disabled={!editable} value={contact.consent.scope ?? 'all'} onChange={(e) => save.mutate({ consentStatus: 'opted_out', consentScope: e.target.value })}>
+              <option value="offers">Offers only</option>
+              <option value="all">Every automatic message</option>
+            </Select>
+          </Field>
+        )}
         {members.data && (
           <Field label="Owner" htmlFor={`owner-${contact.id}`}>
             <Select id={`owner-${contact.id}`} disabled={!editable} value={contact.ownerId ?? ''} onChange={(e) => save.mutate({ ownerId: e.target.value || null })}>

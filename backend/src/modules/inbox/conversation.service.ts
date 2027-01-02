@@ -67,7 +67,7 @@ export function notify(workspaceId: Types.ObjectId, conversationId: Types.Object
 // Agents see unassigned conversations and the ones assigned to them.
 
 export function canViewAll(membership: MemberDoc): boolean {
-  return can(membership.role as Role, 'conversations:view_all');
+  return can(membership, 'conversations:view_all');
 }
 
 export function visibilityFilter(membership: MemberDoc) {

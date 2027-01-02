@@ -167,7 +167,7 @@ async function uploadWithProgress<T>(path: string, file: File | Blob, onProgress
 }
 
 /** Authenticated file download (e.g. CSV export) that saves via a temporary link. */
-async function download(path: string, fallbackName: string): Promise<void> {
+async function fetchFile(path: string): Promise<Response> {
   const go = () => fetch(`/api${path}`, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}, credentials: 'include' });
   let res = await go();
   if (res.status === 401 && (await refreshAccessToken())) res = await go();
@@ -175,6 +175,20 @@ async function download(path: string, fallbackName: string): Promise<void> {
     const data = await res.json().catch(() => null);
     throw new ApiError(res.status, data?.error?.code ?? 'UNKNOWN', data?.error?.message ?? 'Download failed.');
   }
+  return res;
+}
+/** A private picture as a data: address, for <img>. */
+async function dataUrl(path: string): Promise<string> {
+  const blob = await (await fetchFile(path)).blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the picture.'));
+    reader.readAsDataURL(blob);
+  });
+}
+async function download(path: string, fallbackName: string): Promise<void> {
+  const res = await fetchFile(path);
   const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
@@ -193,14 +207,15 @@ export const api = {
   /** Same as upload, with an upload-progress callback (0..1). */
   uploadWithProgress,
   download,
+  dataUrl,
 };
 
 // ---- Shared API types ----
 
 export type Panel = 'general' | 'education' | 'clinic';
-export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant';
+export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant' | 'principal' | 'admission_manager' | 'front_desk' | 'transport_manager' | 'librarian';
 /** Every role; a workspace offers only those of its panel (PANEL_ROLES). */
-export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant'];
+export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk', 'transport_manager', 'librarian'];
 
 export type Permission =
   | 'workspace:read'
@@ -234,10 +249,26 @@ export type Permission =
   | 'fees:view'
   | 'fees:link'
   | 'fees:manage'
+  | 'finance:view'
+  | 'fees:approve'
+  | 'staff:view'
+  | 'staff:manage'
+  | 'salary:manage'
+  | 'recordings:view'
   | 'students:view'
   | 'students:manage'
+  | 'students:archive'
+  | 'students:import'
+  | 'students:export'
+  | 'admissions:approve'
   | 'batches:manage'
   | 'attendance:mark'
+  | 'insights:view'
+  | 'certificates:manage'
+  | 'visitors:manage'
+  | 'transport:manage'
+  | 'library:manage'
+  | 'hostel:manage'
   | 'patients:view'
   | 'patients:manage'
   | 'clinical:view'
@@ -259,6 +290,32 @@ export interface User {
 
 export type WorkspaceStatus = 'setup' | 'active' | 'suspended';
 
+/** Parts of a school that not every institute has. */
+export type ServiceKey = 'reception' | 'transport' | 'library' | 'hostel';
+/** How an education workspace works: wording, layout and the institute's own details. */
+export interface Institute {
+  mode: 'coaching' | 'school';
+  /** The institute layout (hover sidebar, role dashboards). */
+  newUi: boolean;
+  showCatalog: boolean;
+  requirePayment: boolean;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  workingDays: number[];
+  years: { id: string; name: string; start: string; end: string; current: boolean }[];
+  departments: string[];
+  terms: { id: string; name: string; start: string; end: string }[];
+  /** From the highest to the lowest; the last one starts at 0 percent. */
+  grades: { name: string; from: number }[];
+  passPercent: number;
+  /** Families can sign in to their own page. */
+  portal: boolean;
+  services: Record<ServiceKey, boolean>;
+  library: { days: number; finePerDay: number; max: number };
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -274,6 +331,8 @@ export interface Workspace {
   logoUrl: string | null;
   /** Language new message templates start with. */
   language: string;
+  /** Null outside education. */
+  institute?: Institute | null;
 }
 
 export interface WorkspaceSummary extends Workspace {
@@ -284,7 +343,7 @@ export interface WorkspaceSummary extends Workspace {
 
 export interface WorkspaceContextPayload {
   workspace: Workspace;
-  membership: { id: string; role: Role; permissions: Permission[] };
+  membership: { id: string; role: Role; /** Name of a custom role; `role` is then the one it is based on. */ roleName?: string | null; permissions: Permission[]; /** Empty: all branches. */ branchIds?: string[] };
   subscription: SubscriptionSummary;
   /** A platform admin inside a business they are not a member of. */
   supportAccess?: boolean;
@@ -595,7 +654,7 @@ export interface Contact {
   lifecycleStage: LifecycleStage;
   ownerId: string | null;
   customFields: Record<string, string>;
-  consent: { status: ConsentStatus; source: string | null; updatedAt: string | null };
+  consent: { status: ConsentStatus; source: string | null; updatedAt: string | null; /** Opted out of offers only, or of everything. */ scope?: 'offers' | 'all' | null };
   source: string | null;
   attribution: { source: ChatSource; campaignId: string | null; campaignName: string | null; adTitle: string | null; at: string | null } | null;
   lastInboundAt: string | null;
@@ -1176,7 +1235,10 @@ export interface AutoReply {
 }
 
 export interface TryResult {
-  outcome: 'auto_reply' | 'flow' | 'ai' | 'none';
+  outcome: 'auto_reply' | 'flow' | 'ai' | 'parent_word' | 'none';
+  /** With parent_word: the built-in keyword that answers. */
+  word?: string;
+  label?: string;
   matchedBy?: string | null;
   matchedKeyword?: string | null;
   autoReply: AutoReply | null;
@@ -1310,6 +1372,8 @@ export interface Appointment {
   reply?: 'confirmed' | 'cancelled' | 'reschedule' | null;
   rescheduledFrom?: string | null;
   reminders?: { key: string; templateId: string | null }[] | null;
+  history?: { at: string; kind: 'booked' | 'rescheduled' | 'cancelled' | 'status'; from: string | null; to: string | null; status: AppointmentStatus | null; by: string | null }[];
+  payment?: { status: string; amount: number; currency: string } | null;
 }
 
 export type ReminderStepKind = 'booked' | 'rescheduled' | 'cancelled' | 'before';

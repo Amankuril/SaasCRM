@@ -48,6 +48,9 @@ const reminderLogSchema = new Schema(
     startAt: { type: Date, required: true },
     status: { type: String, enum: ['queued', 'skipped', 'failed'], default: 'queued' },
     reason: { type: String, default: '', maxlength: 300 },
+    attempts: { type: Number, default: 1 },
+    /** A failed reminder is tried again then; null = no more tries. */
+    retryAt: { type: Date, default: null },
     /** Delivery status is read from this message. */
     messageId: { type: Schema.Types.ObjectId, default: null },
   },
@@ -56,8 +59,10 @@ const reminderLogSchema = new Schema(
 reminderLogSchema.plugin(tenantScoped);
 reminderLogSchema.index({ workspaceId: 1, appointmentId: 1, dedupe: 1 }, { unique: true });
 reminderLogSchema.index({ workspaceId: 1, createdAt: -1 });
+reminderLogSchema.index({ retryAt: 1 }, { partialFilterExpression: { retryAt: { $type: 'date' } } });
 
 export type ReminderStep = InferSchemaType<typeof stepSchema>;
+export type ReminderLogDoc = HydratedDocument<InferSchemaType<typeof reminderLogSchema>>;
 export type ReminderFlowDoc = HydratedDocument<InferSchemaType<typeof reminderFlowSchema>>;
 export const ReminderFlow = model('ReminderFlow', reminderFlowSchema);
 export const ReminderLog = model('ReminderLog', reminderLogSchema);

@@ -20,7 +20,7 @@ async function subject(req: Request, path: unknown, id: unknown) {
   const kind = KINDS[path as keyof typeof KINDS];
   const ws = req.workspace!;
   if (!kind || ws.panel !== kind.panel) throw notFound('Not found.');
-  if (!can(req.membership!.role as Role, kind.needs)) throw forbidden();
+  if (!can(req.membership!, kind.needs)) throw forbidden();
   const q = { _id: objectId(id, 'Person'), workspaceId: ws._id };
   if (!(kind.type === 'student' ? await Student.exists(q) : await Patient.exists(q))) throw notFound('Person not found.');
   return { workspaceId: ws._id, subjectType: kind.type, subjectId: q._id };

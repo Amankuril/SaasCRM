@@ -23,6 +23,7 @@ import { CommerceSettings, ORDER_STATUSES, Order, Product, UPDATE_KEYS, type Com
 import { handleAutopayEvent } from '../collections/autopay.service.js';
 import { feeLinkPaid } from '../fees/fees.service.js';
 import { currencyDigits, toMinor } from './money.js';
+import { bookingLinkPaid } from '../appointments/bookingPayment.service.js';
 import { DEFAULT_UPDATES, createOrder, markPaid, orderLabel, sendPaymentLink, setStatus, updateTemplateProblem } from './order.service.js';
 import { checkKeys, verifyWebhook } from './payments.js';
 
@@ -171,7 +172,7 @@ catalogRouter.post('/images', manage, express.raw({ type: ['image/jpeg', 'image/
 
 async function settingsView(req: Request, s: CommerceSettingsDoc) {
   const workspaceId = req.workspace!._id;
-  const manages = can(req.membership!.role as Role, 'catalog:manage');
+  const manages = can(req.membership!, 'catalog:manage');
   const [conn, products, failed, waiting] = await Promise.all([
     getConnection(workspaceId),
     Product.countDocuments({ workspaceId, deletedAt: null }),
@@ -220,7 +221,7 @@ catalogRouter.patch('/settings', manage, async (req, res) => {
   if (online === 'link' && !(body.paymentLink ?? s.paymentLink)) throw invalid({ paymentLink: ['Paste your payment link.'] });
   if (body.razorpayKeyId !== undefined || razorpaySecret || body.online === 'razorpay') {
     // Keys belong to the owner and admins, like every other money setting.
-    if (!can(req.membership!.role as Role, 'workspace:update')) throw new AppError(403, 'FORBIDDEN', 'Only the owner or an admin can change payment keys.');
+    if (!can(req.membership!, 'workspace:update')) throw new AppError(403, 'FORBIDDEN', 'Only the owner or an admin can change payment keys.');
     const keyId = body.razorpayKeyId ?? s.razorpayKeyId;
     const keySecret = razorpaySecret || (s.razorpaySecretEnc ? decryptSecret(s.razorpaySecretEnc) : '');
     if (online === 'razorpay') {
@@ -440,7 +441,7 @@ commerceWebhookRouter.post('/commerce/razorpay/:workspaceId', express.raw({ type
   if (body.event === 'payment_link.paid' && linkId) {
     const order = await Order.findOne({ workspaceId, 'payment.linkId': linkId }).select('_id').lean();
     if (order) await markPaid(workspaceId, order._id, body.payload?.payment?.entity?.id ?? null, null);
-    else await feeLinkPaid(workspaceId, linkId, body.payload?.payment?.entity?.id ?? null);
+    else if (!(await feeLinkPaid(workspaceId, linkId, body.payload?.payment?.entity?.id ?? null))) await bookingLinkPaid(workspaceId, linkId, body.payload?.payment?.entity?.id ?? null);
   } else await handleAutopayEvent(workspaceId, body);
   res.json({ ok: true });
 });

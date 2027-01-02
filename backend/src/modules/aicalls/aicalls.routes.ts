@@ -55,7 +55,7 @@ async function settingsView(req: Request) {
   const ws = req.workspace!;
   const [a, plan] = await Promise.all([accountOf(ws), getEntitlements(ws._id)]);
   const used = await spending(ws);
-  const manages = can(roleOf(req), 'calling:manage');
+  const manages = can(req.membership!, 'calling:manage');
   const panel = ws.panel ?? 'general';
   return {
     included: plan.features.aiCalls && plan.access,
@@ -311,7 +311,7 @@ aiCallsRouter.get('/calls', view, async (req, res) => {
 
 aiCallsRouter.get('/calls/:id', view, async (req, res) => {
   const mine = await scope(req);
-  const full = can(roleOf(req), 'calling:manage');
+  const full = can(req.membership!, 'calling:manage');
   const c = await AiCall.findOne({ $and: [mine], workspaceId: req.workspace!._id, _id: objectId(req.params.id, 'Call') }).select('+transcript +summary');
   if (!c) throw notFound('Call not found.');
   if (full && c.transcript) await audit(req, { workspaceId: req.workspace!._id, action: 'ai_calls.transcript_opened', targetType: 'ai_call', targetId: c.id as string });

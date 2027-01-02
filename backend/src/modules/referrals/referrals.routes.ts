@@ -66,7 +66,7 @@ referralRouter.get('/report', requirePermission('batches:manage'), async (req, r
   const education = ws.panel === 'education';
   if (!education && ws.panel !== 'clinic') throw notFound('Not found.');
   const rows = await (education ? educationReferrals : clinicReferrals)(workspaceId, from, to, ws.timezone);
-  const money = can(roleOf(req), 'fees:view');
+  const money = can(req.membership!, 'fees:view');
   const who = { workspaceId, _id: { $in: rows.map((r) => r.by) } };
   const [names, payments] = await Promise.all([
     education ? Student.find(who).select('name number').lean() : Patient.find(who).select('name number').lean(),
