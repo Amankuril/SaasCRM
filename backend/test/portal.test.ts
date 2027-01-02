@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Contact } from '../src/modules/contacts/contact.model.js';
 import { Student } from '../src/modules/education/education.model.js';
+import { Conversation } from '../src/modules/inbox/conversation.model.js';
+import { Message } from '../src/modules/messages/message.model.js';
 import { EventGuest } from '../src/modules/events/event.model.js';
 import { MaterialOpen, Submission } from '../src/modules/academics/academics.model.js';
 import { addDays } from '../src/modules/reminders/schedule.js';
@@ -59,6 +61,19 @@ describe('signing in', () => {
     const once = code();
     await api().post(at('/login')).send({ phone: other.phone, code: once }).expect(200);
     await api().post(at('/login')).send({ phone: other.phone, code: once }).expect(400);
+  });
+
+  it('hides the code from the team, also in the inbox', async () => {
+    const s = await i.student(await i.batch(), 'Asha');
+    await ask(s.phone).expect(200);
+    const right = code();
+    expect(right).toMatch(/^\d{6}$/);
+    const saved = (await Message.find({ workspaceId: i.ws }).sort({ createdAt: -1 }).lean())[0]!.content as Record<string, unknown>;
+    expect(saved.text).toContain('•••••• is your code');
+    expect(saved.sealed).toBeUndefined();
+    const chat = await Conversation.findOne({ workspaceId: i.ws }).sort({ lastMessageAt: -1 }).lean();
+    expect(chat!.lastMessagePreview).toContain('••••••');
+    await api().post(at('/login')).send({ phone: s.phone, code: right }).expect(200);
   });
 
   it('does not take a staff login, a booking key or nothing', async () => {

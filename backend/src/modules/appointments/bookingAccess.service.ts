@@ -95,12 +95,12 @@ export async function sendCode(ws: WorkspaceDoc, phone: string, lang: BookingLan
   try {
     const key = `booking-code:${row.id as string}`;
     if (isInServiceWindow(contact)) {
-      await queueOutboundMessage(ws, null, { to: phone, type: 'text', text: door.text(lang, code, ws.name) }, key, { source: 'chatbot' });
+      await queueOutboundMessage(ws, null, { to: phone, type: 'text', text: door.text(lang, code, ws.name) }, key, { source: 'chatbot', hide: code });
       return;
     }
     const templates = await MessageTemplate.find({ workspaceId, status: 'APPROVED', category: 'AUTHENTICATION' }).sort({ updatedAt: -1 }).limit(20);
     const template = templates.find((t) => !t.notSyncedSince && sendRequirements(t.components as TemplateComponent[]).otp);
-    if (template) await queueOutboundMessage(ws, null, { to: phone, type: 'template', templateId: template.id as string, extras: { otpCode: code } }, key, { source: 'chatbot' });
+    if (template) await queueOutboundMessage(ws, null, { to: phone, type: 'template', templateId: template.id as string, extras: { otpCode: code } }, key, { source: 'chatbot', hide: code });
     else logger.info({ workspaceId: String(workspaceId) }, 'No approved authentication template: the code could not be sent');
   } catch (err) {
     // The page always says the same, so nobody can find out which numbers are customers.

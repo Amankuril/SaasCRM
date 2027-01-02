@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { decryptSecret, encryptSecret } from '../../lib/crypto.js';
 import { AppError, badRequest, conflict } from '../../lib/errors.js';
 import type { JobContext } from '../../jobs/queue.js';
 import { enqueue } from '../../jobs/queue.js';
@@ -46,6 +47,20 @@ export interface SendOptions {
   purpose?: Purpose;
   /** Defaults to `inbox` when a person sends it, else `chatbot` (automations, AI, forms). */
   source?: MessageSource;
+  /** A login code in the message. Only the customer may read it: the team, exports and webhooks see dots. */
+  hide?: string;
+}
+
+/** What is stored: dots for the code, and the real message encrypted until it is sent. */
+function sealed(content: Record<string, unknown>, code: string): Record<string, unknown> {
+  const real = JSON.stringify(content);
+  return { ...(JSON.parse(real.replaceAll(code, '••••••')) as Record<string, unknown>), sealed: encryptSecret(real) };
+}
+function unseal(message: MessageDoc) {
+  const content = message.content as Record<string, unknown>;
+  if (!content.sealed) return;
+  const { sealed: _sealed, ...rest } = content;
+  message.set('content', rest);
 }
 
 /**
@@ -113,6 +128,8 @@ export async function queueOutboundMessage(
     if (template.category === 'MARKETING' && refuses(contact, 'offer')) throw new AppError(422, 'CONTACT_OPTED_OUT', 'This contact asked for no more offers, and this is a marketing template.');
     content = buildTemplateContent(template, input.headerParams ?? [], input.bodyParams ?? [], input.buttonParams ?? [], input.extras ?? {});
   }
+
+  if (options.hide) content = sealed(content, options.hide);
 
   // Counts against the plan's message allowance (accepted sends, not deliveries).
   await consume(workspace._id, 'messages');
@@ -255,6 +272,7 @@ export async function processSendJob(data: { workspaceId: string; messageId: str
 
   const fail = async (code: string, title: string, text: string) => {
     message.set({ status: 'failed', failedAt: new Date(), error: { code, title, message: text } });
+    unseal(message);
     await message.save();
     await syncCampaignRecipient(message);
     await syncReminder(message);
@@ -269,7 +287,8 @@ export async function processSendJob(data: { workspaceId: string; messageId: str
   const contact = await Contact.findOne({ _id: message.contactId, workspaceId: message.workspaceId });
   if (!contact) return fail('CONTACT_MISSING', 'Contact missing', 'The recipient contact no longer exists.');
 
-  const content = message.content as Record<string, unknown>;
+  const stored = message.content as Record<string, unknown>;
+  const content = typeof stored.sealed === 'string' ? (JSON.parse(decryptSecret(stored.sealed)) as Record<string, unknown>) : stored;
   const interactive = { body: String(content.text), header: (content.header as string) || undefined, footer: (content.footer as string) || undefined };
   const outbound: OutboundMessage =
     message.type === 'text'
@@ -345,6 +364,7 @@ export async function processSendJob(data: { workspaceId: string; messageId: str
   try {
     const { providerMessageId } = await whatsappProvider().sendMessage(credentialsOf(conn), outbound);
     message.set({ status: 'submitted', providerMessageId, submittedAt: new Date(), error: null });
+    unseal(message);
     await message.save();
     await syncCampaignRecipient(message);
     await Contact.updateOne({ _id: contact._id, workspaceId: contact.workspaceId }, { lastOutboundAt: new Date() });
