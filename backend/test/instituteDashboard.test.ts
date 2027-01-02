@@ -45,8 +45,10 @@ afterEach(() => void vi.useRealTimers());
 describe('dashboard dates', () => {
   it('gives the sample numbers for today, the last 7 days and one day', async () => {
     const c = await course();
-    await enquiries('2026-12-31', 2);
-    await enquiries('2026-12-28', 3);
+    await enquiries('2026-12-31', 1);
+    await enquiries('2026-12-31', 1, { status: 'admitted', stage: 'admitted', closedAt: at('2026-12-31') });
+    await enquiries('2026-12-28', 2);
+    await enquiries('2026-12-28', 1, { status: 'admitted', stage: 'admitted', closedAt: at('2026-12-28') });
     await enquiries('2026-12-26', 1);
     await enquiries('2026-12-24', 4);
     await student(c, null, '2026-12-31');
@@ -71,7 +73,15 @@ describe('dashboard dates', () => {
     expect(week.chart.rows.map((r: { enquiries: number }) => r.enquiries)).toEqual([0, 1, 0, 3, 0, 0, 2]);
     expect(row(await board('?from=2026-12-28&to=2026-12-28'))).toEqual([3, 1, 33, 3000_00, 500_00, 2500_00, 25]);
     expect(row(await board('?from=2026-12-27&to=2026-12-27'))).toEqual([0, 0, 0, 0, 0, 0, 0]);
-    expect(week.admissions.sources).toEqual([{ source: 'instagram_ad', enquiries: 6, admitted: 0 }]);
+    expect(week.admissions.sources).toEqual([{ source: 'instagram_ad', enquiries: 6, admitted: 2 }]);
+  });
+
+  it('never shows more than 100% when students join without an enquiry', async () => {
+    const c = await course();
+    await enquiries('2026-12-31', 1, { status: 'admitted', stage: 'admitted', closedAt: at('2026-12-31') });
+    await student(c, null, '2026-12-31');
+    await student(c, null, '2026-12-31');
+    expect((await board()).period).toMatchObject({ enquiries: { now: 1 }, admissions: { now: 2 }, conversion: { now: 100 } });
   });
 
   it('refuses days to come and turned-around ranges', async () => {

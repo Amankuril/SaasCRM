@@ -90,8 +90,9 @@ export async function counts(req: Request, s: Scope, p: Period, employees: strin
   const at = span(p, s.tz);
   const leads = has(req, 'students:manage');
   const marks = has(req, 'attendance:mark') || leads;
-  const [enquiries, admissions, money, attendance, calls, messages] = await Promise.all([
+  const [enquiries, admitted, admissions, money, attendance, calls, messages] = await Promise.all([
     leads ? Enquiry.countDocuments({ ...s.enquiry, createdAt: at }) : null,
+    leads ? Enquiry.countDocuments({ ...s.enquiry, createdAt: at, status: 'admitted' }) : null,
     leads || has(req, 'finance:view') || marks ? Student.countDocuments({ ...s.student, joinedOn: days(p) }) : null,
     has(req, 'finance:view') ? FeePayment.aggregate<{ collected: number; refunded: number }>([{ $match: { ...s.payment, day: days(p) } }, { $group: { _id: null, collected, refunded } }]) : null,
     marks ? Attendance.aggregate<{ _id: string; n: number }>([{ $match: { workspaceId, batchId: { $in: s.batchIds }, day: days(p) } }, { $unwind: '$marks' }, ...(s.studentIds ? [{ $match: { 'marks.studentId': { $in: s.studentIds } } }] : []), { $group: { _id: '$marks.status', n: { $sum: 1 } } }]) : null,
@@ -107,7 +108,8 @@ export async function counts(req: Request, s: Scope, p: Period, employees: strin
   return {
     enquiries,
     admissions,
-    conversion: enquiries === null || admissions === null ? null : pct(admissions, enquiries),
+    /** Of the enquiries of these days, as in the reports: a student added without an enquiry is no conversion. */
+    conversion: enquiries === null || admitted === null ? null : pct(admitted, enquiries),
     collected: money ? inMoney : null,
     refunds: money ? outMoney : null,
     net: money ? inMoney - outMoney : null,
