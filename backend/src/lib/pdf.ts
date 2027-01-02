@@ -1,5 +1,5 @@
 /**
- * A small PDF writer for receipts: one A4 page, the built-in Helvetica font, text and lines. No library.
+ * A small PDF writer for receipts, report cards and tables: A4 pages, the built-in Helvetica font, text and lines. No library.
  * Helvetica has Latin letters only, so Hindi is written in Latin letters and ₹ as "Rs".
  */
 export interface PdfText {
@@ -10,14 +10,16 @@ export interface PdfText {
   size?: number;
   bold?: boolean;
   grey?: boolean;
+  /** 0 = the first page. */
+  page?: number;
 }
 export interface PdfLine {
   y: number;
   from?: number;
   to?: number;
+  page?: number;
 }
-const WIDTH = 595;
-const HEIGHT = 842;
+const A4 = { width: 595, height: 842 };
 
 const CONSONANTS: Record<string, string> = { क: 'k', ख: 'kh', ग: 'g', घ: 'gh', ङ: 'n', च: 'ch', छ: 'chh', ज: 'j', झ: 'jh', ञ: 'n', ट: 't', ठ: 'th', ड: 'd', ढ: 'dh', ण: 'n', त: 't', थ: 'th', द: 'd', ध: 'dh', न: 'n', प: 'p', फ: 'ph', ब: 'b', भ: 'bh', म: 'm', य: 'y', र: 'r', ल: 'l', व: 'v', श: 'sh', ष: 'sh', स: 's', ह: 'h', ळ: 'l' };
 const VOWELS: Record<string, string> = { अ: 'a', आ: 'aa', इ: 'i', ई: 'ee', उ: 'u', ऊ: 'oo', ऋ: 'ri', ए: 'e', ऐ: 'ai', ओ: 'o', औ: 'au', ऑ: 'o' };
@@ -62,20 +64,27 @@ export function wrap(text: string, width: number, size = 10): string[] {
   return lines;
 }
 
-export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = []): Buffer {
-  const draw = [
-    ...lines.map((l) => `0.8 G 0.7 w ${l.from ?? 50} ${HEIGHT - l.y} m ${l.to ?? WIDTH - 50} ${HEIGHT - l.y} l S`),
-    ...texts.map((t) => `BT ${t.grey ? '0.4' : '0.1'} g /${t.bold ? 'F2' : 'F1'} ${t.size ?? 10} Tf ${t.x} ${HEIGHT - t.y} Td (${encode(t.text)}) Tj ET`),
-  ].join('\n');
+export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [], landscape = false): Buffer {
+  const [width, height] = landscape ? [A4.height, A4.width] : [A4.width, A4.height];
+  const pages = 1 + [...texts, ...lines].reduce((n, x) => Math.max(n, x.page ?? 0), 0);
+  const draw = (page: number) =>
+    [
+      ...lines.filter((l) => (l.page ?? 0) === page).map((l) => `0.8 G 0.7 w ${l.from ?? 50} ${height - l.y} m ${l.to ?? width - 50} ${height - l.y} l S`),
+      ...texts.filter((t) => (t.page ?? 0) === page).map((t) => `BT ${t.grey ? '0.4' : '0.1'} g /${t.bold ? 'F2' : 'F1'} ${t.size ?? 10} Tf ${t.x} ${height - t.y} Td (${encode(t.text)}) Tj ET`),
+    ].join('\n');
   const font = (name: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`;
+  // 1 catalog, 2 pages, 3 and 4 fonts, 5 info, then each page with its contents.
+  const all = Array.from({ length: pages }, (_, i) => i);
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${WIDTH} ${HEIGHT}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`,
+    `<< /Type /Pages /Kids [${all.map((i) => `${6 + i * 2} 0 R`).join(' ')}] /Count ${pages} >>`,
     font('Helvetica'),
     font('Helvetica-Bold'),
-    `<< /Length ${Buffer.byteLength(draw, 'latin1')} >>\nstream\n${draw}\nendstream`,
     `<< /Title (${encode(title)}) >>`,
+    ...all.flatMap((i) => {
+      const body = draw(i);
+      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R >>`, `<< /Length ${Buffer.byteLength(body, 'latin1')} >>\nstream\n${body}\nendstream`];
+    }),
   ];
   let out = '%PDF-1.4\n';
   const at: number[] = [];
@@ -84,6 +93,63 @@ export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [])
     out += `${i + 1} 0 obj\n${o}\nendobj\n`;
   });
   const xref = Buffer.byteLength(out, 'latin1');
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, 'latin1');
+}
+
+export interface PdfTable {
+  title: string;
+  columns: string[];
+  rows: (string | number | null)[][];
+}
+/** Tables over as many landscape pages as they need, with the column names on top of each. Long cells are cut. */
+export function tablesPdf(title: string, subtitle: string, tables: PdfTable[]): Buffer {
+  const [left, right, bottom] = [40, A4.height - 40, A4.width - 40];
+  const texts: PdfText[] = [];
+  const lines: PdfLine[] = [];
+  let page = 0;
+  let y = 48;
+  const put = (x: number, text: string, size = 9, more: Partial<PdfText> = {}) => texts.push({ x, y, text, size, page, ...more });
+  put(left, title, 15, { bold: true });
+  y += 16;
+  put(left, subtitle, 9, { grey: true });
+  y += 24;
+  for (const t of tables) {
+    // Width by the longest value, but no column may push the others out.
+    const need = t.columns.map((c, i) => Math.min(40, Math.max(c.length, 4, ...t.rows.slice(0, 2000).map((r) => String(r[i] ?? '').length))) + 2);
+    const unit = (right - left) / need.reduce((a, b) => a + b, 0);
+    const at = need.map((_, i) => left + unit * need.slice(0, i).reduce((a, b) => a + b, 0));
+    const cut = (v: unknown, i: number) => {
+      const max = Math.max(3, Math.floor((need[i]! * unit - 4) / (8 * 0.52)));
+      const s = String(v ?? '');
+      return s.length > max ? `${s.slice(0, max - 2)}..` : s;
+    };
+    const head = () => {
+      t.columns.forEach((c, i) => put(at[i]!, cut(c, i), 8, { bold: true }));
+      lines.push({ y: y + 5, from: left, to: right, page });
+      y += 17;
+    };
+    if (y > bottom - 60) {
+      page++;
+      y = 48;
+    }
+    put(left, t.title, 11, { bold: true });
+    y += 18;
+    head();
+    if (!t.rows.length) {
+      put(left, 'Nothing in this period.', 8, { grey: true });
+      y += 14;
+    }
+    for (const r of t.rows) {
+      if (y > bottom) {
+        page++;
+        y = 48;
+        head();
+      }
+      r.forEach((v, i) => put(at[i]!, cut(v, i), 8));
+      y += 13;
+    }
+    y += 16;
+  }
+  return writePdf(title, texts, lines, true);
 }

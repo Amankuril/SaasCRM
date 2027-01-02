@@ -25,6 +25,16 @@ const instituteSchema = new Schema(
     website: { type: String, trim: true, maxlength: 300, default: '' },
     /** 0 = Sunday. */
     workingDays: { type: [Number], default: [1, 2, 3, 4, 5, 6] },
+    /** Departments or faculties; a course can belong to one. */
+    departments: { type: [String], default: [] },
+    /** Terms or semesters. Dates are YYYY-MM-DD. */
+    terms: { type: [new Schema({ name: { type: String, required: true, maxlength: 40 }, start: { type: String, required: true }, end: { type: String, required: true } })], default: [] },
+    /** Grades from the highest down: a percentage of `from` or more gets the grade. Empty = DEFAULT_GRADES. */
+    grades: { type: [new Schema({ name: { type: String, required: true, maxlength: 10 }, from: { type: Number, required: true, min: 0, max: 100 } }, { _id: false })], default: [] },
+    /** Needed in each paper that has no pass marks of its own. */
+    passPercent: { type: Number, default: 33, min: 0, max: 100 },
+    /** Families can log in with their number and see their own children. Off until switched on. */
+    portal: { type: Boolean, default: false },
     /** Academic years or sessions. Dates are YYYY-MM-DD. */
     years: { type: [new Schema({ name: { type: String, required: true, maxlength: 40 }, start: { type: String, required: true }, end: { type: String, required: true }, current: { type: Boolean, default: false } })], default: [] },
   },
@@ -63,6 +73,15 @@ const workspaceSchema = new Schema(
 export type WorkspaceDoc = HydratedDocument<InferSchemaType<typeof workspaceSchema>>;
 export const Workspace = model('Workspace', workspaceSchema);
 
+export const DEFAULT_GRADES = [
+  { name: 'A+', from: 90 },
+  { name: 'A', from: 80 },
+  { name: 'B+', from: 70 },
+  { name: 'B', from: 60 },
+  { name: 'C', from: 50 },
+  { name: 'D', from: 33 },
+  { name: 'E', from: 0 },
+];
 export function instituteOf(ws: Pick<WorkspaceDoc, 'institute'>) {
   const i = ws.institute;
   return {
@@ -75,6 +94,11 @@ export function instituteOf(ws: Pick<WorkspaceDoc, 'institute'>) {
     email: i?.email ?? '',
     website: i?.website ?? '',
     workingDays: [...(i?.workingDays ?? [1, 2, 3, 4, 5, 6])],
+    departments: [...(i?.departments ?? [])],
+    terms: (i?.terms ?? []).map((t) => ({ id: String(t._id), name: t.name, start: t.start, end: t.end })),
+    grades: i?.grades?.length ? i.grades.map((g) => ({ name: g.name, from: g.from })) : DEFAULT_GRADES.map((g) => ({ ...g })),
+    passPercent: i?.passPercent ?? 33,
+    portal: i?.portal ?? false,
     years: (i?.years ?? []).map((y) => ({ id: String(y._id), name: y.name, start: y.start, end: y.end, current: y.current })),
   };
 }

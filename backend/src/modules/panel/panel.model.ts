@@ -23,12 +23,15 @@ const privateFileSchema = new Schema(
     workspaceId: workspaceIdField,
     gridId: { type: Schema.Types.ObjectId, required: true },
     // clinical files (prescriptions, reports) need clinical:view.
-    scope: { type: String, enum: ['student', 'patient', 'clinical', 'staff'], required: true },
+    // academic: study material, homework and notices (ownerId is that record); homework: what a student handed in.
+    scope: { type: String, enum: ['student', 'patient', 'clinical', 'staff', 'academic', 'homework'], required: true },
     /** The student or patient it belongs to. */
     ownerId: { type: Schema.Types.ObjectId, required: true },
     /** Clinic: the visit it was added in. */
     visitId: { type: Schema.Types.ObjectId, default: null },
     label: { type: String, trim: true, maxlength: 100, default: '' },
+    /** A student document (a certificate, for example) the family may open in the portal. */
+    shared: { type: Boolean, default: false },
     name: { type: String, required: true },
     mimeType: { type: String, required: true },
     size: { type: Number, required: true },

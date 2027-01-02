@@ -9,7 +9,8 @@ import { addDays, parseDate } from '../../reminders/schedule.js';
 import { canAssignRole, rolesFor, type Role } from '../../roles.js';
 import { CustomRole } from '../../workspaces/customRole.model.js';
 import { WorkspaceMember } from '../../workspaces/member.model.js';
-import { batchScope, studentScope, today } from '../access.js';
+import { Subject } from '../../academics/academics.model.js';
+import { batchScope, studentScope, staffWith, today } from '../access.js';
 import { Attendance, Batch, Course, ENQUIRY_SOURCES, Enquiry, Enrolment, Student, Test } from '../education.model.js';
 import { EduImportRow, type ImportDoc, type ImportRowDoc } from './import.model.js';
 import { KINDS, type FieldDef } from './kinds.js';
@@ -57,6 +58,17 @@ function read(field: FieldDef, raw: string, country: string): { value: string | 
       return GENDER[key(s)] ? { value: GENDER[key(s)]! } : { value: s, problem: 'Write Male, Female or Other.' };
     case 'status':
       return STATUS[key(s)] ? { value: STATUS[key(s)]! } : { value: s, problem: 'Write P, A, L (late), H (half day) or LV (leave).' };
+    case 'weekday': {
+      const d = /^[a-z]{3}/.exec(key(s))?.[0];
+      const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(d ?? '');
+      return n >= 0 ? { value: n } : { value: s, problem: 'Write the day, for example Monday.' };
+    }
+    case 'time': {
+      const m = /^(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*(am|pm)?$/.exec(key(s).replace(/\./g, (x, i: number, all: string) => (/[ap]/.test(all[i - 1] ?? '') || all[i - 1] === 'm' ? '' : x)));
+      const h = m ? (m[3] ? (Number(m[1]) % 12) + (m[3] === 'pm' ? 12 : 0) : Number(m[1])) : 99;
+      const ok = m && h < 24 && Number(m[2] ?? 0) < 60 && (!m[3] || (Number(m[1]) >= 1 && Number(m[1]) <= 12)) && (m[2] || m[3]);
+      return ok ? { value: `${String(h).padStart(2, '0')}:${m[2] ?? '00'}` } : { value: s, problem: `"${s.slice(0, 30)}" is not a time. Write it like 09:00 or 2:30 PM.` };
+    }
     case 'method':
       return METHOD[key(s)] ? { value: METHOD[key(s)]! } : { value: s, problem: 'Write Cash, UPI, Card, Bank, Cheque or Online.' };
     case 'source': {
@@ -324,4 +336,51 @@ const marks: Check = async (req, job, rows) => {
   }
 };
 
-const CHECKS: Record<ImportDoc['kind'], Check> = { leads, students, parents, staff, fees, attendance, marks };
+/** Every row is one class of the week. Two classes of a batch, teacher or room at the same time are an error, in the file or with what is there. */
+const timetable: Check = async (req, job, rows) => {
+  await places(req, job, rows, 'batch');
+  const workspaceId = job.workspaceId;
+  const [subjects, teachers, batches] = await Promise.all([Subject.find({ workspaceId, active: true }).select('name').lean(), staffWith(workspaceId, 'attendance:mark'), Batch.find({ workspaceId, status: 'active' }).select('name teacherId room slots').lean()]);
+  const subjectOf = nameMap(subjects);
+  interface Taken {
+    batchId: string;
+    name: string;
+    day: number;
+    start: string;
+    end: string;
+    teacherId: string | null;
+    room: string;
+    n: number;
+  }
+  const taken: Taken[] = batches.flatMap((b) => b.slots.map((s) => ({ batchId: String(b._id), name: b.name, day: s.day, start: s.start, end: s.end, teacherId: String(s.teacherId ?? b.teacherId ?? '') || null, room: key(s.room || b.room), n: 0 })));
+  for (const r of rows) {
+    if (r.data.subject) {
+      const s = subjectOf.get(key(r.data.subject));
+      r.data.subjectId = s ? String(s._id) : null;
+      if (!s) r.problems.subject = `There is no subject "${clip(r.data.subject)}". Add it under Academics first.`;
+    }
+    if (r.data.teacher) {
+      const same = teachers.filter((t) => key(t.name) === key(r.data.teacher));
+      r.data.teacherId = same.length === 1 ? same[0]!.id : null;
+      if (same.length !== 1) r.problems.teacher = same.length ? `Two people are called "${clip(r.data.teacher)}". Choose the teacher in the batch instead.` : `There is no teacher "${clip(r.data.teacher)}" in your team.`;
+    }
+    if (!r.problems.start && !r.problems.end && String(r.data.end) <= String(r.data.start)) r.problems.end = 'A class must end after it starts.';
+    if (Object.keys(r.problems).length) continue;
+    const b = batches.find((x) => String(x._id) === r.data.batchId)!;
+    const me: Taken = { batchId: String(b._id), name: b.name, day: Number(r.data.day), start: String(r.data.start), end: String(r.data.end), teacherId: (r.data.teacherId as string | null) ?? (String(b.teacherId ?? '') || null), room: key(r.data.room || b.room), n: r.row.n };
+    const where = (x: Taken) => (x.n ? `row ${x.n}` : x.name);
+    const clash = taken.filter((x) => x.day === me.day && x.start < me.end && me.start < x.end);
+    const own = clash.find((x) => x.batchId === me.batchId);
+    if (own && own.start === me.start && own.end === me.end) r.duplicateOf = own.n ? `Same class as row ${own.n}` : 'This class is already in the timetable';
+    else if (own) r.problems.start = `${b.name} already has a class ${own.start}-${own.end}${own.n ? ` (row ${own.n})` : ''}.`;
+    else {
+      const t = clash.find((x) => me.teacherId && x.teacherId === me.teacherId);
+      const room = clash.find((x) => me.room && x.room === me.room);
+      if (t) r.problems.teacher = `The teacher is teaching at this time already: ${where(t)}, ${t.start}-${t.end}.`;
+      if (room) r.problems.room = `This room is used at this time already: ${where(room)}, ${room.start}-${room.end}.`;
+    }
+    if (!r.duplicateOf && !Object.keys(r.problems).length) taken.push(me);
+  }
+};
+
+const CHECKS: Record<ImportDoc['kind'], Check> = { leads, students, parents, staff, fees, attendance, marks, timetable };

@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { AppError, badRequest, notFound } from '../../lib/errors.js';
+import { limit } from '../../lib/ipLimit.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePanel, requirePermission } from '../../middleware/workspace.js';
 import { publish } from '../../realtime/bus.js';
@@ -247,17 +248,6 @@ clinicRouter.get('/report', read, async (req, res) => {
 
 export const bookingRouter = Router();
 
-const hits = new Map<string, number[]>();
-/** Each kind of request has its own count: looking at many days must not stop the booking. */
-function limit(req: Request, kind: string, max: number) {
-  const key = `${kind}:${req.ip}:${req.params.workspaceId}`;
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < 10 * 60_000);
-  if (recent.length >= max) throw new AppError(429, 'RATE_LIMITED', 'Too many tries. Please wait a few minutes or call us.');
-  recent.push(now);
-  hits.set(key, recent);
-  if (hits.size > 10_000) hits.clear();
-}
 
 /** The business, also when it takes no new bookings: existing ones can still be seen and cancelled. */
 async function business(req: Request) {

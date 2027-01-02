@@ -46,6 +46,17 @@ export const PANEL_MESSAGES = {
   low_attendance: { panels: ['education'], label: 'Low attendance warning', text: 'Hello, the attendance of {{student}} is {{percent}} in the last 30 days. Please make sure classes are not missed. {{business}}', values: ['student', 'percent', 'business'] },
   monthly_report: { panels: ['education'], label: 'Monthly report to parent', text: 'Report of {{student}} for {{month}}\nAttendance: {{attendance}}\nTests: {{tests}}\n{{business}}', values: ['student', 'month', 'attendance', 'tests', 'business'] },
   class_change: { panels: ['education'], label: 'Timetable or teacher change', text: 'Hello, there is a change in {{batch}}. {{change}}. {{business}}', values: ['batch', 'change', 'business'] },
+  homework_new: { panels: ['education'], label: 'New homework', text: 'Hello from {{business}}. New homework for {{batch}}: {{title}}. Last date: {{date}}. Details: {{link}}', values: ['batch', 'title', 'date', 'link', 'business'] },
+  homework_due: { panels: ['education'], label: 'Homework not handed in yet', text: 'Reminder from {{business}}: {{student}} has not handed in "{{title}}" yet. Last date: {{date}}. Details: {{link}}', values: ['student', 'title', 'date', 'link', 'business'] },
+  material_new: { panels: ['education'], label: 'New study material', text: 'Hello from {{business}}. New study material for {{batch}}: {{title}}. Details: {{link}}', values: ['batch', 'title', 'link', 'business'] },
+  exam_timetable: { panels: ['education'], label: 'Exam timetable and admit card', text: 'Hello from {{business}}. {{exam}} of {{student}} starts on {{date}}. Timetable and admit card: {{link}}', values: ['student', 'exam', 'date', 'link', 'business'] },
+  exam_reminder: { panels: ['education'], label: 'Exam tomorrow', text: 'Reminder: {{student}} has {{paper}} on {{date}} at {{time}}. {{business}}', values: ['student', 'paper', 'date', 'time', 'business'] },
+  result_published: { panels: ['education'], label: 'Result published', text: 'Hello from {{business}}. The result of {{student}} in {{exam}} is out: {{result}}. Report card: {{link}}', values: ['student', 'exam', 'result', 'link', 'business'] },
+  event_invite: { panels: ['education'], label: 'Event or PTM invitation', text: 'You are invited: {{title}} on {{date}}, {{place}}. Will you come? Reply YES or NO. {{business}}', values: ['title', 'date', 'place', 'business'] },
+  event_invite_lead: { offer: true, panels: ['education'], label: 'Event invitation to enquiries', text: 'You are invited: {{title}} on {{date}}, {{place}}. Will you come? Reply YES or NO. {{business}}', values: ['title', 'date', 'place', 'business'] },
+  event_reminder: { panels: ['education'], label: 'Event reminder', text: 'Reminder: {{title}} is on {{date}}, {{place}}. {{business}}', values: ['title', 'date', 'place', 'business'] },
+  event_cancelled: { panels: ['education'], label: 'Event cancelled', text: 'Cancelled: {{title}} on {{date}} will not take place. {{business}}', values: ['title', 'date', 'business'] },
+  notice: { panels: ['education'], label: 'Notice to families', text: 'Notice: {{title}}. {{text}} {{business}}', values: ['title', 'text', 'business'] },
   birthday: { offer: true, panels: ['education'], label: 'Birthday wish', text: 'Happy birthday, {{student}}! Best wishes from everyone at {{business}}.', values: ['student', 'business'] },
   leave_decision: { panels: ['education'], label: 'Leave decision to staff', text: 'Hi {{name}}, your leave for {{dates}} was {{decision}}. {{note}}', values: ['name', 'dates', 'decision', 'note'] },
   review: { offer: true, panels: ['education', 'clinic'], label: 'Google review request', text: 'Hi {{name}}, thank you for choosing {{business}}. Please share your feedback here: {{link}}', values: ['name', 'business', 'link'] },
@@ -69,7 +80,7 @@ export type SendResult = { sent: true } | { sent: false; reason: string };
  * Sends one panel message. Never throws: the reason it was not sent is returned so the
  * screen can show it. `dedupeKey` makes automatic messages go out once.
  */
-export async function sendPanelMessage(workspace: WorkspaceDoc, contact: ContactDoc | null, key: PanelMessageKey, values: Record<string, string>, dedupeKey: string | null = null): Promise<SendResult> {
+export async function sendPanelMessage(workspace: WorkspaceDoc, contact: ContactDoc | null, key: PanelMessageKey, values: Record<string, string>, dedupeKey: string | null = null, /** Shown under the text inside the 24-hour window. */ buttons: { id: string; title: string }[] = []): Promise<SendResult> {
   try {
     const def: MessageDef = PANEL_MESSAGES[key];
     if (!contact) return { sent: false, reason: 'There is no WhatsApp number to send to.' };
@@ -79,7 +90,8 @@ export async function sendPanelMessage(workspace: WorkspaceDoc, contact: Contact
     if (settings.off.includes(key)) return { sent: false, reason: `"${def.label}" is switched off in panel settings.` };
     let input: SendInput;
     if (isInServiceWindow(contact)) {
-      input = { to: contact.phoneE164, type: 'text', text: def.text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => values[k] ?? '').trim().slice(0, 4096) };
+      const text = def.text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => values[k] ?? '').trim();
+      input = buttons.length ? { to: contact.phoneE164, type: 'buttons', text: text.slice(0, 1024), buttons } : { to: contact.phoneE164, type: 'text', text: text.slice(0, 4096) };
     } else {
       const templateId = settings.templates.get(key);
       const template = templateId ? await MessageTemplate.findOne({ _id: templateId, workspaceId: workspace._id }) : null;

@@ -2,7 +2,7 @@ import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mong
 import { tenantScoped, workspaceIdField } from '../../../db/tenantPlugin.js';
 
 const id = Schema.Types.ObjectId;
-export const IMPORT_KINDS = ['leads', 'students', 'parents', 'staff', 'fees', 'attendance', 'marks'] as const;
+export const IMPORT_KINDS = ['leads', 'students', 'parents', 'staff', 'fees', 'attendance', 'marks', 'timetable'] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 /** Uploaded rows hold personal data: they are removed after this, and with them the undo. */

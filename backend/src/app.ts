@@ -19,6 +19,7 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { billingWebhookRouter } from './modules/billing/billing.routes.js';
 import { publicApiRouter } from './modules/developer/publicApi.routes.js';
 import { publicInvitationRouter } from './modules/invitations/invitation.routes.js';
+import { portalRouter } from './modules/portal/portal.routes.js';
 import { webhookRouter } from './modules/whatsapp/webhook.routes.js';
 import { googleCallbackRouter } from './modules/integrations/sheets.routes.js';
 import { publicFileRouter } from './modules/files/file.routes.js';
@@ -72,6 +73,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/pages', publicPagesRouter);
   app.use('/api/public/book', bookingRouter);
+  app.use('/api/public/portal', portalRouter);
   // Uploaded automation files, fetched by WhatsApp when it delivers them.
   app.use('/api/files', publicFileRouter);
   app.use('/api/calling', recordingRouter);

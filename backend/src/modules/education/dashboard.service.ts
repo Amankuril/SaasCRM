@@ -11,6 +11,7 @@ import { visibilityFilter } from '../inbox/conversation.service.js';
 import { Message } from '../messages/message.model.js';
 import { addDays, daysBetween, zonedToUtc } from '../reminders/schedule.js';
 import { RmCall, RmEmployee } from '../rmdialer/rm.model.js';
+import { classesBetween } from '../academics/timetable.service.js';
 import { seesOwnOnly } from '../roles.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { batchScope, branchLimit, byId, enquiryScope, has, invalid, isTeacher, loadBatch, loadCourse, namesOf, roleOf, studentScope, teacherStudentIds, today } from './access.js';
@@ -25,7 +26,7 @@ export interface DashboardInput {
   batchId?: string | undefined;
   courseId?: string | undefined;
 }
-interface Period {
+export interface Period {
   from: string;
   to: string;
 }
@@ -50,7 +51,7 @@ export function readPeriod(req: Request, input: DashboardInput): Period {
 }
 
 /** Which records count: the person's own reach first, then the chosen branch, course and batch. */
-async function scopes(req: Request, input: DashboardInput) {
+export async function scopes(req: Request, input: DashboardInput) {
   const workspaceId = req.workspace!._id;
   const batch = input.batchId ? await loadBatch(req, input.batchId) : null;
   const courseId = batch?.courseId ?? (input.courseId ? (await loadCourse(req, input.courseId))._id : null);
@@ -62,7 +63,7 @@ async function scopes(req: Request, input: DashboardInput) {
   const student = { ...studentScope(req), workspaceId, archivedAt: null, $and: studentAnd };
   const narrowed = teacher || !!input.branchId || !!batch || !!courseId || Object.keys(branchLimit(req)).length > 0;
   const studentIds = narrowed ? await Student.distinct('_id', student) : null;
-  const batches = await Batch.find({ ...batchScope(req), workspaceId, $and: [branch, ...(batch ? [{ _id: batch._id }] : courseId ? [{ courseId }] : [])] }).select('name courseId teacherId room slots startDate endDate status').lean();
+  const batches = await Batch.find({ ...batchScope(req), workspaceId, $and: [branch, ...(batch ? [{ _id: batch._id }] : courseId ? [{ courseId }] : [])] }).select('name courseId teacherId branchId room slots cover startDate endDate status').lean();
   return {
     workspaceId,
     tz: req.workspace!.timezone,
@@ -76,15 +77,15 @@ async function scopes(req: Request, input: DashboardInput) {
     payment: { workspaceId, ...(studentIds ? { subjectId: { $in: studentIds } } : {}) },
   };
 }
-type Scope = Awaited<ReturnType<typeof scopes>>;
-const span = (p: Period, tz: string) => ({ $gte: zonedToUtc(p.from, '00:00', tz), $lt: zonedToUtc(addDays(p.to, 1), '00:00', tz) });
+export type Scope = Awaited<ReturnType<typeof scopes>>;
+export const span = (p: Period, tz: string) => ({ $gte: zonedToUtc(p.from, '00:00', tz), $lt: zonedToUtc(addDays(p.to, 1), '00:00', tz) });
 const days = (p: Period) => ({ $gte: p.from, $lte: p.to });
 /** A payment entered by mistake was never money; a refund was. */
-const collected = { $sum: { $switch: { branches: [{ case: { $eq: ['$type', 'payment'] }, then: '$amount' }, { case: { $eq: ['$mistake', true] }, then: { $multiply: ['$amount', -1] } }], default: 0 } } };
-const refunded = { $sum: { $cond: [{ $and: [{ $eq: ['$type', 'refund'] }, { $ne: ['$mistake', true] }] }, '$amount', 0] } };
+export const collected = { $sum: { $switch: { branches: [{ case: { $eq: ['$type', 'payment'] }, then: '$amount' }, { case: { $eq: ['$mistake', true] }, then: { $multiply: ['$amount', -1] } }], default: 0 } } };
+export const refunded = { $sum: { $cond: [{ $and: [{ $eq: ['$type', 'refund'] }, { $ne: ['$mistake', true] }] }, '$amount', 0] } };
 
 /** Counts of things that happened in a period. */
-async function counts(req: Request, s: Scope, p: Period, employees: string[] | null) {
+export async function counts(req: Request, s: Scope, p: Period, employees: string[] | null) {
   const { workspaceId } = s;
   const at = span(p, s.tz);
   const leads = has(req, 'students:manage');
@@ -119,7 +120,7 @@ async function counts(req: Request, s: Scope, p: Period, employees: string[] | n
 }
 
 /** What was true at the end of a day. */
-async function statusOn(req: Request, s: Scope, day: string) {
+export async function statusOn(req: Request, s: Scope, day: string) {
   const { workspaceId } = s;
   const now = today(req);
   const people = has(req, 'members:read');
@@ -154,7 +155,7 @@ async function pendingOn(s: Scope, day: string, now: string) {
 }
 
 /** One line per day, or per month for long periods; days without anything are zero, not missing. */
-async function series(req: Request, s: Scope, p: Period, unit: 'day' | 'month') {
+export async function series(req: Request, s: Scope, p: Period, unit: 'day' | 'month') {
   const leads = has(req, 'students:manage');
   const at = span(p, s.tz);
   const dayKey = (field: string) => (unit === 'day' ? field : { $substrCP: [field, 0, 7] });
@@ -170,7 +171,7 @@ async function series(req: Request, s: Scope, p: Period, unit: 'day' | 'month') 
   return keys.map((key) => ({ key, enquiries: of(enquiries, key), admissions: of(admissions, key), collected: of(money, key), refunds: money ? (money.find((m) => m._id === key)?.back ?? 0) : null }));
 }
 
-async function admissionsPart(req: Request, s: Scope, p: Period) {
+export async function admissionsPart(req: Request, s: Scope, p: Period) {
   if (!has(req, 'students:manage')) return null;
   const { workspaceId } = s;
   const at = span(p, s.tz);
@@ -207,37 +208,30 @@ async function admissionsPart(req: Request, s: Scope, p: Period) {
 /** Timetable, demo classes and tests of the last day of the period. */
 async function dayPlan(req: Request, s: Scope, day: string) {
   const { workspaceId, tz } = s;
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  const running = s.batches.filter((b) => b.status === 'active' && b.startDate <= day && (!b.endDate || b.endDate >= day) && b.slots.some((x) => x.day === weekday));
+  const classes = await held(s, day);
+  const running = s.batches.filter((b) => classes.some((c) => c.batchId === String(b._id)));
   const at = span({ from: day, to: day }, tz);
-  const [taken, sizes, teachers, courses, demos, tests] = await Promise.all([
+  const [taken, sizes, demos, tests] = await Promise.all([
     Attendance.find({ workspaceId, day, batchId: { $in: running.map((b) => b._id) } }).select('batchId marks').lean(),
     Enrolment.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { workspaceId, status: 'active', batchId: { $in: running.map((b) => b._id) } } }, { $group: { _id: '$batchId', n: { $sum: 1 } } }]),
-    namesOf(running.map((b) => b.teacherId)),
-    Course.find({ workspaceId, _id: { $in: running.map((b) => b.courseId) } }).select('name').lean(),
     has(req, 'students:manage') ? Appointment.find({ workspaceId, startAt: at, status: { $in: [...DEMO_STATUSES] } }).sort({ startAt: 1 }).limit(8).select('contactId service startAt status').lean() : [],
-    has(req, 'attendance:mark') ? Test.find({ workspaceId, batchId: { $in: s.batchIds }, day: { $gte: day, $lte: addDays(day, 14) } }).sort({ day: 1 }).limit(6).select('name day batchId').lean() : [],
+    has(req, 'attendance:mark') ? Test.find({ workspaceId, batchId: { $in: s.batchIds }, day: { $gte: day, $lte: addDays(day, 14) } }).sort({ day: 1 }).limit(6).select('name day batchId examId').lean() : [],
   ]);
   const contacts = byId(await Contact.find({ workspaceId, _id: { $in: demos.map((d) => d.contactId) } }).select('name profileName phoneE164').lean());
-  const [courseOf, batchOf] = [byId(courses), byId(s.batches)];
+  const batchOf = byId(s.batches);
   return {
     day,
-    classes: running
-      .flatMap((b) =>
-        b.slots
-          .filter((x) => x.day === weekday)
-          .map((x) => {
-            const t = taken.find((a) => a.batchId.equals(b._id));
-            return { batchId: String(b._id), name: b.name, course: courseOf.get(String(b.courseId))?.name ?? '', teacher: b.teacherId ? (teachers.get(String(b.teacherId)) ?? null) : null, room: b.room, start: x.start, end: x.end, students: sizes.find((n) => n._id.equals(b._id))?.n ?? 0, marked: !!t, absent: t ? t.marks.filter((m) => m.status === 'absent').length : null };
-          }),
-      )
-      .sort((a, b) => a.start.localeCompare(b.start))
+    classes: classes
+      .map((c) => {
+        const t = taken.find((a) => String(a.batchId) === c.batchId);
+        return { batchId: c.batchId, name: c.subject ? `${c.batch}: ${c.subject}` : c.batch, course: c.course, teacher: c.teacher || null, room: c.room, start: c.start, end: c.end, students: sizes.find((n) => String(n._id) === c.batchId)?.n ?? 0, marked: !!t, absent: t ? t.marks.filter((m) => m.status === 'absent').length : null };
+      })
       .slice(0, 60),
     demos: demos.map((d) => {
       const c = contacts.get(String(d.contactId));
       return { id: String(d._id), name: c?.name || c?.profileName || c?.phoneE164 || 'Deleted contact', service: d.service, startAt: d.startAt, status: d.status };
     }),
-    tests: tests.map((t) => ({ id: String(t._id), name: t.name, day: t.day, batch: batchOf.get(String(t.batchId))?.name ?? '' })),
+    tests: tests.map((t) => ({ id: String(t._id), examId: t.examId ? String(t.examId) : null, name: t.name, day: t.day, batch: batchOf.get(String(t.batchId))?.name ?? '' })),
   };
 }
 
@@ -308,12 +302,14 @@ async function actions(req: Request, s: Scope, p: Period, overdue: { count: numb
     { key: 'failed_messages', count: failed, to: 'reports/message-pricing' },
   ].filter((a) => a.count > 0);
 }
+/** The classes that really take place on a day: no holidays, no cancelled ones, with extra classes. */
+const held = async (s: Scope, day: string) => (await classesBetween(s.workspaceId, s.batches.filter((b) => b.status === 'active'), day, day)).filter((c) => c.state !== 'cancelled' && c.state !== 'holiday');
 /** Classes that are over today and have no attendance. */
 async function classesToMark(req: Request, s: Scope) {
   const day = today(req);
   const clock = new Intl.DateTimeFormat('en-GB', { timeZone: s.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  const over = s.batches.filter((b) => b.status === 'active' && b.startDate <= day && (!b.endDate || b.endDate >= day) && b.slots.some((x) => x.day === weekday && x.end <= clock));
+  const ended = new Set((await held(s, day)).filter((c) => c.end <= clock).map((c) => c.batchId));
+  const over = s.batches.filter((b) => ended.has(String(b._id)));
   if (!over.length) return 0;
   const [done, filled] = await Promise.all([Attendance.distinct('batchId', { workspaceId: s.workspaceId, day, batchId: { $in: over.map((b) => b._id) } }), Enrolment.distinct('batchId', { workspaceId: s.workspaceId, status: 'active', batchId: { $in: over.map((b) => b._id) } })]);
   return over.filter((b) => filled.some((f) => f?.equals(b._id)) && !done.some((d) => d.equals(b._id))).length;

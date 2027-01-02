@@ -47,6 +47,8 @@ export interface JobPayloads {
   'ai.file': { workspaceId: string; sourceId: string };
   'edu.import': { workspaceId: string; importId: string; action: 'run' | 'undo'; by: string };
   'edu.import.resume': Record<string, never>;
+  'edu.tell': { workspaceId: string; kind: 'event' | 'cancelled' | 'notice'; id: string };
+  'exam.cards': { workspaceId: string; examId: string };
   'aicalls.tick': Record<string, never>;
   'privacy.recordings': Record<string, never>;
   'aicalls.result': { workspaceId: string; executionId: string };
@@ -102,6 +104,8 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'ai.file': 'ai-files',
   'edu.import': 'edu-imports',
   'edu.import.resume': 'edu-imports-resume',
+  'edu.tell': 'edu-tell',
+  'exam.cards': 'exam-cards',
   'privacy.recordings': 'privacy-recordings',
   'aicalls.tick': 'ai-calls-tick',
   'aicalls.result': 'ai-calls-results',
@@ -149,6 +153,8 @@ const CONCURRENCY: Record<JobName, number> = {
   'ai.file': 2,
   'edu.import': 2,
   'edu.import.resume': 1,
+  'edu.tell': 2,
+  'exam.cards': 2,
   'aicalls.tick': 1,
   'privacy.recordings': 1,
   'aicalls.result': 5,

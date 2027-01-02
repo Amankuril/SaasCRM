@@ -16,6 +16,8 @@ const courseSchema = new Schema(
     /** Shown as typed: "6 months", "1 year". */
     duration: { type: String, trim: true, maxlength: 60, default: '' },
     description: { type: String, trim: true, maxlength: 1000, default: '' },
+    /** One of the institute's departments (institute settings). */
+    department: { type: String, trim: true, maxlength: 60, default: '' },
     active: { type: Boolean, default: true },
   },
   { timestamps: true },
@@ -38,13 +40,13 @@ const batchSchema = new Schema(
     stream: { type: String, trim: true, maxlength: 60, default: '' },
     room: { type: String, trim: true, maxlength: 60, default: '' },
     seats: { type: Number, required: true, min: 1, max: 5000 },
-    /** Weekly classes, wall-clock time of the workspace. day: 0 = Sunday. */
-    slots: { type: [new Schema({ day: { type: Number, min: 0, max: 6, required: true }, start: { type: String, required: true }, end: { type: String, required: true } }, { _id: false })], default: [] },
+    /** Weekly classes, wall-clock time of the workspace. day: 0 = Sunday. Without their own teacher or room they have those of the batch. */
+    slots: { type: [new Schema({ day: { type: Number, min: 0, max: 6, required: true }, start: { type: String, required: true }, end: { type: String, required: true }, subjectId: { type: id, default: null }, teacherId: { type: id, default: null }, room: { type: String, trim: true, maxlength: 60, default: '' } }, { _id: false })], default: [] },
     /** YYYY-MM-DD */
     startDate: { type: String, required: true },
     endDate: { type: String, default: null },
     /** Who takes the classes while the teacher is on leave. They reach the batch on these days only. */
-    cover: { type: [new Schema({ userId: { type: id, required: true }, from: { type: String, required: true }, to: { type: String, required: true }, leaveId: { type: id, default: null } }, { _id: false })], default: [] },
+    cover: { type: [new Schema({ userId: { type: id, required: true }, /** Whose classes; null = the teacher of the batch. */ forId: { type: id, default: null }, from: { type: String, required: true }, to: { type: String, required: true }, leaveId: { type: id, default: null }, changeId: { type: id, default: null } }, { _id: false })], default: [] },
     status: { type: String, enum: ['active', 'closed'], default: 'active' },
     /** Taken seats. Checked and written in one step, so a batch never goes over its seats. The enrolments say who is in the batch. */
     seatHolders: { type: [new Schema({ studentId: { type: id, required: true }, at: { type: Date, required: true } }, { _id: false })], default: [] },
@@ -256,11 +258,27 @@ const testSchema = new Schema(
     /** Whose parent got the current marks. A corrected mark can be sent again. */
     sent: { type: [id], default: [] },
     by: { type: String, default: null },
+    subjectId: { type: id, ref: 'EduSubject', default: null },
+    /** A paper of an exam (exams/exam.model). Null = a class test of its own. */
+    examId: { type: id, ref: 'EduExam', default: null },
+    start: { type: String, default: null },
+    end: { type: String, default: null },
+    room: { type: String, trim: true, maxlength: 60, default: '' },
+    passMarks: { type: Number, default: null, min: 0 },
+    /** Did not come to the paper, as noted on the day. */
+    absent: { type: [id], default: [] },
+    /** The result of its exam is published: families see it and the marks are fixed. */
+    locked: { type: Boolean, default: false },
+    /** Results held back: these students do not see theirs. */
+    held: { type: [id], default: [] },
   },
   { timestamps: true },
 );
 testSchema.plugin(tenantScoped);
+testSchema.index({ workspaceId: 1, examId: 1 });
 testSchema.index({ workspaceId: 1, batchId: 1, day: -1 });
 testSchema.index({ workspaceId: 1, 'results.studentId': 1 });
 export type TestDoc = HydratedDocument<InferSchemaType<typeof testSchema>>;
 export const Test = model('EduTest', testSchema);
+/** Tests a family may hear about: class tests, and exam papers once the result is published. Held students are left out by the caller. */
+export const ANNOUNCED = { $or: [{ examId: null }, { locked: true }] };

@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import { Homework, Material, MaterialOpen, Remark, Submission } from '../academics/academics.model.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { AiCall } from '../aicalls/aicalls.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
@@ -98,6 +99,9 @@ export class Exporter {
       Enquiry.find({ workspaceId, studentId: s._id }).lean(),
       ParentConsent.find({ workspaceId, studentId: s._id }).sort({ _id: 1 }).lean(),
     ]);
+    const [homework, remarks, opens] = await Promise.all([Submission.find({ workspaceId, studentId: s._id }).sort({ submittedAt: 1 }).lean(), Remark.find({ workspaceId, studentId: s._id }).sort({ createdAt: 1 }).lean(), MaterialOpen.find({ workspaceId, studentId: s._id }).sort({ firstAt: 1 }).lean()]);
+    const [tasks, materials] = await Promise.all([Homework.find({ workspaceId, _id: { $in: homework.map((h) => h.homeworkId) } }).select('title').lean(), Material.find({ workspaceId, _id: { $in: opens.map((o) => o.materialId) } }).select('title').lean()]);
+    const titleOf = (list: { _id: Types.ObjectId; title: string }[], id: Types.ObjectId) => list.find((x) => x._id.equals(id))?.title ?? '';
     const [courses, batches] = await Promise.all([Course.find({ workspaceId, _id: { $in: enrolments.map((e) => e.courseId) } }).select('name').lean(), Batch.find({ workspaceId, _id: { $in: [...enrolments.map((e) => e.batchId), ...attendance.map((a) => a.batchId)] } }).select('name').lean()]);
     const nameOf = (list: { _id: Types.ObjectId; name: string }[], id: Types.ObjectId | null | undefined) => list.find((x) => id && x._id.equals(id))?.name ?? '';
     return this.wrap(`${s.name} (Student #${s.number})`, [
@@ -106,6 +110,9 @@ export class Exporter {
       table('Courses', ['Course', 'Batch', 'From', 'To', 'Status'], enrolments.map((e) => [nameOf(courses, e.courseId), nameOf(batches, e.batchId), e.startedOn, e.endedOn ?? '', e.status])),
       table('Attendance', ['Day', 'Batch', 'Mark'], attendance.map((a) => [a.day, nameOf(batches, a.batchId), a.marks.find((m) => m.studentId.equals(s._id))?.status ?? ''])),
       table('Tests', ['Day', 'Test', 'Marks', 'Out of'], tests.map((t) => [t.day, t.name, t.results.find((r) => r.studentId.equals(s._id))?.marks ?? 'Absent', t.maxMarks])),
+      table('Homework', ['Handed in', 'Homework', 'Status', 'Marks', 'Text', 'Feedback'], homework.map((h) => [this.when(h.submittedAt), titleOf(tasks, h.homeworkId), h.status, h.marks ?? '', h.text, h.feedback])),
+      table('Study material opened', ['First', 'Last', 'Material', 'Times'], opens.map((o) => [this.when(o.firstAt), this.when(o.lastAt), titleOf(materials, o.materialId), o.times])),
+      table('Remarks', ['Time', 'Remark', 'By'], remarks.map((r) => [this.when(r.createdAt), r.text, r.by])),
       table('Enquiries', ['Date', 'Status', 'Note'], enquiries.map((e) => [this.when(e.createdAt), e.status, e.note])),
       table('History and notes', ['Time', 'Kind', 'Text'], s.events.map((e) => [this.when(e.at), e.kind, e.text])),
       ...(await this.bills(s._id)),

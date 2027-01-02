@@ -6,7 +6,7 @@ export interface FieldDef {
   label: string;
   required?: boolean;
   /** How the value is read. */
-  type: 'text' | 'phone' | 'email' | 'date' | 'money' | 'number' | 'gender' | 'source' | 'status' | 'method' | 'role';
+  type: 'text' | 'phone' | 'email' | 'date' | 'money' | 'number' | 'gender' | 'source' | 'status' | 'method' | 'role' | 'weekday' | 'time';
   max?: number;
   /** Other names of the column, lower case. */
   aka: string[];
@@ -125,6 +125,20 @@ export const KINDS: Record<ImportKind, KindDef> = {
       f('day', 'Test date', 'date', ['12-04-2026', '12-04-2026'], ['date', 'exam date'], true),
       f('maxMarks', 'Out of', 'number', ['100', '100'], ['max marks', 'maximum marks', 'total marks', 'max'], true),
       f('marks', 'Marks', 'number', ['78', ''], ['marks obtained', 'score', 'obtained'], false),
+    ],
+  },
+  timetable: {
+    label: 'Timetable',
+    permission: 'batches:manage',
+    about: 'weekly classes of batches',
+    fields: [
+      f('batch', 'Batch', 'text', ['', ''], ['class', 'section', 'group'], true, 120),
+      f('day', 'Day', 'weekday', ['Monday', 'Tuesday'], ['weekday', 'day of week'], true),
+      f('start', 'From', 'time', ['09:00', '10:30'], ['start', 'start time', 'from time'], true),
+      f('end', 'To', 'time', ['10:00', '11:30'], ['end', 'end time', 'to time'], true),
+      f('subject', 'Subject', 'text', ['', ''], ['paper'], false, 80),
+      f('teacher', 'Teacher', 'text', ['', ''], ['faculty', 'teacher name'], false, 120),
+      f('room', 'Room', 'text', ['101', '101'], ['room no', 'classroom', 'hall'], false, 60),
     ],
   },
 };

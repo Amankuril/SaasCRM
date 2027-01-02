@@ -79,16 +79,20 @@ export function receiptPdf(ws: WorkspaceDoc, invoice: FeeInvoiceDoc, p: FeePayme
 }
 
 /** Sends the receipt as a file. Only inside the 24-hour window: a file outside it needs its own template. */
-export async function sendReceiptFile(ws: WorkspaceDoc, contact: ContactDoc, invoice: FeeInvoiceDoc, p: FeePaymentDoc, key: string): Promise<boolean> {
+export const sendReceiptFile = (ws: WorkspaceDoc, contact: ContactDoc, invoice: FeeInvoiceDoc, p: FeePaymentDoc, key: string): Promise<boolean> =>
+  sendPdfFile(ws, contact, { data: () => receiptPdf(ws, invoice, p), fileName: receiptFileName(p), caption: `Receipt no. ${p.receipt}: ${formatMoney(p.amount, invoice.currency)} for ${invoice.title}` }, key);
+
+/** A PDF as a WhatsApp file, inside the 24-hour window only. False when it was not sent. */
+export async function sendPdfFile(ws: WorkspaceDoc, contact: ContactDoc, file: { data: () => Buffer; fileName: string; caption: string }, key: string): Promise<boolean> {
   if (!isInServiceWindow(contact)) return false;
   try {
     const conn = await getConnection(ws._id, true);
     if (conn?.status !== 'connected') return false;
-    const id = await whatsappProvider().uploadMedia(credentialsOf(conn), { data: receiptPdf(ws, invoice, p), mimeType: 'application/pdf', fileName: receiptFileName(p) });
-    await queueOutboundMessage(ws, null, { to: contact.phoneE164, type: 'media', mediaType: 'document', id, filename: receiptFileName(p), caption: `Receipt no. ${p.receipt}: ${formatMoney(p.amount, invoice.currency)} for ${invoice.title}` }, key);
+    const id = await whatsappProvider().uploadMedia(credentialsOf(conn), { data: file.data(), mimeType: 'application/pdf', fileName: file.fileName });
+    await queueOutboundMessage(ws, null, { to: contact.phoneE164, type: 'media', mediaType: 'document', id, filename: file.fileName, caption: file.caption }, key);
     return true;
   } catch (err) {
-    logger.warn({ err, paymentId: String(p._id) }, 'Could not send a receipt file');
+    logger.warn({ err, key }, 'Could not send a file');
     return false;
   }
 }

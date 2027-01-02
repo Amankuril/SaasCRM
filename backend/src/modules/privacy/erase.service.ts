@@ -1,6 +1,8 @@
 import mongoose, { type Types } from 'mongoose';
 import { conflict, notFound } from '../../lib/errors.js';
 import { Appointment } from '../appointments/appointment.model.js';
+import { MaterialOpen, Remark, Submission } from '../academics/academics.model.js';
+import { Exam } from '../exams/exam.model.js';
 import { deleteContactsData } from '../audience/audience.service.js';
 import { Order } from '../commerce/commerce.model.js';
 import { Contact } from '../contacts/contact.model.js';
@@ -26,7 +28,7 @@ export interface ErasePlan {
  * Collections that hold nothing but a contact's own history: deleted with the contact.
  * privacy.test.ts fails when a collection with a contactId is in none of these lists.
  */
-export const DELETED_WITH_CONTACT = ['ContactEvent', 'ReminderLog', 'AutoReplyFire', 'FlowExecution', 'SequenceEnrollment', 'SequenceMessage', 'CampaignRecipient', 'FormSubmission', 'RmRecording', 'RmRemark', 'RmStatusChange', 'RmTransfer', 'RmPush', 'RmRuleRun', 'EduEnquiry', 'EduGuardian', 'ClinicLead', 'LeadEvent', 'LeadQuality', 'PanelLeadRun', 'PanelAutomationLog', 'ParentWordAsk'];
+export const DELETED_WITH_CONTACT = ['ContactEvent', 'ReminderLog', 'AutoReplyFire', 'FlowExecution', 'SequenceEnrollment', 'SequenceMessage', 'CampaignRecipient', 'FormSubmission', 'RmRecording', 'RmRemark', 'RmStatusChange', 'RmTransfer', 'RmPush', 'RmRuleRun', 'EduEnquiry', 'EduGuardian', 'ClinicLead', 'LeadEvent', 'LeadQuality', 'PanelLeadRun', 'PanelAutomationLog', 'ParentWordAsk', 'EduEventGuest'];
 /** Kept without anything that says who it was: totals and reports stay right, and an import does not bring the person back. */
 export const EMPTIED_WITH_CONTACT: Record<string, Record<string, unknown>> = {
   RmCall: { contactId: null, phoneE164: null, rawNumber: null, contactName: null, location: null, recordingUrl: null, outcomeNote: null, raw: null },
@@ -84,7 +86,7 @@ export async function planErase(workspace: WorkspaceDoc, kind: SubjectKind, subj
     const active = await Enrolment.countDocuments({ workspaceId, studentId: subjectId, status: 'active' });
     return {
       blockers: [...(active ? ['The student is still in a course. End the course first.'] : []), ...money.blockers],
-      deletes: ['Name, birth date, address and parent’s name', 'Courses, attendance, marks, notes, testimonials and consent answers', ...count(files, 'file')],
+      deletes: ['Name, birth date, address and parent’s name', 'Courses, attendance, marks, homework, remarks, notes, testimonials and consent answers', ...count(files, 'file')],
       keeps: [...money.keeps, contactStays],
     };
   }
@@ -122,7 +124,8 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
     await deleteContactsData(workspaceId, [subjectId]);
     return plan;
   }
-  for (const file of await PrivateFile.find({ workspaceId, ownerId: subjectId })) await deletePrivateFile(file);
+  const work = kind === 'student' ? await Submission.distinct('_id', { workspaceId, studentId: subjectId }) : [];
+  for (const file of await PrivateFile.find({ workspaceId, ownerId: { $in: [subjectId, ...work] } })) await deletePrivateFile(file);
   // The approval of a finished AutoPay is a payment record; the payer's number and email are not needed for it.
   await mongoose.models.FeeMandate?.updateMany({ workspaceId, subjectId }, { $set: { phone: '-', email: '-' } });
   await Testimonial.deleteMany({ workspaceId, subjectType: kind, subjectId });
@@ -130,7 +133,11 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
     await Promise.all([
       Batch.updateMany({ workspaceId, 'seatHolders.studentId': subjectId }, { $pull: { seatHolders: { studentId: subjectId } } }),
       Attendance.updateMany({ workspaceId, 'marks.studentId': subjectId }, { $pull: { marks: { studentId: subjectId }, alerted: subjectId } }),
-      Test.updateMany({ workspaceId, 'results.studentId': subjectId }, { $pull: { results: { studentId: subjectId }, sent: subjectId } }),
+      Test.updateMany({ workspaceId, $or: [{ 'results.studentId': subjectId }, { absent: subjectId }, { held: subjectId }] }, { $pull: { results: { studentId: subjectId }, sent: subjectId, absent: subjectId, held: subjectId } }),
+      Exam.updateMany({ workspaceId, 'held.studentId': subjectId }, { $pull: { held: { studentId: subjectId } } }),
+      Submission.deleteMany({ workspaceId, studentId: subjectId }),
+      MaterialOpen.deleteMany({ workspaceId, studentId: subjectId }),
+      Remark.deleteMany({ workspaceId, studentId: subjectId }),
       Enquiry.updateMany({ workspaceId, referredBy: subjectId }, { $set: { referredBy: null } }),
       Student.updateMany({ workspaceId, referredBy: subjectId }, { $set: { referredBy: null } }),
       Enquiry.deleteMany({ workspaceId, studentId: subjectId }),

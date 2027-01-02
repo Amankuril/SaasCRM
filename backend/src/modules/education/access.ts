@@ -19,6 +19,9 @@ export const invalid = (field: string, message: string) => badRequest('VALIDATIO
 export const roleOf = (req: Request) => req.membership!.role as Role;
 export const has = (req: Request, p: Permission) => can(req.membership!, p);
 export const isTeacher = (req: Request) => roleOf(req) === 'teacher';
+/** "Room 12", but "Hall 1" and "Room 1" as they were written. */
+export const roomName = (room: string): string => (/\p{L}{2}/u.test(room) ? room : `Room ${room}`);
+
 export const today = (req: Request) => dayIn(req.workspace!.timezone);
 export const changed = (req: Request) => publish(req.workspace!.id as string, { type: 'panel.changed' });
 
@@ -28,13 +31,13 @@ export const branchLimit = (req: Request): Record<string, unknown> => {
   return own.length ? { branchId: { $in: [null, ...own] } } : {};
 };
 /**
- * Teachers reach only the batches they teach, and those they stand in for today. Written as $expr so that
+ * Teachers reach only the batches they teach (all of it, or single subjects), and those they stand in for today. Written as $expr so that
  * it is never lost when a query adds its own $or or $and next to it.
  */
 export const teaches = (req: Request): Record<string, unknown> => {
   const me = req.user!._id;
   const day = today(req);
-  return { $expr: { $or: [{ $eq: ['$teacherId', me] }, { $gt: [{ $size: { $filter: { input: { $ifNull: ['$cover', []] }, as: 'c', cond: { $and: [{ $eq: ['$$c.userId', me] }, { $lte: ['$$c.from', day] }, { $gte: ['$$c.to', day] }] } } } }, 0] }] } };
+  return { $expr: { $or: [{ $eq: ['$teacherId', me] }, { $in: [me, { $ifNull: ['$slots.teacherId', []] }] }, { $gt: [{ $size: { $filter: { input: { $ifNull: ['$cover', []] }, as: 'c', cond: { $and: [{ $eq: ['$$c.userId', me] }, { $lte: ['$$c.from', day] }, { $gte: ['$$c.to', day] }] } } } }, 0] }] } };
 };
 export const batchScope = (req: Request): Record<string, unknown> => ({ workspaceId: req.workspace!._id, ...branchLimit(req), ...(isTeacher(req) ? teaches(req) : {}) });
 /** Counsellors work on their own enquiries and those nobody has taken. */

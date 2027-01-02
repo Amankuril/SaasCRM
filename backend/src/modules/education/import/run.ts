@@ -79,9 +79,9 @@ export async function runImport(data: { workspaceId: string; importId: string })
       const save = job.kind === 'attendance' ? saveAttendance : saveMarks;
       await inGroups(rows, (r) => `${str(d(r).batchId)}:${str(d(r).day)}:${str(d(r).test).toLowerCase()}`, (g) => save(ctx, g), count);
     } else {
-      const save = { leads: saveLead, students: saveStudent, parents: saveParent, fees: saveFee, staff: saveStaff }[job.kind];
+      const save = { leads: saveLead, students: saveStudent, parents: saveParent, fees: saveFee, staff: saveStaff, timetable: saveSlot }[job.kind];
       const turn = { n: 0 };
-      await inGroups(rows, (r) => str(d(r).phone || d(r).studentId || d(r).email), async (g) => {
+      await inGroups(rows, (r) => str(d(r).phone || d(r).studentId || d(r).email || d(r).batchId), async (g) => {
         for (const row of g) await one(row, () => save(ctx, row, d(row), turn));
       }, count);
     }
@@ -198,10 +198,34 @@ async function saveStaff(ctx: Ctx, _row: ImportRowDoc, d: Data): Promise<Result>
   return { outcome: 'created', made: { invitationId: String(invitation._id) } };
 }
 
+async function saveSlot(ctx: Ctx, _row: ImportRowDoc, d: Data): Promise<Result> {
+  const where = { _id: oid(d.batchId), workspaceId: ctx.ws._id };
+  const slot = { day: Number(d.day), start: str(d.start), end: str(d.end), subjectId: d.subjectId ? oid(d.subjectId) : null, teacherId: d.teacherId ? oid(d.teacherId) : null, room: str(d.room) };
+  const batch = await Batch.findOne(where);
+  if (!batch) throw new AppError(400, 'BATCH_GONE', 'This batch was deleted.');
+  const old = batch.slots.find((s) => s.day === slot.day && s.start === slot.start && s.end === slot.end);
+  if (old) {
+    const before: Record<string, unknown> = {};
+    for (const k of ['subjectId', 'teacherId', 'room'] as const) {
+      if (!slot[k] || old[k]) continue;
+      before[k] = old[k] ?? null;
+      old.set(k, slot[k]);
+    }
+    if (!Object.keys(before).length) return { outcome: 'skipped', message: 'Nothing new in this row.' };
+    await batch.save();
+    return { outcome: 'updated', made: { batchId: String(batch._id), before } };
+  }
+  // Somebody may have changed the timetable since the preview.
+  if (batch.slots.some((s) => s.day === slot.day && s.start < slot.end && slot.start < s.end)) throw new AppError(409, 'TIMETABLE_CLASH', 'The batch now has another class at this time.');
+  if (batch.slots.length >= 70) throw new AppError(409, 'TOO_MANY', 'A batch can have up to 70 classes a week.');
+  await Batch.updateOne(where, { $push: { slots: slot } });
+  return { outcome: 'created', made: { batchId: String(batch._id) } };
+}
+
 const finish = (ctx: Ctx, rows: { row: ImportRowDoc; made: Record<string, unknown>; outcome: 'created' | 'updated' }[]) => EduImportRow.bulkWrite(rows.map((r) => ({ updateOne: { filter: { _id: r.row._id, workspaceId: ctx.ws._id }, update: { $set: { outcome: r.outcome, made: r.made } } } })));
 const failGroup = (ctx: Ctx, rows: ImportRowDoc[], err: unknown) => {
-  logger.warn({ err }, 'Import group failed');
-  return EduImportRow.updateMany({ workspaceId: ctx.ws._id, _id: { $in: rows.map((r) => r._id) } }, { $set: { outcome: 'failed', message: 'This row could not be saved. Try it again on its own.' } });
+  if (!(err instanceof AppError)) logger.warn({ err }, 'Import group failed');
+  return EduImportRow.updateMany({ workspaceId: ctx.ws._id, _id: { $in: rows.map((r) => r._id) } }, { $set: { outcome: 'failed', message: err instanceof AppError ? err.message : 'This row could not be saved. Try it again on its own.' } });
 };
 
 /** One class and day at once. No absent messages: an upload is about the past. */
@@ -226,6 +250,7 @@ async function saveMarks(ctx: Ctx, rows: ImportRowDoc[]): Promise<void> {
     const d = rows[0]!.data as Data;
     const all = await Test.find({ workspaceId, batchId: oid(d.batchId), day: str(d.day) });
     const test = all.find((t) => t.name.toLowerCase() === str(d.test).toLowerCase()) ?? new Test({ workspaceId, batchId: oid(d.batchId), name: str(d.test), day: str(d.day), maxMarks: Number(d.maxMarks), by: ctx.job.userName });
+    if (test.locked) throw new AppError(409, 'RESULT_PUBLISHED', 'The result of this exam is published. Take it back first, then upload the marks.');
     const made = test.isNew;
     const results = new Map(test.results.map((r) => [String(r.studentId), r.marks ?? null]));
     const old = new Map(results);
@@ -261,7 +286,7 @@ export async function undoImport(data: { workspaceId: string; importId: string; 
       }
       await EduImportRow.updateOne({ _id: row._id, workspaceId }, { $set: { undo: kept ? 'kept' : 'removed', message: kept } });
     };
-    if (['attendance', 'marks', 'students', 'leads'].includes(job.kind)) for (const r of part) await one(r);
+    if (['attendance', 'marks', 'students', 'leads', 'timetable'].includes(job.kind)) for (const r of part) await one(r);
     else await Promise.all(part.map(one));
   }
   const [removed, kept] = await Promise.all([EduImportRow.countDocuments({ ...where, undo: 'removed' }), EduImportRow.countDocuments({ ...where, undo: 'kept' })]);
@@ -357,9 +382,20 @@ async function undoRow(ws: WorkspaceDoc, job: ImportDoc, row: ImportRowDoc): Pro
     else await Attendance.updateOne({ _id: a._id, workspaceId }, { $set: { marks: rest } });
     return null;
   }
+  if (job.kind === 'timetable') {
+    const d = row.data as Data;
+    const batch = await Batch.findOne({ _id: oid(made.batchId), workspaceId });
+    const slot = batch?.slots.find((s) => s.day === Number(d.day) && s.start === d.start && s.end === d.end);
+    if (!batch || !slot) return null;
+    if (row.outcome === 'updated') slot.set(before);
+    else batch.set('slots', batch.slots.filter((s) => s !== slot));
+    await batch.save();
+    return null;
+  }
   const t = await Test.findOne({ _id: oid(made.testId), workspaceId });
   const result = t?.results.find((x) => String(x.studentId) === studentId);
   if (!t || !result) return null;
+  if (t.locked) return 'The result of this exam is published.';
   if ((result.marks ?? null) !== ((row.data as Data).marks ?? null)) return 'These marks were changed since.';
   const rest = t.results.filter((x) => String(x.studentId) !== studentId).map((x) => ({ studentId: x.studentId, marks: x.marks ?? null }));
   if (made.had) rest.push({ studentId: oid(studentId), marks: made.before as number | null });

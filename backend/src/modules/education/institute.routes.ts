@@ -44,6 +44,11 @@ const instituteSchema = z
     website: z.string().trim().url('Enter the full https:// address.').max(300).or(z.literal('')),
     workingDays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one day.').max(7),
     years: z.array(yearSchema).max(20),
+    departments: z.array(z.string().trim().min(1, 'Enter a name.').max(60)).max(50),
+    terms: z.array(yearSchema.omit({ current: true })).max(40),
+    grades: z.array(z.object({ name: z.string().trim().min(1, 'Enter a name.').max(10), from: z.number().min(0).max(100) })).min(1, 'Keep at least one grade.').max(20),
+    passPercent: z.number().min(0).max(100),
+    portal: z.boolean(),
   })
   .partial();
 
@@ -55,9 +60,16 @@ instituteRouter.patch('/', requirePermission('workspace:update'), async (req, re
     if (input.years.filter((y) => y.current).length > 1) throw invalid('years', 'Only one year can be the current one.');
     if (new Set(input.years.map((y) => y.name.toLowerCase())).size !== input.years.length) throw invalid('years', 'Two years have the same name.');
   }
+  if (input.terms?.some((y) => y.end <= y.start)) throw invalid('terms', 'A term must end after it starts.');
+  if (input.grades) {
+    input.grades.sort((a, b) => b.from - a.from);
+    if (input.grades.at(-1)!.from !== 0) throw invalid('grades', 'The lowest grade must start at 0%.');
+    if (new Set(input.grades.map((g) => g.from)).size !== input.grades.length) throw invalid('grades', 'Two grades start at the same percentage.');
+  }
   const before = instituteOf(workspace);
-  const { years, ...fields } = input;
-  const next = { ...before, ...fields, years: (years ?? before.years).map(({ id, ...y }) => ({ ...y, _id: id ? new Types.ObjectId(id) : new Types.ObjectId() })) };
+  const { years, terms, ...fields } = input;
+  const withId = <T extends { id?: string | undefined }>({ id, ...y }: T) => ({ ...y, _id: id ? new Types.ObjectId(id) : new Types.ObjectId() });
+  const next = { ...before, ...fields, years: (years ?? before.years).map(withId), terms: (terms ?? before.terms).map(withId) };
   workspace.set('institute', next);
   await workspace.save();
   if (input.newUi && !before.newUi) await addAdmissionStages(workspace._id);

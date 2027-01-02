@@ -45,6 +45,8 @@ import { processSocialEvent } from '../modules/social/social.engine.js';
 import { tickSocial } from '../modules/social/social.tick.js';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
+import { processEduTell } from '../modules/events/event.service.js';
+import { sendReportCards } from '../modules/exams/exam.service.js';
 import { enqueue, registerProcessor, registerRepeating } from './queue.js';
 
 /** Registers every job processor. Imported by both the API and the worker process. */
@@ -54,6 +56,8 @@ registerProcessor('edu.import.resume', async () => {
   for (const j of await stuckImports(new Date(Date.now() - 10 * 60_000))) await enqueue('edu.import', { workspaceId: String(j.workspaceId), importId: String(j._id), action: j.status === 'running' ? 'run' : 'undo', by: j.userName }, { jobId: `edu-import-${String(j._id)}-${Date.now()}` });
 });
 registerRepeating('edu.import.resume', 5 * 60_000);
+registerProcessor('edu.tell', processEduTell);
+registerProcessor('exam.cards', sendReportCards);
 registerProcessor('whatsapp.send', processSendJob);
 registerProcessor('webhook.process', processWebhookJob);
 registerProcessor('campaign.dispatch', processCampaignDispatch);

@@ -20,6 +20,7 @@ import { leadTakers, quietOf } from './leads.service.js';
 import { defaultOfferStage } from './offers.service.js';
 import { defaultReviewDays } from './reviews.service.js';
 import { messageKey } from './log.js';
+import { DAILY } from './students.service.js';
 import { LOCKED_WORDS, PARENT_WORDS, normalWord, wordsView } from './parentWords.service.js';
 import { AutomationLog, PanelAutomation, type PanelAutomationDoc } from './panelAutomation.model.js';
 
@@ -57,6 +58,9 @@ async function view(ws: WorkspaceDoc, s: PanelAutomationDoc) {
             low: { enabled: !!s.students?.low?.enabled, below: s.students?.low?.below ?? 75 },
             report: { enabled: !!s.students?.report?.enabled },
             birthday: { enabled: !!s.students?.birthday?.enabled },
+            homework: { enabled: !!s.students?.homework?.enabled },
+            exam: { enabled: !!s.students?.exam?.enabled },
+            event: { enabled: !!s.students?.event?.enabled },
           }
         : null,
     words: ws.panel === 'education' ? await wordsView(workspaceId, s.words) : null,
@@ -94,6 +98,9 @@ const schema = z
       low: z.object({ enabled: z.boolean(), below: z.number().int().min(30).max(95) }),
       report: z.object({ enabled: z.boolean() }),
       birthday: z.object({ enabled: z.boolean() }),
+      homework: z.object({ enabled: z.boolean() }).optional(),
+      exam: z.object({ enabled: z.boolean() }).optional(),
+      event: z.object({ enabled: z.boolean() }).optional(),
     }),
     words: z.object({ enabled: z.boolean(), off: z.array(z.enum(PARENT_WORDS.map((w) => w.key) as [string, ...string[]])).max(20), extra: z.record(z.string(), z.array(z.string().trim().min(1).max(40)).max(15)) }),
     offer: z.object({ enabled: z.boolean(), stage: stageKeySchema.or(z.literal('')) }),
@@ -126,9 +133,9 @@ panelAutomationRouter.patch('/', async (req, res) => {
   }
   if (body.calls) set.calls = body.calls;
   if ((body.students || body.words) && ws.panel !== 'education') throw badRequest('NOT_FOR_THIS_PANEL', 'This is only for institutes.');
-  for (const k of ['present', 'absence', 'low', 'report', 'birthday'] as const) if (body.students) set[`students.${k}`] = body.students[k];
+  for (const k of ['present', 'absence', 'low', 'report', 'birthday', 'homework', 'exam', 'event'] as const) if (body.students?.[k]) set[`students.${k}`] = body.students[k];
   // Something new is on: today's round may still do it.
-  if (body.students && (['low', 'report', 'birthday'] as const).some((k) => body.students![k].enabled && !old.students?.[k]?.enabled)) set['students.doneOn'] = null;
+  if (body.students && DAILY.some((k) => body.students![k]?.enabled && !old.students?.[k]?.enabled)) set['students.doneOn'] = null;
   if (body.words) {
     const { extra } = body.words;
     const taken = new Map<string, string>(PARENT_WORDS.flatMap((w) => w.words.map((x) => [normalWord(x), w.label] as const)));

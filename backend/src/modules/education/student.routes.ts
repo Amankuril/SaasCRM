@@ -251,7 +251,7 @@ async function detail(req: Request, s: StudentDoc) {
       endsOn: batches.get(String(e.batchId))?.endDate ?? null,
     })),
     attendance: { pct: pct.get(String(s._id)) ?? null, recent: days.map((d) => ({ day: d.day, status: d.marks.find((m) => m.studentId.equals(s._id))!.status })) },
-    tests: tests.map((t) => ({ id: String(t._id), name: t.name, day: t.day, maxMarks: t.maxMarks, marks: t.results.find((r) => r.studentId.equals(s._id))?.marks ?? null })),
+    tests: tests.map((t) => ({ id: String(t._id), name: t.name, exam: !!t.examId, day: t.day, maxMarks: t.maxMarks, marks: t.results.find((r) => r.studentId.equals(s._id))?.marks ?? null })),
     files: files.map(toPublicPrivateFile),
     referred: referred ? { students: referred[0].map((x) => ({ id: String(x._id), name: x.name })), openEnquiries: referred[1].length } : null,
     discipline: teacher ? [] : s.events.filter((e) => e.kind === 'discipline').map((e) => ({ at: e.at, text: e.text, by: e.by ?? null })).reverse(),
@@ -463,6 +463,16 @@ studentRouter.post('/:studentId/files', requirePermission('students:manage'), ex
   await audit(req, { workspaceId: s.workspaceId, action: 'education.file_added', targetType: 'student', targetId: s.id as string, metadata: { name: file.name } });
   changed(req);
   res.status(201).json({ file: toPublicPrivateFile(file) });
+});
+/** Shows a document to the family in the portal, or hides it again. */
+studentRouter.patch('/:studentId/files/:fileId', requirePermission('students:manage'), async (req, res) => {
+  const { shared } = parse(z.object({ shared: z.boolean() }), req.body);
+  const s = await loadStudent(req, req.params.studentId);
+  const file = await PrivateFile.findOneAndUpdate({ _id: objectId(req.params.fileId, 'File'), workspaceId: s.workspaceId, ownerId: s._id, scope: 'student' }, { $set: { shared } }, { new: true });
+  if (!file) throw notFound('File not found.');
+  await audit(req, { workspaceId: s.workspaceId, action: shared ? 'education.file_shared' : 'education.file_hidden', targetType: 'student', targetId: s.id as string, metadata: { name: file.name } });
+  changed(req);
+  res.json({ file: toPublicPrivateFile(file) });
 });
 studentRouter.delete('/:studentId/files/:fileId', requirePermission('students:manage'), async (req, res) => {
   const s = await loadStudent(req, req.params.studentId);

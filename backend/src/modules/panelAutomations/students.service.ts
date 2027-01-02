@@ -7,11 +7,12 @@ import { escapeHtml, ownerEmails } from '../collections/reminders.service.js';
 import { isQuiet, localMinutes } from '../collections/timing.js';
 import { Contact } from '../contacts/contact.model.js';
 import { attendancePct } from '../education/attendance.service.js';
-import { Attendance, Batch, Enrolment, Student, Test } from '../education/education.model.js';
+import { ANNOUNCED, Attendance, Batch, Enrolment, Student, Test } from '../education/education.model.js';
 import { dayIn } from '../fees/fees.service.js';
 import { sendPanelMessage } from '../panel/panel.messages.js';
 import { addDays } from '../reminders/schedule.js';
 import { Workspace, instituteOf, type WorkspaceDoc } from '../workspaces/workspace.model.js';
+import { eventReminders, examReminders, homeworkReminders } from './schoolDay.service.js';
 import { claim, end, messageKey } from './log.js';
 import { quietOf } from './leads.service.js';
 import { AutomationLog, PanelAutomation, type PanelAutomationDoc } from './panelAutomation.model.js';
@@ -107,10 +108,10 @@ async function monthlyReports(ws: WorkspaceDoc, today: string): Promise<void> {
   const waiting = new Set(enrolments.filter((e) => held.has(String(e.batchId))).map((e) => String(e.studentId)));
   const sent = new Set((await AutomationLog.find({ workspaceId, key: new RegExp(`^report:[a-f0-9]{24}:${month}$`) }).select('key').lean()).map((l) => l.key.split(':')[1]!));
   const ids = [...new Map(enrolments.map((e) => [String(e.studentId), e.studentId])).values()].filter((i) => !waiting.has(String(i)) && !sent.has(String(i)));
-  const [pct, tests] = await Promise.all([attendancePct(workspaceId, ids, { from, to }), Test.find({ workspaceId, day: { $gte: from, $lte: to }, 'results.studentId': { $in: ids } }).select('maxMarks results').lean()]);
+  const [pct, tests] = await Promise.all([attendancePct(workspaceId, ids, { from, to }), Test.find({ ...ANNOUNCED, workspaceId, day: { $gte: from, $lte: to }, 'results.studentId': { $in: ids } }).select('maxMarks results held').lean()]);
   for await (const student of Student.find({ workspaceId, _id: { $in: ids }, status: 'active' }).select('name contactId').lean().cursor()) {
     const id = String(student._id);
-    const scores = tests.flatMap((t) => t.results.filter((r) => String(r.studentId) === id && typeof r.marks === 'number').map((r) => (r.marks! / t.maxMarks) * 100));
+    const scores = tests.filter((t) => !t.held?.some((h) => String(h) === id)).flatMap((t) => t.results.filter((r) => String(r.studentId) === id && typeof r.marks === 'number').map((r) => (r.marks! / t.maxMarks) * 100));
     // Nothing on record: an empty report says nothing.
     if (!pct.has(id) && !scores.length) continue;
     const l = await claim(workspaceId, 'monthly_report', `report:${id}:${month}`, student.contactId);
@@ -157,13 +158,18 @@ async function round(s: PanelAutomationDoc, now: Date): Promise<void> {
   if (s.students?.doneOn === today || localMinutes(now, ws.timezone) < FROM || isQuiet(now, ws.timezone, quietOf(s)) || !(await getEntitlements(ws._id)).access) return;
   if (s.students?.birthday?.enabled) await birthdays(ws, today);
   if (s.students?.low?.enabled) await lowAttendanceWarnings(ws, s.students.low.below, today);
+  if (s.students?.homework?.enabled) await homeworkReminders(ws, today);
+  if (s.students?.exam?.enabled) await examReminders(ws, today);
+  if (s.students?.event?.enabled) await eventReminders(ws, today);
   if (s.students?.report?.enabled) await monthlyReports(ws, today);
   // Last: after a crash the round starts again, and the log keeps anybody from hearing it twice.
   await PanelAutomation.updateOne({ workspaceId: ws._id }, { $set: { 'students.doneOn': today } });
 }
 
+/** What the daily round does. Switching one on lets today's round run again. */
+export const DAILY = ['birthday', 'low', 'report', 'homework', 'exam', 'event'] as const;
 /** Every minute: once a day for each institute, in its own morning. */
 export async function studentAutomationTick(now = new Date()): Promise<void> {
-  const all = await PanelAutomation.find({ $or: [{ 'students.birthday.enabled': true }, { 'students.low.enabled': true }, { 'students.report.enabled': true }] }).setOptions({ skipTenantScope: true });
+  const all = await PanelAutomation.find({ $or: DAILY.map((k) => ({ [`students.${k}.enabled`]: true })) }).setOptions({ skipTenantScope: true });
   for (const s of all) await round(s, now).catch((err: unknown) => logger.error({ err, workspaceId: String(s.workspaceId) }, 'Student automations failed'));
 }

@@ -7,6 +7,7 @@ import { hasAccess } from '../billing/billing.service.js';
 import { Workspace } from '../workspaces/workspace.model.js';
 import type { ContactDoc } from '../contacts/contact.model.js';
 import { refuses } from '../contacts/consent.js';
+import { handleEventAnswer } from '../events/event.service.js';
 import { handleParentWord } from '../panelAutomations/parentWords.service.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import type { Graph } from './graph.js';
@@ -75,7 +76,10 @@ export async function onInboundMessage(
     // Suspended workspaces keep their flows running, but auto replies and the AI stay quiet.
     const workspace = found && found.status !== 'suspended' ? found : null;
     const inbound = { id: message.id, text };
+
     const conv = await Conversation.findOne({ workspaceId, contactId: contact._id }).select('botPaused').lean();
+    // The answer to an invitation. In words only while one is open, and not in a chat a person has taken over.
+    if (workspace && !refuses(contact, 'service') && !CONSENT_WORDS.test(text) && (await handleEventAnswer(workspace, contact, tapped, conv?.botPaused ? '' : text, `event:${message.id}`))) return true;
     if (!message.form && !CONSENT_WORDS.test(text) && !refuses(contact, 'service')) {
       if (conv?.botPaused) return false; // a human has taken over
       if (workspace && (await handleParentWord(workspace, contact, inbound, 'support'))) return true;

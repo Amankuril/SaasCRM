@@ -22,16 +22,20 @@ import { CallingAccount, readCredentials, sealCredentials } from './account.mode
 import { activeAccount, handleCallback, openRecording, reconcileCalls } from './call.service.js';
 import { activeProvider, type CallbackStep } from './provider/index.js';
 
-/** What a caller picks after a call. `status` moves the lead along with it. */
-export const OUTCOMES = [
+/** What a caller picks after a call. `status` moves the lead along with it; `panel` / `not` say where it is offered. */
+export const OUTCOMES: readonly { key: string; label: string; status: string | null; panel?: string; not?: string }[] = [
   { key: 'interested', label: 'Interested', status: 'Interested' },
   { key: 'callback', label: 'Call back later', status: 'Follow-Up' },
   { key: 'not_interested', label: 'Not interested', status: 'Not Interested' },
   { key: 'no_answer', label: 'No answer', status: 'No Response / Unreachable' },
   { key: 'wrong_number', label: 'Wrong number', status: null },
-  { key: 'converted', label: 'Converted', status: 'Won' },
+  { key: 'demo_required', label: 'Demo required', status: 'Interested', panel: 'education' },
+  { key: 'fees_issue', label: 'Fees issue', status: 'Follow-Up', panel: 'education' },
+  { key: 'admission_confirmed', label: 'Admission confirmed', status: 'Won', panel: 'education' },
+  { key: 'converted', label: 'Converted', status: 'Won', not: 'education' },
   { key: 'do_not_call', label: 'Asked not to be called', status: 'Not Interested' },
-] as const;
+];
+const outcomesFor = (panel: string | null | undefined) => OUTCOMES.filter((o) => (!o.panel || o.panel === panel) && o.not !== panel).map(({ key, label, status }) => ({ key, label, status }));
 
 export const callingRouter = Router({ mergeParams: true });
 const view = requirePermission('calling:view');
@@ -71,7 +75,7 @@ async function settingsView(req: Request) {
       hours: { enabled: integration?.voice?.hours?.enabled ?? true, start: integration?.voice?.hours?.start ?? '09:00', end: integration?.voice?.hours?.end ?? '21:00' },
     },
     myPhone: me?.mobile ?? null,
-    outcomes: OUTCOMES,
+    outcomes: outcomesFor(req.workspace!.panel),
     inAudience: shared,
     publicUrlReady: /^https:\/\//.test(env.PUBLIC_API_URL),
   };

@@ -11,6 +11,7 @@ import { Contact } from '../contacts/contact.model.js';
 import { fetchInsights } from '../fbads/fbads.insights.js';
 import { FeeInvoice, FeePayment } from '../fees/fees.model.js';
 import { addDays, daysBetween, zonedToUtc } from '../reminders/schedule.js';
+import { classesBetween } from '../academics/timetable.service.js';
 import { seesOwnOnly } from '../roles.js';
 import { batchScope, branchLimit, byId, daySchema, enquiryScope, has, invalid, isTeacher, namesOf, roleOf, studentScope, today } from './access.js';
 import { lowAttendance } from './attendance.routes.js';
@@ -27,12 +28,12 @@ const ofBranch = async (req: Request) => (Object.keys(branchLimit(req)).length ?
 async function classesToday(req: Request) {
   const workspaceId = req.workspace!._id;
   const day = today(req);
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  const batches = await Batch.find({ ...batchScope(req), workspaceId, status: 'active', 'slots.day': weekday, startDate: { $lte: day }, $or: [{ endDate: null }, { endDate: { $gte: day } }] }).limit(300);
+  const all = await Batch.find({ ...batchScope(req), workspaceId, status: 'active', startDate: { $lte: day } }).limit(500);
+  // Without holidays and cancelled classes, with extra ones.
+  const classes = (await classesBetween(workspaceId, all, day, day)).filter((c) => c.state !== 'cancelled' && c.state !== 'holiday');
+  const batches = all.filter((b) => classes.some((c) => c.batchId === String(b._id)));
   const [rows, taken] = await Promise.all([serializeBatches(workspaceId, batches), Attendance.find({ workspaceId, day, batchId: { $in: batches.map((b) => b._id) } }).select('batchId marks').lean()]);
-  return rows
-    .flatMap((b) => b.slots.filter((s) => s.day === weekday).map((s) => ({ batchId: b.id, name: b.name, course: b.course.name, teacher: b.teacher?.name ?? null, room: b.room, start: s.start, end: s.end, students: b.taken, absent: taken.find((t) => String(t.batchId) === b.id)?.marks.filter((m) => m.status === 'absent').length ?? null })))
-    .sort((a, b) => a.start.localeCompare(b.start));
+  return classes.map((c) => ({ batchId: c.batchId, name: c.subject ? `${c.batch}: ${c.subject}` : c.batch, course: c.course, teacher: c.teacher || null, room: c.room, start: c.start, end: c.end, students: rows.find((b) => b.id === c.batchId)?.taken ?? 0, absent: taken.find((t) => String(t.batchId) === c.batchId)?.marks.filter((m) => m.status === 'absent').length ?? null }));
 }
 
 async function nameOfContacts(workspaceId: Types.ObjectId, ids: Types.ObjectId[]) {

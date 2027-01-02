@@ -99,7 +99,7 @@ describe('words from parents', () => {
   it('gives an unknown number no data of anyone', async () => {
     await words().expect(200);
     await bill(await child('Asha Rao'));
-    for (const w of ['fees', 'attendance', 'result', 'receipt', 'timetable']) {
+    for (const w of ['fees', 'attendance', 'result', 'receipt', 'timetable', 'homework', 'notes']) {
       const [text] = await say(w, '919822209999');
       expect(text).toMatch(/No student is registered with this number/);
       expect(text).not.toMatch(/Asha|5,000/);

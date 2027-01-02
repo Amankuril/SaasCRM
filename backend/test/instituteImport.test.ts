@@ -62,7 +62,7 @@ describe('files', () => {
     expect((await upload('leads', Buffer.from(long), 'a.csv').expect(400)).body.error.code).toBe('TOO_MANY_ROWS');
   });
   it('offers a sample file that can be uploaded as it is', async () => {
-    for (const kind of ['leads', 'students', 'parents', 'staff', 'fees', 'attendance', 'marks']) {
+    for (const kind of ['leads', 'students', 'parents', 'staff', 'fees', 'attendance', 'marks', 'timetable']) {
       const res = await get(`/imports/template/${kind}`).buffer(true).parse((r, done) => {
         const parts: Buffer[] = [];
         r.on('data', (d: Buffer) => parts.push(d));

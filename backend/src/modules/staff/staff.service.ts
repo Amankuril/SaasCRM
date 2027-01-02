@@ -38,9 +38,10 @@ export const rangeLabel = (l: Pick<LeaveDoc, 'from' | 'to' | 'halfDay'>) => (l.f
 /** Classes of this teacher on the days of a leave. */
 export async function affectedClasses(workspaceId: Types.ObjectId, leave: Pick<LeaveDoc, 'from' | 'to'>, userId: Types.ObjectId | null | undefined) {
   if (!userId) return [];
-  const batches = await Batch.find({ workspaceId, teacherId: userId, status: 'active', startDate: { $lte: leave.to }, $or: [{ endDate: null }, { endDate: { $gte: leave.from } }] });
+  const batches = await Batch.find({ workspaceId, status: 'active', startDate: { $lte: leave.to }, $and: [{ $or: [{ teacherId: userId }, { 'slots.teacherId': userId }] }, { $or: [{ endDate: null }, { endDate: { $gte: leave.from } }] }] });
   return batches.flatMap((batch) => {
-    const days = daysOf(leave.from, leave.to).filter((d) => d >= batch.startDate && (!batch.endDate || d <= batch.endDate) && batch.slots.some((s) => s.day === new Date(`${d}T00:00:00Z`).getUTCDay()));
+    const own = batch.slots.filter((s) => (s.teacherId ?? batch.teacherId)?.equals(userId));
+    const days = daysOf(leave.from, leave.to).filter((d) => d >= batch.startDate && (!batch.endDate || d <= batch.endDate) && own.some((s) => s.day === new Date(`${d}T00:00:00Z`).getUTCDay()));
     return days.length ? [{ batch, days }] : [];
   });
 }
@@ -56,7 +57,7 @@ export async function afterDecision(ws: WorkspaceDoc, staff: StaffDoc, leave: Le
   if (leave.status !== 'approved') return { reply, batches: null };
   const affected = await affectedClasses(workspaceId, leave, staff.userId);
   const substitute = leave.substituteId;
-  if (substitute && affected.length) await Batch.updateMany({ workspaceId, _id: { $in: affected.map((a) => a.batch._id) } }, { $push: { cover: { userId: substitute, from: leave.from, to: leave.to, leaveId: leave._id } } });
+  if (substitute && affected.length) await Batch.updateMany({ workspaceId, _id: { $in: affected.map((a) => a.batch._id) } }, { $push: { cover: { userId: substitute, forId: staff.userId ?? null, from: leave.from, to: leave.to, leaveId: leave._id } } });
   if (!tell || !affected.length) return { reply, batches: null };
   const name = substitute ? ((await StaffProfile.findOne({ workspaceId, userId: substitute }).select('name').lean())?.name ?? (await User.findById(substitute).select('name').lean())?.name) : null;
   const total: Told = { sent: 0, failed: 0, reason: null };

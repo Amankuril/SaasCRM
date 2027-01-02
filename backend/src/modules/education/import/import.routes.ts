@@ -85,7 +85,7 @@ importRouter.get('/template/:kind', async (req, res) => {
   ]);
   res.set({ 'Content-Type': XLSX_TYPE, 'Content-Disposition': `attachment; filename="${kind}-sample.xlsx"` }).send(sheet);
 });
-const HOW: Record<string, string> = { text: 'Text', phone: '10 digits, or with the country code', email: 'name@example.com', date: 'Day-month-year, for example 15-08-2026', money: 'Number, for example 5000', number: 'Number', gender: 'Male, Female or Other', source: 'For example Walk-in, Facebook, Justdial', status: 'P, A or L (late)', method: 'Cash, UPI, Card, Bank or Online', role: 'For example Teacher, Counsellor, Accountant' };
+const HOW: Record<string, string> = { text: 'Text', phone: '10 digits, or with the country code', email: 'name@example.com', date: 'Day-month-year, for example 15-08-2026', money: 'Number, for example 5000', number: 'Number', gender: 'Male, Female or Other', source: 'For example Walk-in, Facebook, Justdial', status: 'P, A or L (late)', method: 'Cash, UPI, Card, Bank or Online', role: 'For example Teacher, Counsellor, Accountant', weekday: 'Monday to Sunday, or Mon to Sun', time: 'For example 09:00 or 2:30 PM' };
 
 /** PDF or photo: the AI copies the list into our columns. It is never saved without the preview. */
 async function readWithAi(req: Request, kind: ImportKind, data: Buffer, type: 'pdf' | 'jpeg' | 'png') {

@@ -7,7 +7,10 @@ import { AutoReply } from '../autoreplies/autoReply.model.js';
 import { formatMoney } from '../commerce/money.js';
 import type { ContactDoc } from '../contacts/contact.model.js';
 import { attendancePct } from '../education/attendance.service.js';
-import { Attendance, Batch, Course, Enrolment, Student, Test } from '../education/education.model.js';
+import { Homework, Material, Submission } from '../academics/academics.model.js';
+import { batchesOf, classesBetween } from '../academics/timetable.service.js';
+import { Attendance, Course, Student, Test } from '../education/education.model.js';
+import { portalUrl } from '../education/notify.service.js';
 import { Guardian } from '../education/guardian.routes.js';
 import { FeeInvoice, FeePayment } from '../fees/fees.model.js';
 import { balanceOf, dayIn, dayLabel, paymentLinkFor } from '../fees/fees.service.js';
@@ -26,6 +29,8 @@ export const PARENT_WORDS = [
   { key: 'attendance', label: 'Attendance of this month', words: ['attendance', 'hajri', 'haziri', 'attendance batao', 'हाजिरी', 'हाज़िरी', 'हाजरी', 'उपस्थिति'] },
   { key: 'result', label: 'Last test marks', words: ['result', 'results', 'marks', 'test marks', 'test result', 'natija', 'रिजल्ट', 'रिज़ल्ट', 'परिणाम', 'नतीजा', 'अंक'] },
   { key: 'timetable', label: 'Classes today and tomorrow', words: ['timetable', 'time table', 'class time', 'class timing', 'aaj ki class', 'kal ki class', 'समय सारणी', 'टाइम टेबल', 'टाइमटेबल'] },
+  { key: 'homework', label: 'Homework to hand in', words: ['homework', 'home work', 'hw', 'homework batao', 'grih karya', 'होमवर्क', 'गृहकार्य', 'गृह कार्य'] },
+  { key: 'notes', label: 'Study material', words: ['notes', 'study material', 'material', 'notes bhejo', 'नोट्स', 'अध्ययन सामग्री'] },
   { key: 'admission', label: 'Courses and fees', words: ['admission', 'admissions', 'course', 'courses', 'admission kaise le', 'एडमिशन', 'प्रवेश', 'दाखिला', 'कोर्स'] },
   { key: 'support', label: 'Talk to a person', words: ['support', 'help', 'human', 'talk to human', 'talk to a human', 'madad', 'मदद', 'सहायता', 'स्टाफ से बात'] },
 ] as const;
@@ -62,10 +67,10 @@ const ASK_MS = 30 * 60_000;
 const settingsOf = async (workspaceId: Types.ObjectId) => (await PanelAutomation.findOne({ workspaceId, 'words.enabled': true }).select('words').lean())?.words ?? null;
 
 /** Students this number is registered for: as the parent, as the other parent, or as the student. */
-async function studentsOf(ws: WorkspaceDoc, contact: ContactDoc) {
+export async function studentsOf(ws: WorkspaceDoc, contact: Pick<ContactDoc, '_id' | 'phoneE164'>) {
   const workspaceId = ws._id;
   const other = await Guardian.distinct('contactId', { workspaceId, altPhone: contact.phoneE164 });
-  return Student.find({ workspaceId, status: 'active', archivedAt: null, $or: [{ contactId: { $in: [contact._id, ...other] } }, { phone: contact.phoneE164 }] }).select('name number').sort({ name: 1 }).limit(9).lean();
+  return Student.find({ workspaceId, status: 'active', archivedAt: null, $or: [{ contactId: { $in: [contact._id, ...other] } }, { phone: contact.phoneE164 }] }).select('name number rollNo contactId phone').sort({ name: 1 }).limit(9).lean();
 }
 type Child = Awaited<ReturnType<typeof studentsOf>>[number];
 
@@ -129,7 +134,7 @@ export async function handleParentWord(ws: WorkspaceDoc, contact: ContactDoc, me
   const student = children[0]!;
   // The choice stays open, so "1" and then "2" both work.
   if (word === 'receipt') return receipt(ws, contact, student, hindi, `word:${message.id}`, send);
-  const answer = { fees: feesText, attendance: attendanceText, result: resultText, timetable: timetableText }[word];
+  const answer = { fees: feesText, attendance: attendanceText, result: resultText, timetable: timetableText, homework: homeworkText, notes: notesText }[word];
   await send(await answer(ws, student, hindi));
   return true;
 }
@@ -186,7 +191,7 @@ async function attendanceText(ws: WorkspaceDoc, student: Child, hindi: boolean):
 
 async function resultText(ws: WorkspaceDoc, student: Child, hindi: boolean): Promise<string> {
   // Only marks the institute has already sent out: a word must not show a result before it is announced.
-  const tests = await Test.find({ workspaceId: ws._id, sent: student._id, 'results.studentId': student._id }).sort({ day: -1 }).limit(5).lean();
+  const tests = await Test.find({ workspaceId: ws._id, held: { $ne: student._id }, 'results.studentId': student._id, $or: [{ examId: null, sent: student._id }, { locked: true }] }).sort({ day: -1 }).limit(8).lean();
   if (!tests.length) return hindi ? `${student.name} का कोई रिजल्ट अभी जारी नहीं हुआ है।` : `No result of ${student.name} has been announced yet.`;
   return [hindi ? `${student.name} के पिछले रिजल्ट:` : `Last results of ${student.name}:`, ...tests.map((t) => {
     const marks = t.results.find((r) => r.studentId.equals(student._id))?.marks;
@@ -195,16 +200,37 @@ async function resultText(ws: WorkspaceDoc, student: Child, hindi: boolean): Pro
 }
 
 async function timetableText(ws: WorkspaceDoc, student: Child, hindi: boolean): Promise<string> {
-  const workspaceId = ws._id;
-  const ids = await Enrolment.distinct('batchId', { workspaceId, studentId: student._id, status: 'active', batchId: { $ne: null } });
-  const batches = await Batch.find({ workspaceId, _id: { $in: ids }, status: 'active' }).select('name slots room startDate endDate').lean();
   const today = dayIn(ws.timezone);
+  const all = await classesBetween(ws._id, await batchesOf(ws._id, student._id), today, addDays(today, 1));
   const part = (day: string, label: string) => {
-    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-    const classes = batches.filter((b) => b.startDate <= day && (!b.endDate || b.endDate >= day)).flatMap((b) => b.slots.filter((s) => s.day === weekday).map((s) => ({ start: s.start, text: `• ${s.start}–${s.end} ${b.name}${b.room ? `, ${hindi ? 'कमरा' : 'room'} ${b.room}` : ''}` }))).sort((a, b) => a.start.localeCompare(b.start));
-    return `${label}:\n${classes.length ? classes.map((c) => c.text).join('\n') : hindi ? '• कोई क्लास नहीं' : '• No class'}`;
+    const mine = all.filter((c) => c.day === day);
+    const off = mine.find((c) => c.state === 'holiday');
+    const lines = off
+      ? [`• ${hindi ? 'छुट्टी' : 'Holiday'}: ${off.note}`]
+      : mine.map((c) => `• ${c.start}–${c.end} ${c.batch}${c.subject ? ` ${c.subject}` : ''}${c.state === 'cancelled' ? ` (${hindi ? 'रद्द' : 'cancelled'})` : c.room ? `, ${hindi ? 'कमरा' : 'room'} ${c.room}` : ''}`);
+    return `${label}:\n${lines.length ? lines.join('\n') : hindi ? '• कोई क्लास नहीं' : '• No class'}`;
   };
   return `${student.name}\n${part(today, hindi ? 'आज' : 'Today')}\n${part(addDays(today, 1), hindi ? 'कल' : 'Tomorrow')}`;
+}
+
+/** Published homework that is not handed in yet and not long over. */
+async function homeworkText(ws: WorkspaceDoc, student: Child, hindi: boolean): Promise<string> {
+  const workspaceId = ws._id;
+  const batches = await batchesOf(workspaceId, student._id);
+  const today = dayIn(ws.timezone);
+  const done = await Submission.distinct('homeworkId', { workspaceId, studentId: student._id, status: { $ne: 'redo' } });
+  const open = await Homework.find({ workspaceId, batchIds: { $in: batches.map((b) => b._id) }, publishedAt: { $ne: null }, dueOn: { $gte: addDays(today, -7) }, _id: { $nin: done } }).sort({ dueOn: 1 }).limit(8).lean();
+  if (!open.length) return hindi ? `${student.name} का कोई होमवर्क बाकी नहीं है।` : `${student.name} has no homework to hand in.`;
+  const link = portalUrl(ws);
+  return [hindi ? `${student.name} का बाकी होमवर्क:` : `Homework of ${student.name}:`, ...open.map((h) => `• ${h.title}: ${hindi ? 'अंतिम तिथि' : 'last date'} ${dayLabel(h.dueOn)}`), ...(link ? [link] : [])].join('\n');
+}
+
+async function notesText(ws: WorkspaceDoc, student: Child, hindi: boolean): Promise<string> {
+  const batches = await batchesOf(ws._id, student._id);
+  const list = await Material.find({ workspaceId: ws._id, batchIds: { $in: batches.map((b) => b._id) }, publishedAt: { $ne: null } }).sort({ publishedAt: -1 }).limit(8).lean();
+  if (!list.length) return hindi ? `${student.name} के लिए अभी कोई अध्ययन सामग्री नहीं है।` : `There is no study material for ${student.name} yet.`;
+  const link = portalUrl(ws);
+  return [hindi ? `${student.name} की अध्ययन सामग्री:` : `Study material for ${student.name}:`, ...list.map((m) => `• ${m.title}${m.chapter ? ` (${m.chapter})` : ''}${m.url ? `: ${m.url}` : ''}`), ...(link ? [link] : [])].join('\n');
 }
 
 async function coursesText(ws: WorkspaceDoc, hindi: boolean): Promise<string> {

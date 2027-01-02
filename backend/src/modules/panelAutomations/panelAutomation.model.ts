@@ -26,6 +26,10 @@ const settingsSchema = new Schema(
       low: { enabled: { type: Boolean, default: false }, below: { type: Number, default: 75, min: 30, max: 95 } },
       report: { enabled: { type: Boolean, default: false } },
       birthday: { enabled: { type: Boolean, default: false } },
+      /** The day before: homework not handed in, a paper of an exam, an event (schoolDay.service). */
+      homework: { enabled: { type: Boolean, default: false } },
+      exam: { enabled: { type: Boolean, default: false } },
+      event: { enabled: { type: Boolean, default: false } },
       /** The last day the daily round was finished. */
       doneOn: { type: String, default: null },
     },
@@ -64,7 +68,7 @@ leadRunSchema.index({ status: 1, runAt: 1 });
 export type LeadRunDoc = HydratedDocument<InferSchemaType<typeof leadRunSchema>>;
 export const LeadRun = model('PanelLeadRun', leadRunSchema);
 
-export const LOG_KINDS = ['assign', 'welcome', 'call_task', 'follow_up', 'no_show', 'summary', 'offer', 'review', 'absence', 'low_attendance', 'monthly_report', 'birthday', 'call_result'] as const;
+export const LOG_KINDS = ['assign', 'welcome', 'call_task', 'follow_up', 'no_show', 'summary', 'offer', 'review', 'absence', 'low_attendance', 'monthly_report', 'birthday', 'call_result', 'homework', 'exam', 'event'] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
 
 /** One line for each action. Written before the action, so nothing happens twice; `key` is what it is about. */
