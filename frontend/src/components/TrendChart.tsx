@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t as tr } from '../lib/i18n';
 import { cn } from './ui';
 
 export interface TrendSeries {
@@ -77,7 +78,7 @@ export function TrendChart({
           ))}
         </div>
         <button onClick={() => setAsTable(!asTable)} className="text-xs font-medium text-brand-700 hover:underline">
-          {asTable ? 'Show chart' : 'Show table'}
+          {asTable ? tr('Show chart') : tr('Show table')}
         </button>
       </div>
 

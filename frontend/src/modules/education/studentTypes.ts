@@ -36,8 +36,8 @@ export interface StudentDetail {
   };
   enrolments: Enrolment[];
   attendance: { pct: number | null; recent: { day: string; status: 'present' | 'absent' | 'late' | 'half_day' | 'leave' }[] };
-  tests: { id: string; name: string; day: string; maxMarks: number; marks: number | null }[];
-  files: { id: string; label: string; name: string; size: number; createdAt: string }[];
+  tests: { id: string; exam?: boolean; name: string; day: string; maxMarks: number; marks: number | null }[];
+  files: { id: string; /** Families can download it in the portal. */ shared?: boolean; label: string; name: string; size: number; createdAt: string }[];
   referred: { students: { id: string; name: string }[]; openEnquiries: number } | null;
   discipline: { at: string; text: string; by: string | null }[];
   timeline: { at: string; kind: string; text: string; by: string | null }[] | null;

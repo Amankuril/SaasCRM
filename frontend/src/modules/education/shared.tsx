@@ -10,6 +10,8 @@ export const seatsLeft = (b: { seats: number; taken: number }): string => (b.sea
 
 export const SOURCES = { whatsapp: 'WhatsApp', facebook_ad: 'Facebook or Instagram ad', google_ad: 'Google ad', website: 'Website', walk_in: 'Walk-in', call: 'Phone call', referral: 'Referral', instagram_ad: 'Instagram ad', justdial: 'Justdial', manual: 'Added by hand', import: 'Bulk upload', other: 'Other' } as const;
 export type Source = keyof typeof SOURCES;
+/** "Room 12", but "Hall 1" and "Room 1" as they were written. */
+export const roomLabel = (room: string | undefined): string => (!room ? '' : /\p{L}{2}/u.test(room) ? room : tr('Room {room}', { room }));
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const INTERESTS = { hot: 'Hot', warm: 'Warm', cold: 'Cold', not_interested: 'Not interested' } as const;
@@ -72,12 +74,17 @@ export interface Course {
   fee: number | null;
   duration: string;
   description: string;
+  department?: string;
   active: boolean;
 }
 export interface Slot {
   day: number;
   start: string;
   end: string;
+  subjectId?: string | null;
+  /** Empty: the teacher and the room of the batch. */
+  teacherId?: string | null;
+  room?: string;
 }
 export interface Batch {
   id: string;
@@ -91,6 +98,9 @@ export interface Batch {
   startDate: string;
   endDate: string | null;
   status: 'active' | 'closed';
+  branchId?: string | null;
+  section?: string;
+  stream?: string;
 }
 export interface Plan {
   fee: number;

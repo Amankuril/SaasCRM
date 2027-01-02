@@ -9,7 +9,8 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, LinkButton, LoadE
 import { t as tr } from '../../lib/i18n';
 import { ApiError, api } from '../../lib/api';
 import { dayLabel, feeMoney, fromMinor, moneyStep, toMinor, todayIn } from '../fees/shared';
-import { Actions, AttendancePct, DAYS, slotsLabel, timeLabel, seatsLeft, useBatches, useCourses, useEdu, useEducation, useStaff, type Batch, type Course, type Slot } from './shared';
+import { AcademicsNav, useSubjects } from './academic/parts';
+import { Actions, AttendancePct, BranchField, DAYS, slotsLabel, timeLabel, seatsLeft, useBatches, useCourses, useEdu, useEducation, useStaff, type Batch, type Course, type Slot, roomLabel } from './shared';
 
 type Tab = 'batches' | 'timetable' | 'courses' | 'closed';
 
@@ -43,6 +44,7 @@ export function BatchesPage() {
           )
         }
       />
+      <AcademicsNav />
       <div className="mb-4">
         <Tabs
           label={tr('Courses and batches')}
@@ -92,7 +94,7 @@ export function BatchesPage() {
                 <span className="mt-3 block text-xs text-slate-600">{b.slots.length ? slotsLabel(b.slots) : tr('No class times yet')}</span>
                 <span className="mt-1 block text-xs text-slate-500">
                   {b.teacher?.name ?? tr('No teacher yet')}
-                  {b.room && ` · ${tr('Room {room}', { room: b.room })}`}
+                  {b.room && ` · ${roomLabel(b.room)}`}
                 </span>
               </button>
             </li>
@@ -114,7 +116,7 @@ function CourseRow({ course: c, onEdit }: { course: Course; onEdit: () => void }
     <li className="flex items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-ink">{c.name}</p>
-        <p className="truncate text-xs text-slate-500">{[c.fee !== null && feeMoney(c.fee, currency), c.duration, c.description].filter(Boolean).join(' · ')}</p>
+        <p className="truncate text-xs text-slate-500">{[c.department, c.fee !== null && feeMoney(c.fee, currency), c.duration, c.description].filter(Boolean).join(' · ')}</p>
       </div>
       {!c.active && <Badge>{tr('Off')}</Badge>}
       {manage && (
@@ -132,8 +134,9 @@ function CourseRow({ course: c, onEdit }: { course: Course; onEdit: () => void }
 }
 
 function CourseDialog({ course, onClose }: { course: Course | null; onClose: () => void }) {
-  const { base, currency, refresh } = useEducation();
-  const [f, setF] = useState({ name: course?.name ?? '', fee: course ? fromMinor(course.fee ?? 0, currency) : '', duration: course?.duration ?? '', description: course?.description ?? '', active: course?.active ?? true });
+  const { base, currency, refresh, workspace } = useEducation();
+  const departments = [...new Set([...(workspace.institute?.departments ?? []), ...(course?.department ? [course.department] : [])])];
+  const [f, setF] = useState({ department: course?.department ?? '', name: course?.name ?? '', fee: course ? fromMinor(course.fee ?? 0, currency) : '', duration: course?.duration ?? '', description: course?.description ?? '', active: course?.active ?? true });
   const save = useMutation({
     meta: { done: tr('Course saved') },
     mutationFn: () => {
@@ -156,6 +159,18 @@ function CourseDialog({ course, onClose }: { course: Course | null; onClose: () 
             <Input id="co-duration" maxLength={60} placeholder={tr('6 months')} value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
           </Field>
         </div>
+        {departments.length > 0 && (
+          <Field label={tr('Department')} htmlFor="co-department">
+            <Select id="co-department" value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })}>
+              <option value="">{tr('No department')}</option>
+              {departments.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label={tr('Description')} htmlFor="co-text">
           <Input id="co-text" maxLength={1000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </Field>
@@ -182,7 +197,8 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
   const { base, tz, refresh } = useEducation();
   const courses = useCourses().data?.courses.filter((c) => c.active || c.id === batch?.course.id) ?? [];
   const teachers = useStaff().data?.teachers ?? [];
-  const [f, setF] = useState({ courseId: batch?.course.id ?? '', name: batch?.name ?? '', teacherId: batch?.teacher?.id ?? '', room: batch?.room ?? '', seats: String(batch?.seats ?? 30), startDate: batch?.startDate ?? todayIn(tz), endDate: batch?.endDate ?? '' });
+  const subjects = useSubjects().data?.subjects ?? [];
+  const [f, setF] = useState({ section: batch?.section ?? '', stream: batch?.stream ?? '', branchId: batch?.branchId ?? '', courseId: batch?.course.id ?? '', name: batch?.name ?? '', teacherId: batch?.teacher?.id ?? '', room: batch?.room ?? '', seats: String(batch?.seats ?? 30), startDate: batch?.startDate ?? todayIn(tz), endDate: batch?.endDate ?? '' });
   const [slots, setSlots] = useState<Slot[]>(batch?.slots ?? []);
   const [notify, setNotify] = useState(false);
   const toast = useToast();
@@ -195,7 +211,7 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
         if (told) toast.info([tr('Class message: {sent} sent, {failed} not sent.', { sent: told.sent, failed: told.failed }), told.reason].filter(Boolean).join(' '));
       };
       const send = (allowClash: boolean) => {
-        const body = { ...f, teacherId: f.teacherId || null, endDate: f.endDate || null, seats: Number(f.seats), slots, allowClash, ...(moved && notify ? { notify: true } : {}) };
+        const body = { ...f, branchId: f.branchId || null, teacherId: f.teacherId || null, endDate: f.endDate || null, seats: Number(f.seats), slots, allowClash, ...(moved && notify ? { notify: true } : {}) };
         return batch ? api.patch<{ told?: { sent: number; failed: number; reason: string | null } | null }>(`${base}/batches/${batch.id}`, body) : api.post<{ told?: null }>(`${base}/batches`, body);
       };
       try {
@@ -211,6 +227,8 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
   });
   const slot = (i: number, c: Partial<Slot>) => setSlots(slots.map((s, j) => (j === i ? { ...s, ...c } : s)));
   const last = slots.at(-1);
+  // A subject set for another course is kept, but only fitting ones are offered.
+  const offered = (s: Slot) => subjects.filter((x) => x.id === s.subjectId || (x.active && (!x.courseIds.length || x.courseIds.includes(f.courseId))));
   return (
     <Modal title={batch ? tr('Edit batch') : tr('New batch')} onClose={onClose} wide>
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
@@ -247,6 +265,13 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
               <Input id="ba-room" maxLength={60} value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} />
             </Field>
           </div>
+          <Field label={tr('Section')} htmlFor="ba-section" error={fieldError(save.error, 'section')}>
+            <Input id="ba-section" maxLength={40} placeholder="A" value={f.section} onChange={(e) => setF({ ...f, section: e.target.value })} />
+          </Field>
+          <Field label={tr('Stream')} htmlFor="ba-stream" error={fieldError(save.error, 'stream')}>
+            <Input id="ba-stream" maxLength={60} placeholder={tr('Science')} value={f.stream} onChange={(e) => setF({ ...f, stream: e.target.value })} />
+          </Field>
+          <BranchField value={f.branchId} onChange={(branchId) => setF({ ...f, branchId })} error={fieldError(save.error, 'branchId')} />
           <Field label={tr('Starts on')} htmlFor="ba-start">
             <Input id="ba-start" type="date" required value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} />
           </Field>
@@ -257,7 +282,8 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
         <div className="space-y-2">
           <p className="text-sm font-medium text-slate-700">{tr('Weekly classes')}</p>
           {slots.map((s, i) => (
-            <div key={i} className="flex items-center gap-1.5 sm:gap-2">
+            <div key={i} className="space-y-2 rounded-xl border border-slate-200 p-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Select className="w-auto" aria-label={tr('Day')} value={s.day} onChange={(e) => slot(i, { day: Number(e.target.value) })}>
                 {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                   <option key={d} value={d}>
@@ -271,8 +297,28 @@ function BatchDialog({ batch, onClose }: { batch: Batch | null; onClose: () => v
                 <Trash2 className="size-4" />
               </Button>
             </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
+              <Select aria-label={tr('Subject')} value={s.subjectId ?? ''} onChange={(e) => slot(i, { subjectId: e.target.value || null })}>
+                <option value="">{tr('No subject')}</option>
+                {offered(s).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </Select>
+              <Select aria-label={tr('Teacher')} value={s.teacherId ?? ''} onChange={(e) => slot(i, { teacherId: e.target.value || null })}>
+                <option value="">{tr('Teacher of the batch')}</option>
+                {teachers.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </Select>
+              <Input className="max-sm:col-span-2" maxLength={60} aria-label={tr('Room')} placeholder={tr('Room, if another one')} value={s.room ?? ''} onChange={(e) => slot(i, { room: e.target.value })} />
+            </div>
+            </div>
           ))}
-          <Button type="button" variant="secondary" disabled={slots.length >= 28} onClick={() => setSlots([...slots, last ? { ...last, day: (last.day + 1) % 7 } : { day: 1, start: '10:00', end: '11:00' }])}>
+          <Button type="button" variant="secondary" disabled={slots.length >= 70} onClick={() => setSlots([...slots, last ? { ...last, day: (last.day + 1) % 7 } : { day: 1, start: '10:00', end: '11:00' }])}>
             <Plus className="size-4" />{' '}{tr('Add a class')}
           </Button>
           {fieldError(save.error, 'slots') && <p className="text-xs text-red-600">{fieldError(save.error, 'slots')}</p>}
@@ -315,8 +361,8 @@ function BatchDetails({ id, onClose, onEdit }: { id: string; onClose: () => void
       ) : (
         <div className="space-y-5">
           <p className="text-sm text-slate-600">
-            {b.course.name} · {b.teacher?.name ?? tr('No teacher yet')}
-            {b.room && ` · ${tr('Room {room}', { room: b.room })}`}
+            {[b.course.name, b.stream, b.section && tr('Section {x}', { x: b.section })].filter(Boolean).join(' · ')} · {b.teacher?.name ?? tr('No teacher yet')}
+            {b.room && ` · ${roomLabel(b.room)}`}
             <br />
             {b.slots.length ? slotsLabel(b.slots) : tr('No class times yet')}
             <br />
@@ -392,7 +438,7 @@ function Timetable({ batches, onOpen }: { batches: Batch[]; onOpen: (id: string)
                       {timeLabel(c.start)}–{timeLabel(c.end)}
                     </span>
                     <span className="block truncate font-medium text-ink">{c.b.name}</span>
-                    <span className="block truncate text-slate-500">{[c.b.teacher?.name, c.b.room && `Room ${c.b.room}`].filter(Boolean).join(' · ')}</span>
+                    <span className="block truncate text-slate-500">{[c.b.teacher?.name, roomLabel(c.b.room)].filter(Boolean).join(' · ')}</span>
                   </button>
                 </li>
               ))}

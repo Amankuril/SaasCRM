@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bars, ChartCard, MetricCard } from '../../components/charts';
 import { CalendarCheck, GraduationCap, IndianRupee, Megaphone, UserPlus } from 'lucide-react';
 import { t as tr } from '../../lib/i18n';
-import { Card, Input, LoadError, PageHeader, Spinner } from '../../components/ui';
+import { Card, Input, LoadError, Spinner } from '../../components/ui';
 import { METHOD_LABEL, dayLabel, feeMoney, todayIn, type FeeMethod } from '../fees/shared';
 import { ReferralReport } from '../people/ReferralReport';
 import { SOURCES, useEdu, useEducation, type Source } from './shared';
@@ -56,6 +56,7 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
   );
 }
 
+/** The report by enquiry date: a tab of Reports. */
 export function ReportsPage() {
   const { tz } = useEducation();
   const today = todayIn(tz);
@@ -68,15 +69,10 @@ export function ReportsPage() {
   const seats = r?.batches.reduce((n, b) => n + b.seats, 0) ?? 0;
   return (
     <>
-      <PageHeader
-        title={tr('Institute reports')}
-        actions={
-          <>
+      <div className="mb-4 flex flex-wrap gap-2">
             <Input type="date" className="w-auto" aria-label={tr('From')} max={range.to} value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} />
             <Input type="date" className="w-auto" aria-label={tr('To')} min={range.from} max={today} value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} />
-          </>
-        }
-      />
+      </div>
       {q.isPending ? (
         <Spinner />
       ) : q.error || !r ? (

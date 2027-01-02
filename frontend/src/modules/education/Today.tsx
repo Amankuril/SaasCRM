@@ -9,7 +9,7 @@ import { useWorkspace } from '../../layouts/workspaceContext';
 import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
 import { dayLabel, feeMoney, useFeeAccess } from '../fees/shared';
-import { demoStatus, timeLabel, useEdu, useEducation, whenLabel } from './shared';
+import { demoStatus, timeLabel, useEdu, useEducation, whenLabel, roomLabel } from './shared';
 
 interface Who {
   id: string;
@@ -138,7 +138,7 @@ function StaffToday() {
                     <span className="w-20 shrink-0 text-xs text-slate-500">{timeLabel(c.start)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-ink">{c.name}</span>
-                      <span className="block truncate text-xs text-slate-500">{[c.course, !teacher && c.teacher, c.room && tr('Room {room}', { room: c.room }), tr('{count} students', { count: c.students })].filter(Boolean).join(' · ')}</span>
+                      <span className="block truncate text-xs text-slate-500">{[c.course, !teacher && c.teacher, roomLabel(c.room), tr('{count} students', { count: c.students })].filter(Boolean).join(' · ')}</span>
                     </span>
                     <Badge tone={c.absent === null ? 'amber' : 'green'}>{c.absent === null ? tr('Not marked') : tr('{absent} absent', { absent: c.absent })}</Badge>
                   </>

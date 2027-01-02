@@ -280,6 +280,8 @@ export function StudentPage() {
             </Section>
           )}
 
+          <Remarks studentId={s.id} />
+
           {staff && <Files files={files} url={url} manage={manage} />}
 
           {referred && (
@@ -408,13 +410,56 @@ function Timeline({ items, tz, url, manage, onSaved }: { items: NonNullable<Deta
   );
 }
 
+/** What teachers say about the student. Families read it in the portal. */
+function Remarks({ studentId }: { studentId: string }) {
+  const { base, tz, marks, refresh, workspace } = useEducation();
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const q = useEdu<{ remarks: { id: string; text: string; by: string; at: string; mine: boolean }[] }>(`/remarks/${studentId}`, marks);
+  const add = useMutation({ meta: { done: tr('Saved') }, mutationFn: () => api.post(`${base}/remarks/${studentId}`, { text }), onSuccess: () => (setText(''), refresh()), onError: toast.error });
+  const remove = useMutation({ meta: { done: tr('Deleted') }, mutationFn: (id: string) => api.delete(`${base}/remarks/${studentId}/${id}`), onSuccess: refresh, onError: toast.error });
+  if (!marks) return null;
+  return (
+    <Section title={tr('Teacher remarks')}>
+      {q.data?.remarks.length ? (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {q.data.remarks.map((r) => (
+            <li key={r.id} className="flex items-start gap-2 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block break-words whitespace-pre-wrap text-slate-800">{r.text}</span>
+                <span className="block text-xs text-slate-500">{`${r.by} · ${whenLabel(r.at, tz)}`}</span>
+              </span>
+              {r.mine && (
+                <Button variant="ghost" aria-label={tr('Delete remark')} onClick={() => confirmThen(tr('Delete this remark?'), () => remove.mutate(r.id))}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Nothing>{tr('No remarks yet.')}</Nothing>
+      )}
+      <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => (e.preventDefault(), add.mutate())}>
+        <Input className="min-w-0 flex-1 basis-48" required maxLength={1000} aria-label={tr('New remark')} placeholder={tr('Good progress in Physics…')} value={text} onChange={(e) => setText(e.target.value)} />
+        <Button type="submit" variant="secondary" loading={add.isPending} disabled={!text.trim()}>
+          {tr('Add')}
+        </Button>
+      </form>
+      {workspace.institute?.portal && <p className="mt-2 text-xs text-slate-500">{tr('The family reads remarks in the portal.')}</p>}
+    </Section>
+  );
+}
+
 function Files({ files, url, manage }: { files: Detail['files']; url: string; manage: boolean }) {
-  const { base, refresh } = useEducation();
+  const { base, refresh, workspace } = useEducation();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [label, setLabel] = useState('');
   const add = useMutation({ meta: { done: tr('Uploaded') }, mutationFn: (file: File) => api.upload(`${url}/files?${new URLSearchParams({ label })}`, file), onSuccess: () => (setLabel(''), refresh()) });
   const remove = useMutation({ meta: { done: tr('Deleted') }, mutationFn: (id: string) => api.delete(`${url}/files/${id}`), onSuccess: refresh, onError: toast.error });
+  const share = useMutation({ meta: { done: tr('Saved') }, mutationFn: ({ id, shared }: { id: string; shared: boolean }) => api.patch(`${url}/files/${id}`, { shared }), onSuccess: refresh, onError: toast.error });
+  const portal = !!workspace.institute?.portal;
   const pick = (file: File | undefined) => {
     if (!file) return;
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) return toast.error(tr('Upload a PDF, JPG or PNG file.'));
@@ -430,6 +475,11 @@ function Files({ files, url, manage }: { files: Detail['files']; url: string; ma
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-slate-800">{f.label || f.name}</span>
                 <span className="block text-xs text-slate-500">{tr('{x} KB', { x: Math.max(1, Math.round(f.size / 1024)) })}</span>
+                {portal && (
+                  <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                    <input type="checkbox" checked={!!f.shared} disabled={!manage || share.isPending} onChange={(e) => share.mutate({ id: f.id, shared: e.target.checked })} /> {tr('The family can download it in the portal')}
+                  </label>
+                )}
               </span>
               <Button variant="ghost" aria-label={tr('Download {x}', { x: f.label || f.name })} onClick={() => void api.download(`${base.replace(/\/education$/, '')}/private-files/${f.id}`, f.name).catch(toast.error)}>
                 <Download className="size-4" />

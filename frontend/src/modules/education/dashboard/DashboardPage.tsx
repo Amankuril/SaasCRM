@@ -60,7 +60,7 @@ function Dashboard() {
   const cards = infos ? arrange(CARDS, layout.order, membership.role).filter((k) => infos.get(k)!.value !== undefined && !(infos.get(k)!.value === null && ['teachers', 'staff', 'pending_fees', 'pending_admissions'].includes(k))) : [];
   const panels = d ? arrange(PANELS, layout.order, membership.role).filter((k) => PANEL_INFO[k].has(d)) : [];
   const hidden = new Set(layout.hidden);
-  const reach = new Set(menuOf(workspace).flatMap((g) => g.items.filter((i) => inMenu(i, membership.role, membership.permissions)).map((i) => i.to)));
+  const reach = new Set(menuOf(workspace).flatMap((g) => g.items.filter((i) => inMenu(i, membership.role, membership.permissions)).flatMap((i) => [i.to, ...(i.also ?? [])])));
   const opens = (to?: string) => !!to && reach.has(to.split('?')[0]!);
 
   const change = (next: Partial<Layout>) => setDraft({ order: [...cards, ...panels], hidden: layout.hidden, ...next });

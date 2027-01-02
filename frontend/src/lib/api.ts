@@ -297,6 +297,13 @@ export interface Institute {
   website: string;
   workingDays: number[];
   years: { id: string; name: string; start: string; end: string; current: boolean }[];
+  departments: string[];
+  terms: { id: string; name: string; start: string; end: string }[];
+  /** From the highest to the lowest; the last one starts at 0 percent. */
+  grades: { name: string; from: number }[];
+  passPercent: number;
+  /** Families can sign in to their own page. */
+  portal: boolean;
 }
 
 export interface Workspace {

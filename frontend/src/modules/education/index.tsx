@@ -6,6 +6,7 @@ import { loadPage } from '../../lib/lazyPage';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { t as tr } from '../../lib/i18n';
 import { NotFoundPage } from '../../pages/NotFoundPage';
+import { REPORTS } from '../../layouts/nav';
 
 import { EducationToday as Today } from './Today';
 
@@ -24,7 +25,14 @@ const StudentPage = lazy(() => loadPage(() => import('./StudentPage')).then((m) 
 const BatchesPage = lazy(() => loadPage(() => import('./BatchesPage')).then((m) => ({ default: m.BatchesPage })));
 const AttendancePage = lazy(() => loadPage(() => import('./AttendancePage')).then((m) => ({ default: m.AttendancePage })));
 const TestsPage = lazy(() => loadPage(() => import('./TestsPage')).then((m) => ({ default: m.TestsPage })));
-const ReportsPage = lazy(() => loadPage(() => import('./ReportsPage')).then((m) => ({ default: m.ReportsPage })));
+const MaterialsPage = lazy(() => loadPage(() => import('./academic/MaterialsPage')).then((m) => ({ default: m.MaterialsPage })));
+const HomeworkPage = lazy(() => loadPage(() => import('./academic/HomeworkPage')).then((m) => ({ default: m.HomeworkPage })));
+const SubjectsPage = lazy(() => loadPage(() => import('./academic/SubjectsPage')).then((m) => ({ default: m.SubjectsPage })));
+const ExamsPage = lazy(() => loadPage(() => import('./exams/ExamsPage')).then((m) => ({ default: m.ExamsPage })));
+const ExamPage = lazy(() => loadPage(() => import('./exams/ExamPage')).then((m) => ({ default: m.ExamPage })));
+const EventsPage = lazy(() => loadPage(() => import('./events/EventsPage')).then((m) => ({ default: m.EventsPage })));
+const CounsellingPage = lazy(() => loadPage(() => import('./CounsellingPage')).then((m) => ({ default: m.CounsellingPage })));
+const ReportsPage = lazy(() => loadPage(() => import('./reports/ReportsPage')).then((m) => ({ default: m.InstituteReports })));
 
 const StaffPage = lazy(() => loadPage(() => import('../staff/StaffPage')).then((m) => ({ default: m.StaffPage })));
 const StaffMember = lazy(() => loadPage(() => import('../staff/StaffMember')).then((m) => ({ default: m.StaffMember })));
@@ -39,7 +47,14 @@ const PAGES: { path: string; needs: Permission | Permission[]; Page: React.Compo
   { path: 'batches', needs: 'students:view', Page: BatchesPage },
   { path: 'attendance', needs: 'attendance:mark', Page: AttendancePage },
   { path: 'tests', needs: 'attendance:mark', Page: TestsPage },
-  { path: 'reports', needs: 'batches:manage', Page: ReportsPage },
+  { path: 'materials', needs: 'attendance:mark', Page: MaterialsPage },
+  { path: 'homework', needs: 'attendance:mark', Page: HomeworkPage },
+  { path: 'subjects', needs: 'students:view', Page: SubjectsPage },
+  { path: 'exams', needs: 'attendance:mark', Page: ExamsPage },
+  { path: 'exams/:examId', needs: 'attendance:mark', Page: ExamPage },
+  { path: 'events', needs: 'students:view', Page: EventsPage },
+  { path: 'counselling', needs: 'students:manage', Page: CounsellingPage },
+  { path: 'reports', needs: REPORTS, Page: ReportsPage },
   { path: 'staff', needs: 'staff:view', Page: StaffPage },
   { path: 'staff/:staffId', needs: 'staff:view', Page: StaffMember },
   { path: 'me', needs: 'workspace:read', Page: MyPage },

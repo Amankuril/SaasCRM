@@ -200,8 +200,8 @@ export const PANEL_INFO: Record<PanelKey, PanelInfo> = {
           ))}
           {d.plan.tests.map((x) => (
             <li key={x.id}>
-              <PlanRow to={`${home}/education/tests`} time={dayLabel(x.day).replace(/ \d{4}$/, '')} title={x.name} detail={x.batch}>
-                <Badge tone="amber">{tr('Test')}</Badge>
+              <PlanRow to={`${home}/education/${x.examId ? `exams/${x.examId}` : 'tests'}`} time={dayLabel(x.day).replace(/ \d{4}$/, '')} title={x.name} detail={x.batch}>
+                <Badge tone="amber">{x.examId ? tr('Exam') : tr('Test')}</Badge>
               </PlanRow>
             </li>
           ))}

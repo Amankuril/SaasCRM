@@ -8,6 +8,7 @@ import {
   Bot,
   CalendarCheck,
   CalendarClock,
+  CalendarDays,
   CircleHelp,
   ConciergeBell,
   ClipboardList,
@@ -20,6 +21,7 @@ import {
   Filter,
   GraduationCap,
   HeartHandshake,
+  Headset,
   LayoutDashboard,
   ListOrdered,
   Megaphone,
@@ -67,6 +69,9 @@ export interface NavItem {
   /** A page with its own name and icon that is opened from a button, not from the menu. */
   hidden?: boolean;
 }
+
+/** Any one of these opens Reports; the server sends only the reports this person may read. */
+export const REPORTS: Permission[] = ['batches:manage', 'students:manage', 'finance:view', 'conversations:view_all', 'ads:view'];
 
 export const NAV: { section: string; items: NavItem[] }[] = [
   { section: 'Overview', items: [{ to: '', label: 'Dashboard', icon: LayoutDashboard, purpose: 'Messages, leads, calls and appointments at a glance.' }] },
@@ -143,12 +148,14 @@ const PANEL_NAV: Record<Exclude<Panel, 'general'>, Groups> = {
       items: [
         { to: 'education/admissions', label: 'Admissions', icon: Filter, permission: 'students:manage', purpose: 'Every enquiry, from the first message to admission.' },
         { to: 'education/students', label: 'Students', icon: GraduationCap, permission: 'students:view', limited: ['teacher', 'accountant'], purpose: 'Student profiles, parents, documents and fee ledger.' },
-        { to: 'education/batches', label: 'Courses & batches', icon: BookOpen, permission: 'students:view', limited: ['teacher'], purpose: 'Courses, batch timings, seats and teachers.' },
+        { to: 'education/batches', label: 'Courses & batches', icon: BookOpen, permission: 'students:view', limited: ['teacher'], also: ['education/materials', 'education/homework', 'education/subjects'], purpose: 'Courses, batches, subjects, study material and homework.' },
         { to: 'education/attendance', label: 'Attendance', icon: UserCheck, permission: 'attendance:mark', limited: ['teacher'], purpose: 'Mark a batch in seconds and tell parents who was absent.' },
-        { to: 'education/tests', label: 'Tests', icon: ClipboardList, permission: 'attendance:mark', limited: ['teacher'], purpose: 'Enter marks and send them to parents.' },
+        { to: 'education/exams', label: 'Exams & tests', icon: ClipboardList, permission: 'attendance:mark', limited: ['teacher'], also: ['education/tests'], purpose: 'Exams, class tests, marks, results and report cards.' },
         { to: 'fees', label: 'Fees', icon: Banknote, permission: 'fees:view', limited: ['accountant'], purpose: 'Installments, payments, receipts and pending fees.' },
         { to: 'ai-calls', label: 'AI calls', icon: PhoneOutgoing, permission: 'calling:view', purpose: 'An AI assistant that calls leads, reminds people and reports back.' },
-        { to: 'education/reports', label: 'Institute reports', icon: BarChart3, permission: 'batches:manage', purpose: 'Admissions by source, counsellors, collection and batch occupancy.' },
+        { to: 'education/events', label: 'Events & Timetable', icon: CalendarDays, permission: 'students:view', limited: ['teacher', 'principal'], purpose: 'Events, holidays, exams, the classes of each day and notices.' },
+        { to: 'education/counselling', label: 'Counselling', icon: Headset, permission: 'students:manage', purpose: "Who to call today, and every counsellor's calls and admissions." },
+        { to: 'education/reports', label: 'Institute reports', icon: BarChart3, anyOf: REPORTS, limited: ['accountant', 'principal'], purpose: 'Admissions, students, money, teachers and marketing, to read or download.' },
         { to: 'education/staff', label: 'Staff', icon: BriefcaseBusiness, permission: 'staff:view', limited: ['accountant', 'principal'], purpose: 'Teachers and office staff: profiles, attendance, leave, salary and notices.' },
         { to: 'education/me', label: 'My attendance & leave', icon: Fingerprint, limited: ['teacher', 'accountant', 'principal'], purpose: 'Check in and out, ask for leave and read notices.' },
       ],
@@ -222,6 +229,7 @@ const INSTITUTE: Groups = [
       take('audience/appointments/desk', MODULE.events),
       take('reminder-flow', MODULE.whatsapp),
       take('calling', MODULE.calling),
+      take('education/counselling', MODULE.calling),
       take('ai-calls', MODULE.calling),
     ],
   },
@@ -235,7 +243,8 @@ const INSTITUTE: Groups = [
       take('education/attendance', MODULE.attendance, { limited: ['teacher', 'principal'] }),
       take('education/batches', MODULE.academics, { label: 'Academics', limited: ['teacher', 'principal'] }),
       take('fees', MODULE.fees, { label: 'Fees & Payments' }),
-      take('education/tests', MODULE.exams, { label: 'Exams & Results', icon: Trophy, limited: ['teacher', 'principal'] }),
+      take('education/exams', MODULE.exams, { label: 'Exams & Results', icon: Trophy, limited: ['teacher', 'principal'] }),
+      take('education/events', MODULE.events),
       { to: 'education/imports', label: 'Bulk upload', icon: Upload, hidden: true, anyOf: ['students:import', 'fees:manage', 'attendance:mark', 'members:manage'], limited: ['teacher', 'accountant', 'principal'], color: MODULE.dashboard, purpose: 'Bring in leads, students, parents, staff, fees, attendance or marks from a file.' },
     ],
   },
@@ -246,7 +255,7 @@ const INSTITUTE: Groups = [
     section: 'Insights',
     items: [
       take('analytics', MODULE.reports),
-      take('education/reports', MODULE.reports, { label: 'Reports', limited: ['principal'] }),
+      take('education/reports', MODULE.reports, { label: 'Reports' }),
       { ...OVERVIEW, color: MODULE.whatsapp },
       take('reports/message-pricing', MODULE.reports),
     ],

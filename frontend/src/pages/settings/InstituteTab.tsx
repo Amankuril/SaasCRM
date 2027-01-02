@@ -49,6 +49,10 @@ export function InstituteTab() {
       <Details institute={institute} editable={editable} />
       <Branches branches={branches} editable={editable} />
       <Years institute={institute} editable={editable} />
+      <Terms institute={institute} editable={editable} />
+      <Departments institute={institute} editable={editable} />
+      <Grades institute={institute} editable={editable} />
+      <Portal institute={institute} editable={editable} />
       <Rules institute={institute} editable={editable} />
     </div>
   );
@@ -248,6 +252,151 @@ function Years({ institute: i, editable }: { institute: Institute; editable: boo
           </div>
         )}
       </form>
+    </Section>
+  );
+}
+
+function Terms({ institute: i, editable }: { institute: Institute; editable: boolean }) {
+  const [terms, setTerms] = useState<(Omit<Institute['terms'][number], 'id'> & { id?: string })[]>(i.terms);
+  const save = usePatch();
+  const set = (n: number, c: Partial<Institute['terms'][number]>) => setTerms(terms.map((x, j) => (j === n ? { ...x, ...c } : x)));
+  return (
+    <Section title={tr('Terms or semesters')} description={tr('Optional. An exam can belong to a term.')}>
+      <form className="max-w-3xl space-y-3" onSubmit={(e) => (e.preventDefault(), save.mutate({ terms }))}>
+        <fieldset disabled={!editable} className="space-y-3">
+          {terms.map((x, n) => (
+            <div key={x.id ?? `new-${n}`} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+              <Input className="max-sm:col-span-2" aria-label={tr('Name')} required maxLength={40} placeholder={tr('Term 1')} value={x.name} onChange={(e) => set(n, { name: e.target.value })} />
+              <Input aria-label={tr('First day')} type="date" required value={x.start} onChange={(e) => set(n, { start: e.target.value })} />
+              <Input aria-label={tr('Last day')} type="date" required min={x.start} value={x.end} onChange={(e) => set(n, { end: e.target.value })} />
+              {editable && (
+                <Button type="button" variant="ghost" aria-label={tr('Remove {x}', { x: x.name })} onClick={() => setTerms(terms.filter((_, j) => j !== n))}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {!terms.length && <p className="text-sm text-slate-500">{tr('No terms yet.')}</p>}
+        </fieldset>
+        {save.error != null && <Alert>{fieldError(save.error, 'terms') ?? errorMessage(save.error)}</Alert>}
+        {editable && (
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" onClick={() => setTerms([...terms, { name: '', start: terms.at(-1)?.end ?? '', end: '' }])}>
+              <Plus className="size-4" /> {tr('Add term')}
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              {tr('Save')}
+            </Button>
+          </div>
+        )}
+      </form>
+    </Section>
+  );
+}
+
+function Departments({ institute: i, editable }: { institute: Institute; editable: boolean }) {
+  const [name, setName] = useState('');
+  const save = usePatch(() => setName(''));
+  return (
+    <Section title={tr('Departments')} description={tr('Optional. A course can belong to a department, such as Science or Commerce.')}>
+      <div className="max-w-3xl space-y-3">
+        <ul className="flex flex-wrap gap-2">
+          {i.departments.map((d) => (
+            <li key={d} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pr-1 pl-3 text-sm text-slate-700">
+              {d}
+              {editable && (
+                <button type="button" disabled={save.isPending} className="rounded-full p-1 hover:bg-slate-200" aria-label={tr('Remove {x}', { x: d })} onClick={() => save.mutate({ departments: i.departments.filter((x) => x !== d) })}>
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
+            </li>
+          ))}
+          {!i.departments.length && <li className="text-sm text-slate-500">{tr('No departments yet.')}</li>}
+        </ul>
+        {editable && (
+          <form className="flex gap-2" onSubmit={(e) => (e.preventDefault(), save.mutate({ departments: [...i.departments, name.trim()] }))}>
+            <Input className="max-w-xs" required maxLength={60} aria-label={tr('New department')} placeholder={tr('Science')} value={name} onChange={(e) => setName(e.target.value)} />
+            <Button type="submit" variant="secondary" loading={save.isPending} disabled={!name.trim() || i.departments.includes(name.trim())}>
+              {tr('Add')}
+            </Button>
+          </form>
+        )}
+        {save.error != null && <Alert>{fieldError(save.error, 'departments') ?? errorMessage(save.error)}</Alert>}
+      </div>
+    </Section>
+  );
+}
+
+function Grades({ institute: i, editable }: { institute: Institute; editable: boolean }) {
+  const [grades, setGrades] = useState(i.grades.map((g) => ({ name: g.name, from: String(g.from) })));
+  const [pass, setPass] = useState(String(i.passPercent));
+  const save = usePatch();
+  const set = (n: number, c: Partial<{ name: string; from: string }>) => setGrades(grades.map((g, j) => (j === n ? { ...g, ...c } : g)));
+  return (
+    <Section title={tr('Grades and passing')} description={tr('Used in exam results and report cards. A result that is already published keeps its grades.')}>
+      <form className="max-w-md space-y-3" onSubmit={(e) => (e.preventDefault(), save.mutate({ grades: grades.map((g) => ({ name: g.name.trim(), from: Number(g.from) })).sort((a, b) => b.from - a.from), passPercent: Number(pass) }))}>
+        <fieldset disabled={!editable} className="space-y-3">
+          <Field label={tr('Percent needed to pass')} htmlFor="gr-pass" error={fieldError(save.error, 'passPercent')}>
+            <Input id="gr-pass" type="number" className="max-w-32" required min={0} max={100} value={pass} onChange={(e) => setPass(e.target.value)} />
+          </Field>
+          {grades.map((g, n) => (
+            <div key={n} className="flex items-center gap-2 text-sm text-slate-600">
+              <Input className="w-24" aria-label={tr('Grade')} required maxLength={10} value={g.name} onChange={(e) => set(n, { name: e.target.value })} />
+              <span className="shrink-0">{tr('from')}</span>
+              <Input className="w-24" type="number" aria-label={tr('From percent')} required min={0} max={100} step="any" value={g.from} onChange={(e) => set(n, { from: e.target.value })} />
+              <span>%</span>
+              {editable && (
+                <Button type="button" variant="ghost" aria-label={tr('Remove {x}', { x: g.name })} onClick={() => setGrades(grades.filter((_, j) => j !== n))}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+        </fieldset>
+        {save.error != null && !fieldError(save.error, 'passPercent') && <Alert>{fieldError(save.error, 'grades') ?? errorMessage(save.error)}</Alert>}
+        {editable && (
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" onClick={() => setGrades([...grades, { name: '', from: '' }])}>
+              <Plus className="size-4" /> {tr('Add grade')}
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              {tr('Save')}
+            </Button>
+          </div>
+        )}
+      </form>
+    </Section>
+  );
+}
+
+/** The page families sign in to. Off until the institute turns it on. */
+function Portal({ institute: i, editable }: { institute: Institute; editable: boolean }) {
+  const { workspace } = useWorkspace();
+  const toast = useToast();
+  const save = usePatch();
+  const link = `${window.location.origin}/portal/${workspace.id}`;
+  return (
+    <Section title={tr('Parent and student portal')} description={tr('Families sign in with their WhatsApp number and a code. They see only their own children: timetable, homework, study material, attendance, results, fees and notices.')}>
+      <div className="max-w-3xl space-y-4">
+        <div className={cn('flex items-start gap-3', !editable && 'pointer-events-none opacity-60')}>
+          <Toggle label={tr('Portal is open')} checked={i.portal} onChange={(portal) => save.mutate({ portal })} />
+          <span className="text-sm">
+            <span className="block font-medium text-ink">{tr('Portal is open')}</span>
+            <span className="block text-slate-500">{tr('The code goes out on WhatsApp, so your number must be connected and a code template approved.')}</span>
+          </span>
+        </div>
+        {i.portal && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <a href={link} target="_blank" rel="noreferrer" className="min-w-0 font-medium break-all text-brand-700 hover:underline">
+              {link}
+            </a>
+            <Button type="button" variant="secondary" onClick={() => void navigator.clipboard.writeText(link).then(() => toast.success(tr('Link copied')), toast.error)}>
+              {tr('Copy link')}
+            </Button>
+          </div>
+        )}
+        {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
+      </div>
     </Section>
   );
 }

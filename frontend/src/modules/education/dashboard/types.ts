@@ -29,7 +29,7 @@ export interface DashboardData {
     day: string;
     classes: { batchId: string; name: string; course: string; teacher: string | null; room: string; start: string; end: string; students: number; marked: boolean | number; absent: number | null }[];
     demos: { id: string; name: string; service: string; startAt: string; status: string }[];
-    tests: { id: string; name: string; day: string; batch: string }[];
+    tests: { id: string; /** A paper of an exam. */ examId: string | null; name: string; day: string; batch: string }[];
   };
   feed: { kind: 'enquiry' | 'admission' | 'payment' | 'refund' | 'attendance' | 'member' | 'message'; at: string; text: string; to: string | null }[];
   actions: { key: string; count: number; amount?: number; to: string }[];

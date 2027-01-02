@@ -10,7 +10,7 @@ import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
 import { Actions, BranchField, Pager, useBatches, useCourses, useEdu, useEducation, useStaff, whenLabel } from './shared';
 
-type Kind = 'leads' | 'students' | 'parents' | 'staff' | 'fees' | 'attendance' | 'marks';
+type Kind = 'leads' | 'students' | 'parents' | 'staff' | 'fees' | 'attendance' | 'marks' | 'timetable';
 interface ImportField {
   key: string;
   label: string;
@@ -60,6 +60,7 @@ const ABOUT: Record<Kind, string> = {
   fees: 'Bills of students, and what was already paid',
   attendance: 'Attendance of past days',
   marks: 'Test marks',
+  timetable: 'Weekly classes of a batch, with subject, teacher and room',
 };
 const ACCEPT = '.xlsx,.csv,.docx,.pdf,.jpg,.jpeg,.png';
 const MAX_MB = 10;
@@ -320,7 +321,7 @@ function MatchColumns({ job, kind, sample, onDone }: { job: Job; kind: KindInfo;
             </Select>
           </Field>
         )}
-        {(has('batch') || job.kind === 'attendance' || job.kind === 'marks') && (
+        {(has('batch') || job.kind === 'attendance' || job.kind === 'marks' || job.kind === 'timetable') && (
           <Field label={tr('Batch for all rows')} htmlFor="im-batch">
             <Select id="im-batch" value={o.batchId} onChange={(e) => setO({ ...o, batchId: e.target.value })}>
               <option value="">{tr('As in the file')}</option>
@@ -487,7 +488,7 @@ function FixRow({ job, kind, row, onClose, onSaved }: { job: Job; kind: KindInfo
   );
 }
 
-const PAGE_OF: Record<Kind, string> = { leads: 'education/admissions', students: 'education/students?status=new', parents: 'education/parents', staff: 'team', fees: 'fees', attendance: 'education/attendance', marks: 'education/tests' };
+const PAGE_OF: Record<Kind, string> = { leads: 'education/admissions', students: 'education/students?status=new', parents: 'education/parents', staff: 'team', fees: 'fees', attendance: 'education/attendance', marks: 'education/tests', timetable: 'education/batches' };
 
 function Report({ job, kind, home, onSaved }: { job: Job; kind: KindInfo; home: string; onSaved: (j: Job) => void }) {
   const { base, tz } = useEducation();

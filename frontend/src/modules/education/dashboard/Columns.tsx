@@ -17,7 +17,7 @@ function top(max: number): number {
 }
 
 /** Columns next to each other for every month: one axis, values on hover and focus, and the same numbers as a table. */
-export function Columns({ title, labels, series, format = num, axis = format }: { title: string; labels: string[]; series: ColumnSeries[]; format?: (n: number) => string; /** Shorter numbers for the axis. */ axis?: (n: number) => string }) {
+export function Columns({ title, labels, series, format = num, axis = format, firstColumn }: { /** Heading of the first column of the table; "Month" if left out. */ firstColumn?: string; title: string; labels: string[]; series: ColumnSeries[]; format?: (n: number) => string; /** Shorter numbers for the axis. */ axis?: (n: number) => string }) {
   const [table, setTable] = useState(false);
   const max = top(Math.max(0, ...series.flatMap((s) => s.values)));
   return (
@@ -41,7 +41,7 @@ export function Columns({ title, labels, series, format = num, axis = format }: 
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
               <tr>
-                <th className="px-3 py-1.5 font-medium">{tr('Month')}</th>
+                <th className="px-3 py-1.5 font-medium">{firstColumn ?? tr('Month')}</th>
                 {series.map((s) => (
                   <th key={s.label} className="px-3 py-1.5 text-right font-medium">
                     {s.label}
