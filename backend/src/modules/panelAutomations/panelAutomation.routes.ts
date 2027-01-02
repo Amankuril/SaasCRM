@@ -61,6 +61,7 @@ async function view(ws: WorkspaceDoc, s: PanelAutomationDoc) {
             homework: { enabled: !!s.students?.homework?.enabled },
             exam: { enabled: !!s.students?.exam?.enabled },
             event: { enabled: !!s.students?.event?.enabled },
+            library: { enabled: !!s.students?.library?.enabled },
           }
         : null,
     words: ws.panel === 'education' ? await wordsView(workspaceId, s.words) : null,
@@ -101,6 +102,7 @@ const schema = z
       homework: z.object({ enabled: z.boolean() }).optional(),
       exam: z.object({ enabled: z.boolean() }).optional(),
       event: z.object({ enabled: z.boolean() }).optional(),
+      library: z.object({ enabled: z.boolean() }).optional(),
     }),
     words: z.object({ enabled: z.boolean(), off: z.array(z.enum(PARENT_WORDS.map((w) => w.key) as [string, ...string[]])).max(20), extra: z.record(z.string(), z.array(z.string().trim().min(1).max(40)).max(15)) }),
     offer: z.object({ enabled: z.boolean(), stage: stageKeySchema.or(z.literal('')) }),
@@ -133,7 +135,7 @@ panelAutomationRouter.patch('/', async (req, res) => {
   }
   if (body.calls) set.calls = body.calls;
   if ((body.students || body.words) && ws.panel !== 'education') throw badRequest('NOT_FOR_THIS_PANEL', 'This is only for institutes.');
-  for (const k of ['present', 'absence', 'low', 'report', 'birthday', 'homework', 'exam', 'event'] as const) if (body.students?.[k]) set[`students.${k}`] = body.students[k];
+  for (const k of ['present', 'absence', 'low', 'report', 'birthday', 'homework', 'exam', 'event', 'library'] as const) if (body.students?.[k]) set[`students.${k}`] = body.students[k];
   // Something new is on: today's round may still do it.
   if (body.students && DAILY.some((k) => body.students![k]?.enabled && !old.students?.[k]?.enabled)) set['students.doneOn'] = null;
   if (body.words) {

@@ -57,6 +57,8 @@ export const PANEL_MESSAGES = {
   event_reminder: { panels: ['education'], label: 'Event reminder', text: 'Reminder: {{title}} is on {{date}}, {{place}}. {{business}}', values: ['title', 'date', 'place', 'business'] },
   event_cancelled: { panels: ['education'], label: 'Event cancelled', text: 'Cancelled: {{title}} on {{date}} will not take place. {{business}}', values: ['title', 'date', 'business'] },
   notice: { panels: ['education'], label: 'Notice to families', text: 'Notice: {{title}}. {{text}} {{business}}', values: ['title', 'text', 'business'] },
+  transport_notice: { panels: ['education'], label: 'Transport notice to the families of a route', text: 'Transport notice for {{route}}: {{text}} {{business}}', values: ['route', 'text', 'business'] },
+  library_due: { panels: ['education'], label: 'Library book to give back', text: 'Hello, please return the library book "{{title}}" of {{student}}. Last date: {{date}}. {{business}}', values: ['student', 'title', 'date', 'business'] },
   birthday: { offer: true, panels: ['education'], label: 'Birthday wish', text: 'Happy birthday, {{student}}! Best wishes from everyone at {{business}}.', values: ['student', 'business'] },
   leave_decision: { panels: ['education'], label: 'Leave decision to staff', text: 'Hi {{name}}, your leave for {{dates}} was {{decision}}. {{note}}', values: ['name', 'dates', 'decision', 'note'] },
   review: { offer: true, panels: ['education', 'clinic'], label: 'Google review request', text: 'Hi {{name}}, thank you for choosing {{business}}. Please share your feedback here: {{link}}', values: ['name', 'business', 'link'] },

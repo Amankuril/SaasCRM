@@ -9,6 +9,12 @@ export const WORKSPACE_STATUSES = ['setup', 'active', 'suspended'] as const;
 export const INSTITUTE_MODES = ['coaching', 'school'] as const;
 export type InstituteMode = (typeof INSTITUTE_MODES)[number];
 
+/** Parts of a school that a coaching institute mostly does not have. */
+export const SERVICES = ['reception', 'transport', 'library', 'hostel'] as const;
+export type ServiceKey = (typeof SERVICES)[number];
+/** Null = not chosen yet: on for a school, off for a coaching institute. */
+const choice = { type: Boolean, default: null };
+
 /** Education only. Workspaces from before this existed read the defaults: a coaching institute with the old screens. */
 const instituteSchema = new Schema(
   {
@@ -35,6 +41,9 @@ const instituteSchema = new Schema(
     passPercent: { type: Number, default: 33, min: 0, max: 100 },
     /** Families can log in with their number and see their own children. Off until switched on. */
     portal: { type: Boolean, default: false },
+    services: { reception: choice, transport: choice, library: choice, hostel: choice },
+    /** For how many days a book is lent, what each late day costs, and how many books one student may have. */
+    library: { days: { type: Number, default: 14, min: 1, max: 365 }, finePerDay: { type: Number, default: 0, min: 0 }, max: { type: Number, default: 3, min: 1, max: 50 } },
     /** Academic years or sessions. Dates are YYYY-MM-DD. */
     years: { type: [new Schema({ name: { type: String, required: true, maxlength: 40 }, start: { type: String, required: true }, end: { type: String, required: true }, current: { type: Boolean, default: false } })], default: [] },
   },
@@ -99,6 +108,8 @@ export function instituteOf(ws: Pick<WorkspaceDoc, 'institute'>) {
     grades: i?.grades?.length ? i.grades.map((g) => ({ name: g.name, from: g.from })) : DEFAULT_GRADES.map((g) => ({ ...g })),
     passPercent: i?.passPercent ?? 33,
     portal: i?.portal ?? false,
+    services: Object.fromEntries(SERVICES.map((k) => [k, i?.services?.[k] ?? i?.mode === 'school'])) as Record<ServiceKey, boolean>,
+    library: { days: i?.library?.days ?? 14, finePerDay: i?.library?.finePerDay ?? 0, max: i?.library?.max ?? 3 },
     years: (i?.years ?? []).map((y) => ({ id: String(y._id), name: y.name, start: y.start, end: y.end, current: y.current })),
   };
 }

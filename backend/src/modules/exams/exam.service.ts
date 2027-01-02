@@ -95,7 +95,8 @@ export async function resultsOf(ws: WorkspaceDoc, exam: ExamDoc, batchIds: Types
 // ---- paper ----
 
 /** Name and address of the institute on top of a page. Returns where to go on. */
-function letterhead(ws: WorkspaceDoc, t: PdfText[], lines: PdfLine[], page: number): number {
+/** Name, address and numbers of the institute on top of a page. Returns where the text goes on. */
+export function letterhead(ws: WorkspaceDoc, t: PdfText[], lines: PdfLine[], page: number): number {
   const place = instituteOf(ws);
   let y = 60;
   for (const l of wrap(ws.name, 480, 18).slice(0, 2)) {

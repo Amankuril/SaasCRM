@@ -13,6 +13,8 @@ import { PrivateFile } from '../panel/panel.model.js';
 import { deletePrivateFile } from '../panel/privateFile.service.js';
 import { ClinicLead, Patient, PatientPackage, Visit } from '../practice/practice.model.js';
 import { RmCall } from '../rmdialer/rm.model.js';
+import { Certificate } from '../certificates/certificate.model.js';
+import { HostelRoll, HostelStay, Loan, Rider, Visitor } from '../services/services.model.js';
 import { Testimonial } from '../testimonials/testimonial.model.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { ParentConsent, PrivacySettings, type SubjectKind } from './privacy.model.js';
@@ -83,10 +85,10 @@ export async function planErase(workspace: WorkspaceDoc, kind: SubjectKind, subj
   const contactStays = 'The phone number and chats stay on the contact. Ask to delete the contact as well if they should go';
   if (kind === 'student') {
     if (!(await Student.exists({ workspaceId, _id: subjectId }))) throw notFound('Student not found.');
-    const active = await Enrolment.countDocuments({ workspaceId, studentId: subjectId, status: 'active' });
+    const [active, books] = await Promise.all([Enrolment.countDocuments({ workspaceId, studentId: subjectId, status: 'active' }), Loan.countDocuments({ workspaceId, studentId: subjectId, returnedOn: null })]);
     return {
-      blockers: [...(active ? ['The student is still in a course. End the course first.'] : []), ...money.blockers],
-      deletes: ['Name, birth date, address and parent’s name', 'Courses, attendance, marks, homework, remarks, notes, testimonials and consent answers', ...count(files, 'file')],
+      blockers: [...(active ? ['The student is still in a course. End the course first.'] : []), ...(books ? [`${count(books, 'library book')[0]} not returned yet. Take ${books === 1 ? 'it' : 'them'} back first.`] : []), ...money.blockers],
+      deletes: ['Name, birth date, address and parent’s name', 'Courses, attendance, marks, homework, remarks, notes, testimonials and consent answers', 'Transport, library and hostel records, and the certificates in the register', ...count(files, 'file')],
       keeps: [...money.keeps, contactStays],
     };
   }
@@ -118,6 +120,8 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
   const workspaceId = workspace._id;
   if (kind === 'contact') {
     const q = { workspaceId, contactId: subjectId };
+    const phone = (await Contact.findOne({ workspaceId, _id: subjectId }).select('phoneE164').lean())?.phoneE164;
+    if (phone) await Visitor.deleteMany({ workspaceId, phone });
     await Promise.all(DELETED_WITH_CONTACT.map((name) => mongoose.models[name]?.deleteMany(q)));
     await Promise.all(Object.entries(EMPTIED_WITH_CONTACT).map(([name, empty]) => mongoose.models[name]?.updateMany(q, { $set: empty })));
     await Appointment.deleteMany({ ...q, patientId: null });
@@ -138,6 +142,11 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
       Submission.deleteMany({ workspaceId, studentId: subjectId }),
       MaterialOpen.deleteMany({ workspaceId, studentId: subjectId }),
       Remark.deleteMany({ workspaceId, studentId: subjectId }),
+      Rider.deleteMany({ workspaceId, studentId: subjectId }),
+      Loan.deleteMany({ workspaceId, studentId: subjectId }),
+      HostelStay.deleteMany({ workspaceId, studentId: subjectId }),
+      HostelRoll.deleteMany({ workspaceId, studentId: subjectId }),
+      Certificate.deleteMany({ workspaceId, studentId: subjectId }),
       Enquiry.updateMany({ workspaceId, referredBy: subjectId }, { $set: { referredBy: null } }),
       Student.updateMany({ workspaceId, referredBy: subjectId }, { $set: { referredBy: null } }),
       Enquiry.deleteMany({ workspaceId, studentId: subjectId }),

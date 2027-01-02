@@ -10,8 +10,9 @@ import { Exam } from '../exams/exam.model.js';
 import { subjectNames } from '../exams/exam.service.js';
 import { dayLabel } from '../fees/fees.service.js';
 import { sendPanelMessage, type PanelMessageKey } from '../panel/panel.messages.js';
-import { addDays } from '../reminders/schedule.js';
-import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
+import { addDays, daysBetween } from '../reminders/schedule.js';
+import { Book, Loan } from '../services/services.model.js';
+import { instituteOf, type WorkspaceDoc } from '../workspaces/workspace.model.js';
 import { claim, end, messageKey } from './log.js';
 import type { LogKind } from './panelAutomation.model.js';
 
@@ -55,6 +56,21 @@ export async function examReminders(ws: WorkspaceDoc, today: string): Promise<vo
     const list = of.get(String(s._id))!;
     const paper = list.map((p) => `${names.get(String(p.subjectId)) ?? p.name}${list.length > 1 && p.start ? ` (${p.start})` : ''}`).join(' and ');
     return { key: `exam:${String(s._id)}:${day}`, contactId: s.contactId, about: `${s.name}: ${paper}`, values: { student: s.name, paper, date: dayLabel(day), time: list[0]!.start ?? '-' } };
+  }));
+}
+
+/** Books: once when the last day is near, then once a week while late, four times at most. */
+export async function libraryReminders(ws: WorkspaceDoc, today: string): Promise<void> {
+  if (!instituteOf(ws).services.library) return;
+  const workspaceId = ws._id;
+  const loans = await Loan.find({ workspaceId, returnedOn: null, dueOn: { $lte: addDays(today, 1), $gt: addDays(today, -29) }, remindedOn: { $ne: today } }).lean();
+  const [books, students] = await Promise.all([Book.find({ workspaceId, _id: { $in: loans.map((l) => l.bookId) } }).select('title').lean().then(byId), active(ws, loans.map((l) => l.studentId)).then(byId)]);
+  await remind(ws, 'library', 'library_due', loans.flatMap((l) => {
+    const s = students.get(String(l.studentId));
+    if (!s) return [];
+    const title = books.get(String(l.bookId))?.title ?? 'a book';
+    const turn = l.dueOn < today ? String(Math.floor((daysBetween(l.dueOn, today) - 1) / 7)) : 'soon';
+    return [{ key: `library:${String(l._id)}:${l.dueOn}:${turn}`, contactId: s.contactId, about: `${s.name}: ${title}`.slice(0, 200), values: { student: s.name, title, date: dayLabel(l.dueOn) } }];
   }));
 }
 

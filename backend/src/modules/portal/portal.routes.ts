@@ -27,6 +27,9 @@ import { receiptFileName, receiptPdf } from '../fees/receipt.service.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { PRIVATE_TYPES, deletePrivateFile, sendPrivateFile, storePrivateFile } from '../panel/privateFile.service.js';
 import { studentsOf } from '../panelAutomations/parentWords.service.js';
+import { appIcons } from '../admin/branding.routes.js';
+import { platformSettings } from '../admin/admin.service.js';
+import { servicesOf } from '../services/library.service.js';
 import { addDays } from '../reminders/schedule.js';
 import { getConnection } from '../whatsapp/connection.service.js';
 import { Workspace, instituteOf, type WorkspaceDoc } from '../workspaces/workspace.model.js';
@@ -97,6 +100,13 @@ portalRouter.get('/:workspaceId', async (req, res) => {
   const ws = await openPortal(req);
   const [conn, settings] = await Promise.all([getConnection(ws._id), bookingSettings(ws._id)]);
   res.json({ name: ws.name, logoUrl: ws.logoUrl ?? null, language: languageOf(settings.language), whatsapp: conn?.status === 'connected' ? (conn.displayPhoneNumber ?? null) : null });
+});
+/** The portal on the home screen: the institute's name, and it opens on its own page. */
+portalRouter.get('/:workspaceId/manifest.webmanifest', async (req, res) => {
+  const ws = await openPortal(req);
+  const home = `/portal/${ws.id as string}`;
+  res.set('Cache-Control', 'no-cache').type('application/manifest+json');
+  res.send(JSON.stringify({ id: home, name: ws.name, short_name: ws.name.length > 12 ? (ws.name.split(' ')[0] ?? ws.name).slice(0, 12) : ws.name, start_url: home, scope: home, display: 'standalone', background_color: '#ebedf1', theme_color: '#ebedf1', icons: appIcons(await platformSettings()) }));
 });
 portalRouter.post('/:workspaceId/code', async (req, res) => {
   limit(req, 'portal-code', 10);
@@ -376,6 +386,11 @@ portalRouter.get(`${one}/remarks`, async (req, res) => {
   const { workspaceId, student } = await child(req);
   const rows = await Remark.find({ workspaceId, studentId: student._id }).sort({ createdAt: -1 }).limit(100).lean();
   res.json({ remarks: rows.map((r) => ({ id: String(r._id), text: r.text, by: r.by, at: r.createdAt })) });
+});
+/** Seat in the bus, library books and hostel bed. */
+portalRouter.get(`${one}/services`, async (req, res) => {
+  const { ws, student, today } = await child(req);
+  res.json({ today, currency: ws.currency, ...(await servicesOf(ws, student._id, today)) });
 });
 /** Certificates and other papers the office chose to show. */
 portalRouter.get(`${one}/documents`, async (req, res) => {

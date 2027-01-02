@@ -1,6 +1,6 @@
 import type { Panel } from './workspaces/workspace.model.js';
 
-export const ROLES = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk'] as const;
+export const ROLES = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk', 'transport_manager', 'librarian'] as const;
 export type Role = (typeof ROLES)[number];
 
 /**
@@ -8,7 +8,7 @@ export type Role = (typeof ROLES)[number];
  * Add a permission here before checking it in a route.
  */
 const PERMISSIONS = {
-  'workspace:read': ['owner', 'admin', 'manager', 'agent', 'counsellor', 'receptionist', 'analyst', 'teacher', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk'],
+  'workspace:read': ['owner', 'admin', 'manager', 'agent', 'counsellor', 'receptionist', 'analyst', 'teacher', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk', 'transport_manager', 'librarian'],
   'workspace:update': ['owner', 'admin'],
   'members:read': ['owner', 'admin', 'manager', 'principal', 'admission_manager'],
   'members:manage': ['owner', 'admin'],
@@ -56,6 +56,15 @@ const PERMISSIONS = {
   'admissions:approve': ['owner', 'admin', 'manager', 'admission_manager'],
   'batches:manage': ['owner', 'admin', 'manager', 'principal'],
   'attendance:mark': ['owner', 'admin', 'manager', 'teacher', 'principal'],
+  /** Students who may need help, by attendance, marks and homework. Teachers: their own. */
+  'insights:view': ['owner', 'admin', 'manager', 'principal', 'teacher', 'counsellor', 'admission_manager'],
+  /** Certificates, ID cards and the admission form. */
+  'certificates:manage': ['owner', 'admin', 'manager', 'principal', 'admission_manager', 'front_desk'],
+  // School services. Each is its own corner: a librarian reaches books, not students' pages.
+  'visitors:manage': ['owner', 'admin', 'manager', 'principal', 'admission_manager', 'front_desk'],
+  'transport:manage': ['owner', 'admin', 'manager', 'principal', 'transport_manager'],
+  'library:manage': ['owner', 'admin', 'manager', 'principal', 'librarian'],
+  'hostel:manage': ['owner', 'admin', 'manager', 'principal'],
   // The people of the institute. Everybody reaches their own page (staff/me) without these.
   'staff:view': ['owner', 'admin', 'manager', 'principal', 'accountant'],
   'staff:manage': ['owner', 'admin', 'manager', 'principal'],
@@ -93,7 +102,7 @@ export const rolesWith = (permission: Permission): Role[] => [...PERMISSIONS[per
 /** Filter for the members who hold a permission, custom roles included. */
 export const membersWith = (permission: Permission) => ({ role: { $in: rolesWith(permission) }, $or: [{ allowed: null }, { allowed: permission as string }] });
 
-const PANEL_ROLES: Partial<Record<Role, Panel>> = { counsellor: 'education', teacher: 'education', principal: 'education', admission_manager: 'education', front_desk: 'education', receptionist: 'clinic', doctor: 'clinic' };
+const PANEL_ROLES: Partial<Record<Role, Panel>> = { counsellor: 'education', teacher: 'education', principal: 'education', admission_manager: 'education', front_desk: 'education', transport_manager: 'education', librarian: 'education', receptionist: 'clinic', doctor: 'clinic' };
 /** Roles that make sense in a workspace of this panel. */
 export function rolesFor(panel: Panel): Role[] {
   return ROLES.filter((r) => (r === 'accountant' ? panel !== 'general' : !PANEL_ROLES[r] || PANEL_ROLES[r] === panel));
@@ -111,6 +120,8 @@ const ROLE_AREAS: Partial<Record<Role, readonly string[]>> = {
   doctor: ['practice', 'private-files', 'search'],
   accountant: ['education', 'practice', 'fees', 'panel', 'search', 'staff'],
   principal: ['education', 'search', 'members', 'staff'],
+  transport_manager: ['education', 'search', 'staff'],
+  librarian: ['education', 'search', 'staff'],
 };
 export function reaches(role: Role, path: string): boolean {
   const areas = ROLE_AREAS[role];

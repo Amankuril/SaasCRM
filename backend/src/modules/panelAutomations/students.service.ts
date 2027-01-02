@@ -12,7 +12,7 @@ import { dayIn } from '../fees/fees.service.js';
 import { sendPanelMessage } from '../panel/panel.messages.js';
 import { addDays } from '../reminders/schedule.js';
 import { Workspace, instituteOf, type WorkspaceDoc } from '../workspaces/workspace.model.js';
-import { eventReminders, examReminders, homeworkReminders } from './schoolDay.service.js';
+import { eventReminders, examReminders, homeworkReminders, libraryReminders } from './schoolDay.service.js';
 import { claim, end, messageKey } from './log.js';
 import { quietOf } from './leads.service.js';
 import { AutomationLog, PanelAutomation, type PanelAutomationDoc } from './panelAutomation.model.js';
@@ -161,13 +161,14 @@ async function round(s: PanelAutomationDoc, now: Date): Promise<void> {
   if (s.students?.homework?.enabled) await homeworkReminders(ws, today);
   if (s.students?.exam?.enabled) await examReminders(ws, today);
   if (s.students?.event?.enabled) await eventReminders(ws, today);
+  if (s.students?.library?.enabled) await libraryReminders(ws, today);
   if (s.students?.report?.enabled) await monthlyReports(ws, today);
   // Last: after a crash the round starts again, and the log keeps anybody from hearing it twice.
   await PanelAutomation.updateOne({ workspaceId: ws._id }, { $set: { 'students.doneOn': today } });
 }
 
 /** What the daily round does. Switching one on lets today's round run again. */
-export const DAILY = ['birthday', 'low', 'report', 'homework', 'exam', 'event'] as const;
+export const DAILY = ['birthday', 'low', 'report', 'homework', 'exam', 'event', 'library'] as const;
 /** Every minute: once a day for each institute, in its own morning. */
 export async function studentAutomationTick(now = new Date()): Promise<void> {
   const all = await PanelAutomation.find({ $or: DAILY.map((k) => ({ [`students.${k}.enabled`]: true })) }).setOptions({ skipTenantScope: true });

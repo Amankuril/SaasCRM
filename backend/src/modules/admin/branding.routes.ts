@@ -31,11 +31,24 @@ publicBrandingRouter.get('/logo', async (_req, res) => {
   res.send(Buffer.from(match[2]!, 'base64'));
 });
 
-/** Who the installed app says it is. The Zeta icons only under our own name (as isZeta() in the frontend). */
-publicBrandingRouter.get('/manifest.webmanifest', async (_req, res) => {
-  const b = brandingOf(await platformSettings());
+/** Icons of the installed app. The Zeta ones only under our own name (as isZeta() in the frontend). */
+export function appIcons(s: Parameters<typeof brandingOf>[0]) {
+  const b = brandingOf(s);
   const zeta = !b.logoUrl && (/^zeta\b/i.test(b.appName) || b.appName === DEFAULT_APP_NAME);
   const own = `/api/branding/icon.svg?v=${createHash('sha256').update(`${b.appName}|${b.brandColor}|${b.logoUrl}`).digest('hex').slice(0, 12)}`;
+  return zeta
+    ? [
+        { src: '/icons/zeta-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/icons/zeta-512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/icons/zeta-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ]
+    : [{ src: own, sizes: 'any', type: 'image/svg+xml' }];
+}
+
+/** Who the installed app says it is. */
+publicBrandingRouter.get('/manifest.webmanifest', async (_req, res) => {
+  const s = await platformSettings();
+  const b = brandingOf(s);
   res.set('Cache-Control', 'no-cache').type('application/manifest+json');
   res.send(
     JSON.stringify({
@@ -47,13 +60,7 @@ publicBrandingRouter.get('/manifest.webmanifest', async (_req, res) => {
       display: 'standalone',
       background_color: '#ebedf1',
       theme_color: '#ebedf1',
-      icons: zeta
-        ? [
-            { src: '/icons/zeta-192.png', sizes: '192x192', type: 'image/png' },
-            { src: '/icons/zeta-512.png', sizes: '512x512', type: 'image/png' },
-            { src: '/icons/zeta-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          ]
-        : [{ src: own, sizes: 'any', type: 'image/svg+xml' }],
+      icons: appIcons(s),
     }),
   );
 });

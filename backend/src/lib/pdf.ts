@@ -1,3 +1,5 @@
+import type { PdfPicture } from './pdfImage.js';
+
 /**
  * A small PDF writer for receipts, report cards and tables: A4 pages, the built-in Helvetica font, text and lines. No library.
  * Helvetica has Latin letters only, so Hindi is written in Latin letters and ₹ as "Rs".
@@ -18,6 +20,17 @@ export interface PdfLine {
   from?: number;
   to?: number;
   page?: number;
+}
+/** A frame; x and y are its top left corner. */
+export interface PdfRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  page?: number;
+}
+export interface PdfImage extends PdfRect {
+  picture: PdfPicture;
 }
 const A4 = { width: 595, height: 842 };
 
@@ -64,18 +77,21 @@ export function wrap(text: string, width: number, size = 10): string[] {
   return lines;
 }
 
-export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [], landscape = false): Buffer {
+export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [], landscape = false, { rects = [], images = [] }: { rects?: PdfRect[]; images?: PdfImage[] } = {}): Buffer {
   const [width, height] = landscape ? [A4.height, A4.width] : [A4.width, A4.height];
-  const pages = 1 + [...texts, ...lines].reduce((n, x) => Math.max(n, x.page ?? 0), 0);
+  const pages = 1 + [...texts, ...lines, ...rects, ...images].reduce((n, x) => Math.max(n, x.page ?? 0), 0);
   const draw = (page: number) =>
     [
+      ...rects.filter((r) => (r.page ?? 0) === page).map((r) => `0.7 G 0.7 w ${r.x} ${height - r.y - r.h} ${r.w} ${r.h} re S`),
+      ...images.map((m, i) => ((m.page ?? 0) === page ? `q ${m.w.toFixed(2)} 0 0 ${m.h.toFixed(2)} ${m.x.toFixed(2)} ${(height - m.y - m.h).toFixed(2)} cm /I${i} Do Q` : '')).filter(Boolean),
       ...lines.filter((l) => (l.page ?? 0) === page).map((l) => `0.8 G 0.7 w ${l.from ?? 50} ${height - l.y} m ${l.to ?? width - 50} ${height - l.y} l S`),
       ...texts.filter((t) => (t.page ?? 0) === page).map((t) => `BT ${t.grey ? '0.4' : '0.1'} g /${t.bold ? 'F2' : 'F1'} ${t.size ?? 10} Tf ${t.x} ${height - t.y} Td (${encode(t.text)}) Tj ET`),
     ].join('\n');
   const font = (name: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`;
-  // 1 catalog, 2 pages, 3 and 4 fonts, 5 info, then each page with its contents.
+  // 1 catalog, 2 pages, 3 and 4 fonts, 5 info, then each page with its contents, then the pictures.
   const all = Array.from({ length: pages }, (_, i) => i);
-  const objects = [
+  const pictures = (page: number) => images.map((m, i) => ((m.page ?? 0) === page ? `/I${i} ${6 + pages * 2 + i} 0 R` : '')).filter(Boolean).join(' ');
+  const objects: (string | Buffer)[] = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [${all.map((i) => `${6 + i * 2} 0 R`).join(' ')}] /Count ${pages} >>`,
     font('Helvetica'),
@@ -83,18 +99,28 @@ export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [],
     `<< /Title (${encode(title)}) >>`,
     ...all.flatMap((i) => {
       const body = draw(i);
-      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R >>`, `<< /Length ${Buffer.byteLength(body, 'latin1')} >>\nstream\n${body}\nendstream`];
+      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${pictures(i) ? ` /XObject << ${pictures(i)} >>` : ''} >> /Contents ${7 + i * 2} 0 R >>`, `<< /Length ${Buffer.byteLength(body, 'latin1')} >>\nstream\n${body}\nendstream`];
     }),
+    ...images.map(({ picture: p }) => Buffer.concat([Buffer.from(`<< ${p.dict} /Length ${p.data.length} >>\nstream\n`, 'latin1'), p.data, Buffer.from('\nendstream', 'latin1')])),
   ];
-  let out = '%PDF-1.4\n';
+  const parts: Buffer[] = [];
+  let size = 0;
+  const add = (b: string | Buffer) => {
+    const part = typeof b === 'string' ? Buffer.from(b, 'latin1') : b;
+    parts.push(part);
+    size += part.length;
+  };
+  add('%PDF-1.4\n');
   const at: number[] = [];
   objects.forEach((o, i) => {
-    at.push(Buffer.byteLength(out, 'latin1'));
-    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    at.push(size);
+    add(`${i + 1} 0 obj\n`);
+    add(o);
+    add('\nendobj\n');
   });
-  const xref = Buffer.byteLength(out, 'latin1');
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(out, 'latin1');
+  const xref = size;
+  add(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Buffer.concat(parts);
 }
 
 export interface PdfTable {
