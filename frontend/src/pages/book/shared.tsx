@@ -44,7 +44,7 @@ export const problem = (err: unknown, lang: Lang): string => (err instanceof Api
 
 const LANG_KEY = 'zc.book.lang';
 /** The language the customer chose before, else the one of the business. */
-export function useLang(business: Business | undefined): [Lang, (l: Lang) => void] {
+export function useLang(business: Pick<Business, 'language'> | undefined): [Lang, (l: Lang) => void] {
   const [chosen, setChosen] = useState<Lang | null>(() => {
     try {
       const v = localStorage.getItem(LANG_KEY);

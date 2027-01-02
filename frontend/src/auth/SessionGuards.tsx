@@ -20,8 +20,8 @@ const PING_WAIT_MS = 400;
 export function SingleTabGuard() {
   const { status } = useAuth();
   const location = useLocation();
-  // Public pages (privacy, terms, support) are just reading: never pause a tab for them.
-  const exempt = location.pathname.startsWith('/admin') || ['/privacy', '/terms', '/support'].includes(location.pathname);
+  // Public pages (privacy, booking, family portal…) do not use the business session: never pause a tab for them.
+  const exempt = /^\/(admin|portal|book)(\/|$)/.test(location.pathname) || ['/privacy', '/terms', '/support'].includes(location.pathname);
   const enabled = status === 'authenticated' && !exempt && typeof BroadcastChannel !== 'undefined';
   const [state, setState] = useState<'checking' | 'active' | 'elsewhere' | 'taken'>('checking');
   const tabId = useRef(Math.random().toString(36).slice(2));

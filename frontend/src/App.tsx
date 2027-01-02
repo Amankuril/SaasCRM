@@ -127,6 +127,7 @@ const EducationPages = lazy(() => loadPage(() => import('./modules/education')).
 const ClinicToday = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicToday })));
 const ClinicPages = lazy(() => loadPage(() => import('./modules/clinic')).then((m) => ({ default: m.ClinicPages })));
 const AiCallsPage = lazy(() => loadPage(() => import('./pages/aicalls')).then((m) => ({ default: m.AiCallsPage })));
+const PortalPage = lazy(() => loadPage(() => import('./pages/portal/PortalPage')).then((m) => ({ default: m.PortalPage })));
 const FeesPages = lazy(() => loadPage(() => import('./modules/fees')).then((m) => ({ default: m.FeesPages })));
 
 // The flow builder pulls in React Flow; load it only when opened.
@@ -170,6 +171,7 @@ export function App() {
       <Route path="/privacy" element={<PublicPage slug="privacy" />} />
       <Route path="/terms" element={<PublicPage slug="terms" />} />
       <Route path="/support" element={<PublicPage slug="support" />} />
+      <Route path="/portal/:workspaceId/:page?" element={<Suspense fallback={<Spinner />}><PortalPage /></Suspense>} />
       <Route path="/book/:workspaceId" element={<BookingPage />} />
       <Route path="/book/:workspaceId/my/:token?" element={<MyBookingPage />} />
 
