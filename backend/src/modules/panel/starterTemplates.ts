@@ -16,24 +16,45 @@ const EXAMPLES: Record<string, string> = {
   enquiries: '12', admissions: '3', collected: 'Rs 25,000', due: 'Rs 4,000', overdue: 'Rs 9,000', failed: '1', leads: '8', visits: '20', no_shows: '2',
 };
 
+/**
+ * Meta refuses a template with too many variables for its length: it wants more than two words for each.
+ * The short texts of the panel get a longer wording here; the values stay the same. parentWords.test.ts checks it.
+ */
+const LONGER: Partial<Record<PanelMessageKey, string>> = {
+  fee_due: 'Hi {{name}}, this is a reminder that {{amount}} for {{title}} is due on {{date}}. You can pay online here: {{link}}',
+  fee_receipt: 'Hi {{name}}, thank you. We have received your payment of {{amount}} for {{title}}. Receipt no. {{receipt}}. Balance left to pay: {{balance}}.',
+  summary_clinic: 'Here is the daily summary for {{date}}\nNew leads: {{leads}}\nVisits: {{visits}}\nNo-shows: {{no_shows}}\nCollected: {{collected}}\nDue today, not paid: {{due}}\nOverdue: {{overdue}}',
+  absent: 'Hello, we want to let you know that {{student}} was absent from {{batch}} on {{date}}. Reply here if you have a question. {{business}}',
+  attendance_present: 'Hello, we want to let you know that {{student}} is present in {{batch}} on {{date}}. Reply here if you have a question. {{business}}',
+  test_marks: 'Hello, here are the test marks of {{student}}. Marks: {{marks}} in the test {{test}}, batch {{batch}}. Reply here if you have a question. {{business}}',
+  monthly_report: 'Hello, here is the monthly report of {{student}} for {{month}}.\nAttendance: {{attendance}}\nTests: {{tests}}\nReply here if you have a question.\n{{business}}',
+  homework_new: 'Hello from {{business}}. There is new homework for {{batch}}: {{title}}. Last date to hand it in: {{date}}. See the details here: {{link}}',
+  exam_reminder: 'Reminder: {{student}} has the exam {{paper}} on {{date}} at {{time}}. Please be there a little early. Reply here if you have a question. {{business}}',
+  event_reminder: 'Reminder: {{title}} is on {{date}}, place: {{place}}. We look forward to seeing you. Reply here if you have a question. {{business}}',
+  notice: 'Notice from the institute: {{title}}. {{text}} Reply here if you have a question. {{business}}',
+  transport_notice: 'Transport notice for the families of {{route}}: {{text}} Reply here if you have a question. {{business}}',
+  leave_decision: 'Hi {{name}}, your leave request for {{dates}} was {{decision}}. Note: {{note}}. Please ask the office if you have a question.',
+  refund_paid: 'Hello, we have given back {{amount}} of the fees for {{student}} on {{date}}. It was paid by {{method}}, reference: {{reference}}. Please reply here if it has not reached you. {{business}}',
+};
+
 const HINDI: Partial<Record<PanelMessageKey, string>> = {
   lead_welcome: 'नमस्ते {{name}}, {{business}} से संपर्क करने के लिए धन्यवाद। अपना सवाल यहाँ लिखें, हमारी टीम मदद करेगी।',
   lead_follow_up: 'नमस्ते {{name}}, हम {{business}} से हैं। क्या आपको और जानकारी चाहिए? यहाँ जवाब दें।',
   call_missed: 'नमस्ते {{name}}, हमने {{business}} से आपको फ़ोन किया, पर बात नहीं हो पाई। यहाँ जवाब दें या फ़ोन का सही समय बताएँ।',
-  fee_due: 'नमस्ते {{name}}, {{title}} की फीस {{amount}} की अंतिम तिथि {{date}} है। यहाँ भरें: {{link}}',
-  fee_receipt: 'नमस्ते {{name}}, {{title}} के लिए {{amount}} मिल गए। रसीद नं. {{receipt}}। बाकी: {{balance}}।',
+  fee_due: 'नमस्ते {{name}}, याद दिला दें कि {{title}} की फीस {{amount}} भरने की अंतिम तिथि {{date}} है। यहाँ ऑनलाइन भरें: {{link}}',
+  fee_receipt: 'नमस्ते {{name}}, धन्यवाद। {{title}} के लिए आपके {{amount}} हमें मिल गए हैं। रसीद नं. {{receipt}}। अब बाकी रकम: {{balance}}।',
   welcome: 'स्वागत है {{student}}! {{business}} में {{course}} में आपका एडमिशन पक्का हो गया है। बैच: {{batch}}।',
-  absent: 'नमस्ते, {{student}} {{date}} को {{batch}} में अनुपस्थित थे। {{business}}',
+  absent: 'नमस्ते, आपको बताना है कि {{student}} {{date}} को {{batch}} में अनुपस्थित थे। कोई सवाल हो तो यहाँ लिखें। {{business}}',
   attendance_corrected: 'सुधार: {{student}} {{date}} को उपस्थित थे ({{status}})। कृपया पिछला संदेश न मानें। {{business}}',
   low_attendance: 'नमस्ते, पिछले 30 दिनों में {{student}} की हाजिरी {{percent}} है। कृपया क्लास न छूटने दें। {{business}}',
-  monthly_report: 'रिपोर्ट: {{student}}, {{month}}\nहाजिरी: {{attendance}}\nटेस्ट: {{tests}}\n{{business}}',
-  class_change: 'नमस्ते, {{batch}} में बदलाव है। {{change}}। {{business}}',
-  test_marks: 'नमस्ते, {{student}} को {{test}} ({{batch}}) में {{marks}} अंक मिले। {{business}}',
+  monthly_report: 'नमस्ते, {{student}} की {{month}} की मासिक रिपोर्ट यह है।\nहाजिरी: {{attendance}}\nटेस्ट: {{tests}}\nकोई सवाल हो तो यहाँ लिखें।\n{{business}}',
+  class_change: 'नमस्ते, {{batch}} की क्लास में एक बदलाव है। {{change}}। कोई सवाल हो तो यहाँ लिखें। {{business}}',
+  test_marks: 'नमस्ते, {{student}} के टेस्ट का रिज़ल्ट आ गया है। {{test}} ({{batch}}) में {{marks}} अंक मिले हैं। कोई सवाल हो तो यहाँ लिखें। {{business}}',
   live_class: 'नमस्ते, {{student}} की लाइव क्लास "{{title}}" {{when}} पर है। यहाँ से जुड़ें: {{link}} धन्यवाद, {{business}}',
   class_recording: 'नमस्ते, {{student}} के लिए क्लास "{{title}}" की रिकॉर्डिंग आ गई है। यहाँ देखें: {{link}} धन्यवाद, {{business}}',
   quiz_new: 'नमस्ते, {{student}} का ऑनलाइन टेस्ट "{{title}}" है। इसे {{from}} से {{to}} तक शुरू कर सकते हैं, समय {{minutes}} मिनट। यहाँ से शुरू करें: {{link}} धन्यवाद, {{business}}',
   refund_ready: 'नमस्ते, {{student}} ({{course}}) की फ़ीस का हिसाब तैयार है। इस्तेमाल: {{used}}। जमा: {{paid}}। हम {{refund}} {{date}} तक लौटा देंगे। सवाल हो तो यहाँ लिखें। {{business}}',
-  refund_paid: 'नमस्ते, {{student}} के {{amount}} हमने {{date}} को लौटा दिए ({{method}})। रेफ़रेंस: {{reference}}। {{business}}',
+  refund_paid: 'नमस्ते, {{student}} की फ़ीस के {{amount}} हमने {{date}} को लौटा दिए हैं। तरीका: {{method}}, रेफ़रेंस: {{reference}}। पैसे न मिले हों तो यहाँ लिखें। {{business}}',
   consent_ask: 'नमस्ते, {{business}} से। {{student}} की जानकारी रखने के लिए अभिभावक के रूप में आपकी सहमति चाहिए। यहाँ पढ़कर जवाब दें: {{link}}',
   birthday: 'जन्मदिन की शुभकामनाएँ, {{student}}! {{business}} परिवार की ओर से।',
 };
@@ -41,7 +62,7 @@ const HINDI: Partial<Record<PanelMessageKey, string>> = {
 /** Numbered variables in the order the app fills them in. Null when the text leaves one out or uses them out of step. */
 export function templateBody(key: PanelMessageKey, language: 'en' | 'hi'): { text: string; examples: string[] } | null {
   const def = PANEL_MESSAGES[key];
-  const raw = language === 'hi' ? HINDI[key] : def.text;
+  const raw = language === 'hi' ? HINDI[key] : (LONGER[key] ?? def.text);
   if (!raw) return null;
   const values = def.values as readonly string[];
   let text = raw.replace(/\{\{(\w+)\}\}/g, (_, k: string) => `{{${values.indexOf(k) + 1}}}`);

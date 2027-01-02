@@ -298,6 +298,9 @@ describe('the list of planned messages', () => {
         const want = PANEL_MESSAGES[key].values.map((_, i) => i + 1);
         if ([...new Set(used)].sort((x, y) => x - y).join() !== want.join()) problems.push(`${key} ${lang}: ${used.join()} for ${want.length} values`);
         if (/^\s*\{\{|\}\}\s*$/.test(b.text)) problems.push(`${key} ${lang}: starts or ends with a variable`);
+        // Meta refused every text with two words or less for each variable.
+        const words = b.text.replace(/\{\{\d+\}\}/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+        if (words <= 2 * used.length) problems.push(`${key} ${lang}: ${words} words are too few for ${used.length} variables`);
       }
     expect(problems).toEqual([]);
   });

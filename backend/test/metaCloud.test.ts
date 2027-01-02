@@ -74,6 +74,12 @@ describe('MetaCloudProvider', () => {
     expect(err).toMatchObject({ kind, code: String(code), message: 'more detail' });
   });
 
+  it('says in plain words why Meta refused a template', async () => {
+    mockFetch(400, { error: { message: 'Invalid parameter', code: 100, error_user_msg: 'This template has too many variables for its length.' } });
+    const err = await new MetaCloudProvider().createTemplate(creds, { name: 'a', language: 'en', category: 'UTILITY', components: [] }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ message: 'This template has too many variables for its length.' });
+  });
+
   it('treats network failures as transient', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
     const err = await new MetaCloudProvider().getPhoneNumber(creds).catch((e: unknown) => e);

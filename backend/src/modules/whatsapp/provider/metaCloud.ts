@@ -28,7 +28,8 @@ const TRANSIENT_CODES = new Set(['1', '2', '131000', '133004']);
 const REQUEST_TIMEOUT_MS = 15_000;
 
 interface GraphError {
-  error?: { message?: string; code?: number; error_subcode?: number; error_data?: { details?: string } };
+  /** `message` is often just "Invalid parameter"; `error_user_msg` says what is wrong in plain words. */
+  error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string; error_data?: { details?: string } };
 }
 
 /** Official WhatsApp Business Platform (Cloud API) via the Meta Graph API. */
@@ -606,7 +607,7 @@ export class MetaCloudProvider implements WhatsAppProvider {
     const data = (await res.json().catch(() => ({}))) as T & GraphError;
     if (!res.ok || data.error) {
       const code = data.error?.code != null ? String(data.error.code) : null;
-      const message = data.error?.error_data?.details || data.error?.message || `WhatsApp API error (HTTP ${res.status})`;
+      const message = data.error?.error_data?.details || data.error?.error_user_msg || data.error?.message || `WhatsApp API error (HTTP ${res.status})`;
       throw new ProviderError(message, classify(res.status, code), code, res.status);
     }
     return data;
