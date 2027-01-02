@@ -7,8 +7,9 @@ import { useToast } from '../../components/feedback';
 import { Alert, Badge, Button, Field, Input, LoadError, Select, Spinner, Toggle, cn, errorMessage, fieldError } from '../../components/ui';
 import { useSwitchLayout, type Branch } from '../../layouts/institute/scope';
 import { useWorkspace } from '../../layouts/workspaceContext';
-import { api, type Institute } from '../../lib/api';
+import { api, type Institute, type ServiceKey } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
+import { fromMinor, moneyStep, toMinor } from '../../modules/fees/shared';
 import { Section } from './shared';
 
 interface Answer {
@@ -52,6 +53,7 @@ export function InstituteTab() {
       <Terms institute={institute} editable={editable} />
       <Departments institute={institute} editable={editable} />
       <Grades institute={institute} editable={editable} />
+      <Services institute={institute} editable={editable} />
       <Portal institute={institute} editable={editable} />
       <Rules institute={institute} editable={editable} />
     </div>
@@ -365,6 +367,58 @@ function Grades({ institute: i, editable }: { institute: Institute; editable: bo
           </div>
         )}
       </form>
+    </Section>
+  );
+}
+
+const SERVICES: [ServiceKey, string, string][] = [
+  ['reception', 'Reception', 'A register of visitors at the front desk.'],
+  ['transport', 'Transport', 'Buses, routes, stops and the monthly transport fee.'],
+  ['library', 'Library', 'Books, lending and fines for late books.'],
+  ['hostel', 'Hostel', 'Rooms, beds, roll call and the monthly hostel fee.'],
+];
+/** What the institute has. A part that is off is in nobody's menu; its data stays. */
+function Services({ institute: i, editable }: { institute: Institute; editable: boolean }) {
+  const { workspace } = useWorkspace();
+  const save = usePatch();
+  const rules = usePatch();
+  const [f, setF] = useState({ days: String(i.library.days), max: String(i.library.max), fine: fromMinor(i.library.finePerDay, workspace.currency) });
+  return (
+    <Section title={tr('School services')} description={tr('Switch on only what you have. Nothing is deleted when you switch a service off.')}>
+      <div className="max-w-3xl space-y-4">
+        {SERVICES.map(([k, label, hint]) => (
+          <div key={k} className={cn('flex items-start gap-3', !editable && 'pointer-events-none opacity-60')}>
+            <Toggle label={tr(label)} checked={i.services[k]} disabled={save.isPending} onChange={(on) => save.mutate({ services: { [k]: on } })} />
+            <span className="text-sm">
+              <span className="block font-medium text-ink">{tr(label)}</span>
+              <span className="block text-slate-500">{tr(hint)}</span>
+            </span>
+          </div>
+        ))}
+        {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
+        {i.services.library && (
+          <form className="space-y-3 border-t border-slate-100 pt-4" onSubmit={(e) => (e.preventDefault(), rules.mutate({ library: { days: Number(f.days), max: Number(f.max), finePerDay: toMinor(f.fine || '0', workspace.currency) } }))}>
+            <h3 className="text-sm font-medium text-slate-700">{tr('Rules of the library')}</h3>
+            <fieldset disabled={!editable} className="grid gap-4 sm:grid-cols-3">
+              <Field label={tr('Days for a book')} htmlFor="lb-days">
+                <Input id="lb-days" type="number" required min={1} max={365} value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} />
+              </Field>
+              <Field label={tr('Books for one student')} htmlFor="lb-max">
+                <Input id="lb-max" type="number" required min={1} max={50} value={f.max} onChange={(e) => setF({ ...f, max: e.target.value })} />
+              </Field>
+              <Field label={tr('Fine for each late day')} htmlFor="lb-fine">
+                <Input id="lb-fine" type="number" min={0} step={moneyStep(workspace.currency)} value={f.fine} onChange={(e) => setF({ ...f, fine: e.target.value })} />
+              </Field>
+            </fieldset>
+            {rules.error != null && <Alert>{fieldError(rules.error, 'library') ?? errorMessage(rules.error)}</Alert>}
+            {editable && (
+              <Button type="submit" variant="secondary" loading={rules.isPending}>
+                {tr('Save')}
+              </Button>
+            )}
+          </form>
+        )}
+      </div>
     </Section>
   );
 }

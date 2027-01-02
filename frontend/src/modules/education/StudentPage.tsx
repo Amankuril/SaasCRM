@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Camera, Download, Pencil, Phone, Plus, Trash2, Upload, UserRound } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { confirmThen } from '../../components/confirm';
 import { Modal, initials } from '../../components/crm';
 import { useToast } from '../../components/feedback';
 import { ParentConsentCard, PersonalData } from '../../components/privacy';
 import { Alert, Badge, Button, Card, Field, Input, LinkButton, LoadError, PageHeader, Select, Spinner, Tabs, cn, errorMessage, fieldError } from '../../components/ui';
+import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
 import { formatPhone } from '../../lib/phone';
@@ -43,6 +44,8 @@ const Nothing = ({ children }: { children: ReactNode }) => <p className="text-sm
 export function StudentPage() {
   const { studentId = '' } = useParams();
   const { base, home, tz, teacher, staff, manage, fees, key, refresh, modern, archiver, branches, workspace } = useEducation();
+  const { can } = useWorkspace();
+  const navigate = useNavigate();
   const toast = useToast();
   const [paper, setPaper] = useState<Paper | null>(null);
   const money = useFeeAccess();
@@ -110,11 +113,27 @@ export function StudentPage() {
         <Card className="mb-4 flex flex-wrap items-center gap-3 p-4">
           <StudentPhoto student={s} url={url} manage={manage} onSaved={update} />
           <div className="flex flex-1 flex-wrap items-center gap-2">
-            <Select className="w-auto" aria-label={tr('Print')} value="" onChange={(e) => e.target.value && setPaper(e.target.value as Paper)}>
+            <Select
+              className="w-auto"
+              aria-label={tr('Print')}
+              value=""
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === 'form') void api.download(`${base}/certificates/admission-form.pdf?studentId=${s.id}`, `admission-form-${s.number}.pdf`).catch(toast.error);
+                else if (v === 'certificate') void navigate(`${home}/education/certificates`, { state: { student: { id: s.id, name: s.name, number: s.number } } });
+                else if (v) setPaper(v as Paper);
+              }}
+            >
               <option value="">{tr('Print…')}</option>
               <option value="id">{tr('ID card')}</option>
               <option value="bonafide">{tr('Bonafide certificate')}</option>
               <option value="report">{tr('Student report')}</option>
+              {can('certificates:manage') && (
+                <>
+                  <option value="certificate">{tr('Certificate with a number…')}</option>
+                  <option value="form">{tr('Admission form')}</option>
+                </>
+              )}
             </Select>
             {manage && !s.archived && (
               <Button variant="secondary" onClick={() => setDialog({ kind: 'status' })}>

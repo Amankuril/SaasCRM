@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CalendarDays, FolderOpen, GraduationCap, House, Languages, LogOut, Megaphone, MessageCircle, MessageSquareText, NotebookPen, Trophy, UserCheck, Wallet, type LucideIcon } from 'lucide-react';
+import { BookOpen, Bus, CalendarDays, FolderOpen, GraduationCap, House, Languages, LogOut, Megaphone, MessageCircle, MessageSquareText, NotebookPen, Trophy, UserCheck, Wallet, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { Skeleton } from '../../components/feedback';
@@ -8,6 +8,7 @@ import { useLang } from '../book/shared';
 import { LANGS, type Lang } from '../book/text';
 import { AttendancePage, DocumentsPage, FeesPage, NewsPage, RemarksPage } from './office';
 import { HomePage, HomeworkPage, MaterialsPage, ResultsPage, TimetablePage } from './school';
+import { InstallPortal, ServicesPage, usePortalApp } from './services';
 import { PortalProvider, call, lockedOut, moneyIn, problem, saveSession, savedSession, type About, type Me } from './shared';
 import { say, type Word } from './text';
 
@@ -21,6 +22,7 @@ const PAGES: { path: string; word: Word; icon: LucideIcon; Page: ComponentType; 
   { path: 'materials', word: 'materials', icon: BookOpen, Page: MaterialsPage },
   { path: 'news', word: 'news', icon: Megaphone, Page: NewsPage },
   { path: 'remarks', word: 'remarks', icon: MessageSquareText, Page: RemarksPage },
+  { path: 'services', word: 'services', icon: Bus, Page: ServicesPage },
   { path: 'documents', word: 'documents', icon: FolderOpen, Page: DocumentsPage },
 ];
 
@@ -29,6 +31,7 @@ export function PortalPage() {
   const { workspaceId = '', page = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const client = useQueryClient();
+  usePortalApp(workspaceId);
   const about = useQuery({ queryKey: ['portal-about', workspaceId], queryFn: () => call<About>(workspaceId, ''), retry: false });
   const [lang, setLang] = useLang(about.data);
   const [session, setSession] = useState(() => savedSession(workspaceId));
@@ -152,6 +155,7 @@ export function PortalPage() {
         </nav>
         <main className="space-y-5" key={`${child.id}:${page}`}>
           {page !== '' && <h1 className="text-xl font-bold text-ink">{say(lang, now.word)}</h1>}
+          {page === '' && <InstallPortal lang={lang} />}
           <Page />
           {page === '' && (
             <div className="grid grid-cols-2 gap-2 sm:hidden">

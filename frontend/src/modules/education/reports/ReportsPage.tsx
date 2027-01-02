@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Building2, Download } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Bars, ChartCard, num } from '../../../components/charts';
 import { useToast } from '../../../components/feedback';
 import { TrendChart } from '../../../components/TrendChart';
-import { Button, Card, LoadError, PageHeader, Select, Spinner, Tabs, cn } from '../../../components/ui';
+import { Button, Card, LinkButton, LoadError, PageHeader, Select, Spinner, Tabs, cn } from '../../../components/ui';
 import { useWorkspace } from '../../../layouts/workspaceContext';
 import { api } from '../../../lib/api';
 import { t as tr } from '../../../lib/i18n';
@@ -71,7 +71,8 @@ export function InstituteReports() {
 }
 
 function ReportView({ kind }: { kind: Kind }) {
-  const { base, branchId: scoped, branches } = useEducation();
+  const { base, home, branchId: scoped, branches } = useEducation();
+  const { can } = useWorkspace();
   const toast = useToast();
   const [range, setRange] = useRange();
   const [f, setF] = useState({ branchId: scoped, courseId: '', batchId: '' });
@@ -124,7 +125,12 @@ function ReportView({ kind }: { kind: Kind }) {
             ))}
           </Select>
         )}
-        <span className="flex gap-2 sm:ml-auto">
+        <span className="flex flex-wrap gap-2 sm:ml-auto">
+          {branches.length > 1 && can('batches:manage') && (
+            <LinkButton to={`${home}/education/branches`}>
+              <Building2 className="size-4" /> {tr('Compare branches')}
+            </LinkButton>
+          )}
           {(['pdf', 'xlsx', 'csv'] as const).map((x) => (
             <Button key={x} variant="secondary" disabled={!r} loading={file.isPending && file.variables === x} onClick={() => file.mutate(x)}>
               <Download className="size-4" /> {{ pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' }[x]}

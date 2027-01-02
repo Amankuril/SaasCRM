@@ -213,9 +213,9 @@ export const api = {
 // ---- Shared API types ----
 
 export type Panel = 'general' | 'education' | 'clinic';
-export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant' | 'principal' | 'admission_manager' | 'front_desk';
+export type Role = 'owner' | 'admin' | 'manager' | 'agent' | 'analyst' | 'counsellor' | 'teacher' | 'receptionist' | 'doctor' | 'accountant' | 'principal' | 'admission_manager' | 'front_desk' | 'transport_manager' | 'librarian';
 /** Every role; a workspace offers only those of its panel (PANEL_ROLES). */
-export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk'];
+export const ROLES: Role[] = ['owner', 'admin', 'manager', 'agent', 'analyst', 'counsellor', 'teacher', 'receptionist', 'doctor', 'accountant', 'principal', 'admission_manager', 'front_desk', 'transport_manager', 'librarian'];
 
 export type Permission =
   | 'workspace:read'
@@ -263,6 +263,12 @@ export type Permission =
   | 'admissions:approve'
   | 'batches:manage'
   | 'attendance:mark'
+  | 'insights:view'
+  | 'certificates:manage'
+  | 'visitors:manage'
+  | 'transport:manage'
+  | 'library:manage'
+  | 'hostel:manage'
   | 'patients:view'
   | 'patients:manage'
   | 'clinical:view'
@@ -284,6 +290,8 @@ export interface User {
 
 export type WorkspaceStatus = 'setup' | 'active' | 'suspended';
 
+/** Parts of a school that not every institute has. */
+export type ServiceKey = 'reception' | 'transport' | 'library' | 'hostel';
 /** How an education workspace works: wording, layout and the institute's own details. */
 export interface Institute {
   mode: 'coaching' | 'school';
@@ -304,6 +312,8 @@ export interface Institute {
   passPercent: number;
   /** Families can sign in to their own page. */
   portal: boolean;
+  services: Record<ServiceKey, boolean>;
+  library: { days: number; finePerDay: number; max: number };
 }
 
 export interface Workspace {

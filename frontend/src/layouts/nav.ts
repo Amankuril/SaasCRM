@@ -43,10 +43,17 @@ import {
   UsersRound,
   Workflow,
   Zap,
+  BedDouble,
+  Building2,
+  Bus,
+  DoorOpen,
+  FileBadge,
+  Library,
+  Lightbulb,
   type LucideIcon,
 } from 'lucide-react';
 import { isLimitedRole } from '../config/panels';
-import type { Institute, Panel, Permission, Role } from '../lib/api';
+import type { Institute, Panel, Permission, Role, ServiceKey } from '../lib/api';
 
 /** One tool of the business app. The rail, the full menu, the top tabs and every page banner read this list. */
 export interface NavItem {
@@ -68,6 +75,8 @@ export interface NavItem {
   anyOf?: Permission[];
   /** A page with its own name and icon that is opened from a button, not from the menu. */
   hidden?: boolean;
+  /** Only where the institute switched this service on. */
+  service?: ServiceKey;
 }
 
 /** Any one of these opens Reports; the server sends only the reports this person may read. */
@@ -139,6 +148,18 @@ type Groups = { section: string; items: NavItem[] }[];
 const TODAY = (purpose: string): NavItem => ({ to: '', label: 'Today', icon: LayoutDashboard, purpose, limited: ['teacher', 'doctor', 'accountant'] });
 const OVERVIEW: NavItem = { to: 'overview', label: 'WhatsApp dashboard', icon: MessageCircle, purpose: 'Messages, leads, calls and appointments at a glance.' };
 
+const OWN_STAFF: Role[] = ['teacher', 'accountant', 'principal', 'transport_manager', 'librarian'];
+/** Each one is off until the institute switches it on in Settings > Institute. */
+const SERVICES: Groups[number] = {
+  section: 'School services',
+  items: [
+    { to: 'education/reception', label: 'Reception', icon: DoorOpen, permission: 'visitors:manage', service: 'reception', limited: ['principal'], color: '#0ea5e9', purpose: 'Who came, whom they met and who is still inside.' },
+    { to: 'education/transport', label: 'Transport', icon: Bus, permission: 'transport:manage', service: 'transport', limited: ['principal', 'transport_manager'], color: '#f59e0b', purpose: 'Routes, stops, vehicles, and messages to the families of a route.' },
+    { to: 'education/library', label: 'Library', icon: Library, permission: 'library:manage', service: 'library', limited: ['principal', 'librarian'], color: '#3b82f6', purpose: 'Books, who has them, and what is late.' },
+    { to: 'education/hostel', label: 'Hostel', icon: BedDouble, permission: 'hostel:manage', service: 'hostel', limited: ['principal'], color: '#8b5cf6', purpose: 'Rooms, beds and the daily roll call.' },
+  ],
+};
+
 /** Industry modules, on top of everything in NAV. Each page lives in modules/education, modules/clinic or modules/fees. */
 const PANEL_NAV: Record<Exclude<Panel, 'general'>, Groups> = {
   education: [
@@ -157,9 +178,13 @@ const PANEL_NAV: Record<Exclude<Panel, 'general'>, Groups> = {
         { to: 'education/counselling', label: 'Counselling', icon: Headset, permission: 'students:manage', purpose: "Who to call today, and every counsellor's calls and admissions." },
         { to: 'education/reports', label: 'Institute reports', icon: BarChart3, anyOf: REPORTS, limited: ['accountant', 'principal'], purpose: 'Admissions, students, money, teachers and marketing, to read or download.' },
         { to: 'education/staff', label: 'Staff', icon: BriefcaseBusiness, permission: 'staff:view', limited: ['accountant', 'principal'], purpose: 'Teachers and office staff: profiles, attendance, leave, salary and notices.' },
-        { to: 'education/me', label: 'My attendance & leave', icon: Fingerprint, limited: ['teacher', 'accountant', 'principal'], purpose: 'Check in and out, ask for leave and read notices.' },
+        { to: 'education/insights', label: 'Student insights', icon: Lightbulb, permission: 'insights:view', limited: ['teacher', 'principal'], purpose: 'Students whose attendance, marks or homework need attention.' },
+        { to: 'education/certificates', label: 'Certificates & ID cards', icon: FileBadge, permission: 'certificates:manage', limited: ['principal'], purpose: 'Certificates with a register, ID cards of a batch and admission forms.' },
+        { to: 'education/branches', label: 'Compare branches', icon: Building2, hidden: true, permission: 'batches:manage', limited: ['principal'], purpose: 'Admissions, attendance and fees of every branch, side by side.' },
+        { to: 'education/me', label: 'My attendance & leave', icon: Fingerprint, limited: OWN_STAFF, purpose: 'Check in and out, ask for leave and read notices.' },
       ],
     },
+    SERVICES,
   ],
   clinic: [
     { section: 'Overview', items: [TODAY('The OPD queue, new leads and collection of the day.'), OVERVIEW] },
@@ -245,9 +270,11 @@ const INSTITUTE: Groups = [
       take('fees', MODULE.fees, { label: 'Fees & Payments' }),
       take('education/exams', MODULE.exams, { label: 'Exams & Results', icon: Trophy, limited: ['teacher', 'principal'] }),
       take('education/events', MODULE.events),
+      take('education/certificates', MODULE.academics),
       { to: 'education/imports', label: 'Bulk upload', icon: Upload, hidden: true, anyOf: ['students:import', 'fees:manage', 'attendance:mark', 'members:manage'], limited: ['teacher', 'accountant', 'principal'], color: MODULE.dashboard, purpose: 'Bring in leads, students, parents, staff, fees, attendance or marks from a file.' },
     ],
   },
+  SERVICES,
   { section: 'Marketing', items: [take('broadcast', MODULE.marketing), take('templates', MODULE.marketing), { to: 'broadcast/campaigns', label: 'Campaigns', icon: Target, color: MODULE.marketing, also: ['campaigns'], purpose: 'Every broadcast you sent, with its results.' }] },
   { section: 'Commerce', items: [take('catalog', MODULE.settings, { label: 'Course catalog' }), take('orders', MODULE.settings)] },
   { section: 'Automation', items: ['auto-replies', 'flows', 'sequences', 'ads-manager', 'reminders', 'scheduled', 'forms', 'ai', 'integrations'].map((to) => take(to, to === 'ai' ? MODULE.ai : to === 'ads-manager' ? MODULE.marketing : MODULE.staff)) },
@@ -256,6 +283,8 @@ const INSTITUTE: Groups = [
     items: [
       take('analytics', MODULE.reports),
       take('education/reports', MODULE.reports, { label: 'Reports' }),
+      take('education/insights', MODULE.ai),
+      take('education/branches', MODULE.reports),
       { ...OVERVIEW, color: MODULE.whatsapp },
       take('reports/message-pricing', MODULE.reports),
     ],
@@ -268,7 +297,7 @@ const INSTITUTE: Groups = [
       take('whatsapp', MODULE.whatsapp),
       take('developer', MODULE.settings),
       take('billing', MODULE.settings),
-      take('settings', MODULE.settings, { limited: ['teacher', 'accountant', 'principal'] }),
+      take('settings', MODULE.settings, { limited: OWN_STAFF }),
       take('audit', MODULE.settings),
       take('help', MODULE.settings),
     ],
@@ -278,8 +307,14 @@ const INSTITUTE: Groups = [
 const INSTITUTE_PLAIN = INSTITUTE.filter((g) => g.section !== 'Commerce');
 
 /** What decides which menu a workspace has. */
-type Place = { panel: Panel; institute?: Pick<Institute, 'newUi' | 'showCatalog'> | null };
-export const menuOf = (w: Place): Groups => (w.institute?.newUi ? (w.institute.showCatalog ? INSTITUTE : INSTITUTE_PLAIN) : MENUS[w.panel]);
+type Place = { panel: Panel; institute?: Pick<Institute, 'newUi' | 'showCatalog' | 'services'> | null };
+export function menuOf(w: Place): Groups {
+  const all = w.institute?.newUi ? (w.institute.showCatalog ? INSTITUTE : INSTITUTE_PLAIN) : MENUS[w.panel];
+  return all.flatMap((g) => {
+    const items = g.items.filter((i) => !i.service || w.institute?.services?.[i.service]);
+    return items.length ? [{ ...g, items }] : [];
+  });
+}
 
 /** Whether this person's menu has the tool. */
 export const inMenu = (item: NavItem, role: Role, permissions: Permission[]): boolean =>

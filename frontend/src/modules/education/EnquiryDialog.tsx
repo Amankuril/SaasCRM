@@ -29,12 +29,12 @@ function Lookup({ phone }: { phone: string }) {
   );
 }
 
-export function NewEnquiryDialog({ onClose, onSaved, referredBy }: { onClose: () => void; onSaved?: (e: Enquiry) => void; referredBy?: { id: string; name: string } }) {
+export function NewEnquiryDialog({ onClose, onSaved, referredBy, initial }: { onClose: () => void; onSaved?: (e: Enquiry) => void; referredBy?: { id: string; name: string }; /** Already written down elsewhere, such as at the reception. */ initial?: { phone: string; contactName: string; note: string } }) {
   const { base, refresh, modern, branchId } = useEducation();
   const toast = useToast();
   const courses = useCourses().data?.courses.filter((c) => c.active) ?? [];
   const [more, setMore] = useState(() => detailsOf(null, branchId));
-  const [f, setF] = useState({ phone: '', contactName: '', studentName: '', courseId: '', source: (referredBy ? 'referral' : 'walk_in') as Source, note: '' });
+  const [f, setF] = useState({ phone: '', contactName: '', studentName: '', courseId: '', source: (referredBy ? 'referral' : 'walk_in') as Source, note: '', ...initial });
   const set = (change: Partial<typeof f>) => setF({ ...f, ...change });
   const save = useMutation({
     mutationFn: () => api.post<{ enquiry: Enquiry; merged: boolean }>(`${base}/enquiries`, { ...f, ...(modern ? toDetails(more) : {}), courseId: f.courseId || null, referredBy: referredBy?.id ?? null }),

@@ -33,7 +33,7 @@ interface Automations {
   leads: { assign: { enabled: boolean; memberIds: string[] }; welcome: { enabled: boolean }; callTask: { enabled: boolean; minutes: number }; followUp: { enabled: boolean; hours: number; max: number; /** Empty: by hours. Otherwise the days after the first message. */ days: number[]; thenCall: boolean } };
   calls: { enabled: boolean };
   /** Only for institutes. */
-  students: { present: { enabled: boolean }; absence: { enabled: boolean; days: number }; low: { enabled: boolean; below: number }; report: { enabled: boolean }; birthday: { enabled: boolean }; homework: { enabled: boolean }; exam: { enabled: boolean }; event: { enabled: boolean } } | null;
+  students: { present: { enabled: boolean }; absence: { enabled: boolean; days: number }; low: { enabled: boolean; below: number }; report: { enabled: boolean }; birthday: { enabled: boolean }; homework: { enabled: boolean }; exam: { enabled: boolean }; event: { enabled: boolean }; library: { enabled: boolean } } | null;
   offer: { enabled: boolean; stage: string };
   review: { enabled: boolean; days: number };
   noShow: { enabled: boolean };
@@ -47,7 +47,7 @@ interface Automations {
 }
 interface LogLine {
   id: string;
-  kind: 'assign' | 'welcome' | 'call_task' | 'follow_up' | 'no_show' | 'summary' | 'offer' | 'review' | 'call_result' | 'absence' | 'low_attendance' | 'monthly_report' | 'birthday' | 'homework' | 'exam' | 'event';
+  kind: 'assign' | 'welcome' | 'call_task' | 'follow_up' | 'no_show' | 'summary' | 'offer' | 'review' | 'call_result' | 'absence' | 'low_attendance' | 'monthly_report' | 'birthday' | 'homework' | 'exam' | 'event' | 'library';
   status: 'waiting' | 'running' | 'done' | 'skipped' | 'failed';
   detail: string;
   contact: { id: string; name: string } | null;
@@ -63,7 +63,7 @@ const STEP_TEXT: Record<StepKey, [label: string, what: string]> = {
   call: ['Call task', 'A follow-up for your team to call'],
   owner: ['Owner alert', 'An email to the owner with the late bills'],
 };
-const KIND_TEXT: Record<LogLine['kind'], string> = { assign: 'Assignment', welcome: 'Welcome message', call_task: 'Call task', follow_up: 'Follow-up message', no_show: 'Missed appointment message', summary: 'Daily summary', offer: 'Booking offer', review: 'Google review request', call_result: 'After a call', absence: 'Absent many days', low_attendance: 'Low attendance', monthly_report: 'Monthly report', birthday: 'Birthday wish', homework: 'Homework reminder', exam: 'Exam reminder', event: 'Event reminder' };
+const KIND_TEXT: Record<LogLine['kind'], string> = { assign: 'Assignment', welcome: 'Welcome message', call_task: 'Call task', follow_up: 'Follow-up message', no_show: 'Missed appointment message', summary: 'Daily summary', offer: 'Booking offer', review: 'Google review request', call_result: 'After a call', absence: 'Absent many days', low_attendance: 'Low attendance', monthly_report: 'Monthly report', birthday: 'Birthday wish', homework: 'Homework reminder', exam: 'Exam reminder', event: 'Event reminder', library: 'Library reminder' };
 
 /** Everything that runs by itself in the Education and Clinic panels. All of it is off at first. */
 export function PanelAutomationSettings() {
@@ -349,6 +349,7 @@ function AutomationForm({ initial, editable }: { initial: Automations; editable:
 
 /** What parents hear without anybody typing. */
 function StudentMessages({ value: v, editable, onChange }: { value: NonNullable<Automations['students']>; editable: boolean; onChange: (v: NonNullable<Automations['students']>) => void }) {
+  const { workspace } = useWorkspace();
   return (
     <Section title={tr('Messages to parents')} description={tr('Parents who asked for no messages get none. Choose a template for each message further down, for chats older than 24 hours.')}>
       <div className="divide-y divide-slate-100">
@@ -364,6 +365,7 @@ function StudentMessages({ value: v, editable, onChange }: { value: NonNullable<
         <Row label={tr('Homework reminder')} text={tr('The day before the last date, to families whose child has not handed it in.')} checked={v.homework.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, homework: { enabled } })} />
         <Row label={tr('Exam reminder')} text={tr('The day before each paper, once the exam timetable is out.')} checked={v.exam.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, exam: { enabled } })} />
         <Row label={tr('Event reminder')} text={tr('The day before, to everybody who was invited and did not say no.')} checked={v.event.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, event: { enabled } })} />
+        {workspace.institute?.services.library && <Row label={tr('Library reminder')} text={tr('The day before a book is due, and once when it is late.')} checked={v.library.enabled} disabled={!editable} onChange={(enabled) => onChange({ ...v, library: { enabled } })} />}
       </div>
     </Section>
   );

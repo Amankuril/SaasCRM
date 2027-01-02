@@ -14,6 +14,8 @@ export const ROLE_INFO: Record<Role, { label: string; description: string }> = {
   principal: { label: 'Principal', description: 'Students, teachers, classes, attendance and results. No chats and no money.' },
   admission_manager: { label: 'Admission manager', description: 'All enquiries and counsellors, approves applications, imports and exports students.' },
   front_desk: { label: 'Receptionist', description: 'Walk-ins, their own enquiries, appointments and students. No totals of the institute.' },
+  transport_manager: { label: 'Transport manager', description: 'Only routes, vehicles and who rides on them.' },
+  librarian: { label: 'Librarian', description: 'Only books and who has them.' },
 };
 
 export const COUNTRIES: { code: string; name: string; currency: string }[] = [
