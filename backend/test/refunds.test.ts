@@ -71,7 +71,7 @@ describe('refund when a student leaves', () => {
 
     const told = (await i.post(`/settlements/${made.id}/tell`).expect(200)).body;
     expect(told.message).toEqual({ sent: true });
-    expect(i.texts().at(-1)).toContain('gave back ₹39,000');
+    expect(i.texts().at(-1)).toMatch(/given back the fees of .*\n\nAmount: ₹39,000/);
   });
 
   it('leaves only what was used and not paid', async () => {

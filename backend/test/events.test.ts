@@ -104,7 +104,7 @@ describe('calendar and notices', () => {
     expect(r.body.families).toBe(1);
     const id = r.body.notice.id as string;
     for (let k = 0; k < 2; k++) expect((await i.post(`/notices/${id}/publish`, { tell: true }).expect(200)).body.notice.told.sent).toBe(1);
-    expect(i.texts()).toEqual(['Notice: Closed. We are closed on Monday. Zenith']);
+    expect(i.texts()).toEqual([expect.stringMatching(/^Notice: Closed\n\nDetails: We are closed on Monday\.\n[^]*Zenith team$/)]);
     await i.patch(`/notices/${id}`, { title: 'X', text: 'Y' }).expect(409);
   });
 });

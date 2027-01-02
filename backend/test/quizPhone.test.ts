@@ -97,7 +97,7 @@ describe('written answers', () => {
     expect(await publishDue()).toBe(0);
     const out = i.texts().slice(before);
     expect(out).toHaveLength(2);
-    expect(out.join()).toContain('8.5 out of 10 (rank 1)');
+    expect(out.join()).toContain('8.5/10, rank 1 of 2');
     expect((await look(asha, `/${id}/result`).expect(200)).body).toMatchObject({ score: 8.5, rank: 1, items: [{ state: 'part', got: 3.5, note: 'Good, add an example.', written: 'It resists change.' }, { state: 'right' }] });
     await api().get(i.edu(`/quizzes/${id}/results.xlsx`)).set(as(i.owner)).expect(200);
     // Taken back by the teacher: it stays back.
@@ -134,7 +134,7 @@ describe('an OMR test on the phone', () => {
     await Attempt.updateOne({ workspaceId: i.ws, quizId: id }, { $set: { endsAt: new Date(Date.now() - 60_000) } });
     await over(id);
     expect(await publishDue()).toBe(1);
-    expect(i.texts().at(-1)).toContain('3 out of 16 (rank 1)');
+    expect(i.texts().at(-1)).toContain('Marks: 3/16\n');
     expect((await look(asha, `/${id}/result`).expect(200)).body).toMatchObject({ score: 3, correct: 1, wrong: 1, blank: 2 });
   });
 

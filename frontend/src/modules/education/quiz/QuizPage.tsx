@@ -15,7 +15,7 @@ import { Actions, Pager, useEdu, useEducation, whenLabel } from '../shared';
 import { BankFilters, NO_FILTER, QuestionForm, given, type Bank } from './QuestionsPage';
 import { QuizForm, type QuizFull } from './QuizzesPage';
 import { ScanSheets } from './ScanSheets';
-import { BlobImage, LETTERS, LetterPick, QuestionBody, QuestionImage, QuizBadge, answerText, type Question, type Quiz, type QuizItem } from './shared';
+import { BlobImage, LETTERS, LetterPick, OffNote, QuestionBody, QuestionImage, QuizBadge, answerText, type Question, type Quiz, type QuizItem, type QuizMessages } from './shared';
 
 type Put = { id: string; marks: number; negative: number } | { questionId: string; marks: number; negative: number } | { options: number; answer: number[]; marks: number; negative: number };
 const keep = (i: QuizItem): Put => ({ id: i.id, marks: i.marks, negative: i.negative });
@@ -37,7 +37,7 @@ export function QuizPage() {
   const remove = useMutation({ meta: { done: tr('Deleted') }, mutationFn: () => api.delete(url), onSuccess: () => (refresh(), navigate(`${home}/education/quizzes`)), onError: toast.error });
   if (q.isPending) return <Spinner />;
   if (q.error) return <LoadError error={q.error} what={tr('this test')} onRetry={() => void q.refetch()} />;
-  const { quiz, items, papers } = q.data;
+  const { quiz, items, papers, messages } = q.data;
   const draft = !quiz.publishedAt;
   const out = !!quiz.resultsAt;
   const now = tab ?? (draft ? 'questions' : !quiz.portal && !out ? 'sheets' : 'results');
@@ -87,8 +87,13 @@ export function QuizPage() {
       {quiz.portal && !draft && !out && (quiz.toMark > 0 || quiz.autoResult) && (
         <div className="mb-4">
           <Alert tone="info">
-            {[quiz.toMark > 0 && tr('Written answers to mark: {n}. Open the students under "Results".', { n: quiz.toMark }), quiz.autoResult && (quiz.toMark > 0 ? tr('After that the result goes out by itself, also on WhatsApp.') : tr('When the test has closed, the result goes out by itself, also on WhatsApp.'))].filter(Boolean).join(' ')}
+            {[quiz.toMark > 0 && tr('Written answers to mark: {n}. Open the students under "Results".', { n: quiz.toMark }), quiz.autoResult && (quiz.toMark > 0 ? (messages.marks ? tr('After that the result goes out by itself, also on WhatsApp.') : tr('After that the result goes out by itself in the portal.')) : messages.marks ? tr('When the test has closed, the result goes out by itself, also on WhatsApp.') : tr('When the test has closed, the result goes out by itself in the portal.'))].filter(Boolean).join(' ')}
           </Alert>
+        </div>
+      )}
+      {quiz.portal && !out && quiz.autoResult && !messages.marks && (
+        <div className="mb-4">
+          <OffNote what="marks" messages={messages} />
         </div>
       )}
       {quiz.portal && draft && (
@@ -121,15 +126,15 @@ export function QuizPage() {
           </Button>
         </div>
       )}
-      {dialog === 'edit' && <QuizForm quiz={quiz} onClose={() => setDialog(null)} onSaved={(r) => (saved(r), setDialog(null))} />}
-      {dialog === 'publish' && <PublishDialog quiz={quiz} url={url} what="test" onClose={() => setDialog(null)} onSaved={refresh} />}
-      {dialog === 'result' && <PublishDialog quiz={quiz} url={url} what="result" onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog === 'edit' && <QuizForm quiz={quiz} messages={messages} onClose={() => setDialog(null)} onSaved={(r) => (saved(r), setDialog(null))} />}
+      {dialog === 'publish' && <PublishDialog quiz={quiz} messages={messages} url={url} what="test" onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog === 'result' && <PublishDialog quiz={quiz} messages={messages} url={url} what="result" onClose={() => setDialog(null)} onSaved={refresh} />}
       {dialog === 'print' && <PaperPrint quiz={quiz} items={items} onClose={() => setDialog(null)} />}
     </>
   );
 }
 
-function PublishDialog({ quiz, url, what, onClose, onSaved }: { quiz: Quiz; url: string; what: 'test' | 'result'; onClose: () => void; onSaved: () => void }) {
+function PublishDialog({ quiz, messages, url, what, onClose, onSaved }: { quiz: Quiz; messages: QuizMessages; url: string; what: 'test' | 'result'; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   // Families expect the link and the marks, so this is on; it can be switched off here.
   const [tell, setTell] = useState(what === 'result' || quiz.portal);
@@ -155,6 +160,7 @@ function PublishDialog({ quiz, url, what, onClose, onSaved }: { quiz: Quiz; url:
               : tr('Students see marks, rank and right answers in the portal, and the marks are added to the class tests and report cards.')}
         </p>
         {!again && (what === 'result' || quiz.portal) && <TellBox checked={tell} onChange={setTell} label={what === 'test' ? tr('Send the link to the test on WhatsApp now: to the parents, and to students with their own number') : tr('Send marks and rank on WhatsApp: to the parents, and to students with their own number')} />}
+        {(again || (tell && (what === 'result' || quiz.portal))) && <OffNote what={what === 'test' ? 'link' : 'marks'} messages={messages} />}
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
         <Actions>
           <Button variant="secondary" onClick={onClose}>

@@ -32,7 +32,7 @@ export function ReadyTemplatesPage() {
   const { workspace, can } = useWorkspace();
   const client = useQueryClient();
   const connection = useConnection();
-  const [language, setLanguage] = useState('en');
+  const [chosenLanguage, setLanguage] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [run, setRun] = useState<{ done: number; of: number } | null>(null);
@@ -41,11 +41,13 @@ export function ReadyTemplatesPage() {
   const url = `/workspaces/${workspace.id}/panel/starter-templates`;
   const may = can('templates:manage') && workspace.status !== 'suspended';
   const q = useQuery({
-    queryKey: ['templates', workspace.id, 'ready', language],
-    queryFn: () => api.get<{ templates: Ready[] }>(`${url}?language=${language}`),
+    queryKey: ['templates', workspace.id, 'ready', chosenLanguage],
+    queryFn: () => api.get<{ language: string; templates: Ready[] }>(chosenLanguage ? `${url}?language=${chosenLanguage}` : url),
     enabled: may,
     refetchInterval: (x) => (x.state.data?.templates.some((r) => r.status === 'PENDING') && !run ? 20_000 : false),
   });
+  // Until one is chosen here: the language of the messages, from the settings.
+  const language = chosenLanguage || (q.data?.language ?? 'en');
   const list = q.data?.templates ?? [];
   const open = list.filter(isOpen);
   const picked = open.filter((r) => !chosen || chosen.has(r.key));
@@ -81,6 +83,7 @@ export function ReadyTemplatesPage() {
         actions={
           <Select aria-label={tr('Language')} className="w-32!" value={language} disabled={!!run} onChange={(e) => (setLanguage(e.target.value), setChosen(null), setFailed({}))}>
             <option value="en">{tr('English')}</option>
+            <option value="hinglish">{tr('Hinglish')}</option>
             <option value="hi">{tr('Hindi')}</option>
           </Select>
         }
@@ -146,7 +149,7 @@ export function ReadyTemplatesPage() {
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-slate-500">{tr('The words in [brackets] are examples; the real name, date and amount are filled in when a message goes out. Meta usually decides within a day and charges per message, not for approval.')}</p>
+            <p className="text-xs text-slate-500">{tr('The words in [brackets] are examples; the real name, date and amount are filled in when a message goes out. Meta usually decides within a day and charges per message, not for approval.')} {tr('Templates you used before stay in use until the new ones are approved.')}</p>
           </>
         )}
       </div>

@@ -25,7 +25,11 @@ const MAX_FILES = 5;
 export function quizPortal(router: Router, one: string, child: (req: Request) => Promise<Person>): void {
   /** A whole class may sit behind one address, so the limit is for each student. */
   const calm = (req: Request) => limit(req, `portal-quiz:${String(req.params.studentId)}`, 900);
-  const mine = async (p: Person) => ({ workspaceId: p.workspaceId, batchIds: { $in: (await batchesOf(p.workspaceId, p.student._id)).map((b) => b._id) }, publishedAt: { $ne: null } });
+  /** Tests of the student's batches, and those taken in a batch before. */
+  const mine = async (p: Person) => {
+    const [batches, taken] = await Promise.all([batchesOf(p.workspaceId, p.student._id), Attempt.distinct('quizId', { workspaceId: p.workspaceId, studentId: p.student._id })]);
+    return { workspaceId: p.workspaceId, $or: [{ batchIds: { $in: batches.map((b) => b._id) } }, { _id: { $in: taken } }], publishedAt: { $ne: null } };
+  };
   async function open(req: Request) {
     const p = await child(req);
     const quiz = await Quiz.findOne({ ...(await mine(p)), workspaceId: p.workspaceId, _id: objectId(req.params.quizId, 'Test') });

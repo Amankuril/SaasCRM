@@ -1,4 +1,5 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
+import { LANGUAGES } from './panel.texts.js';
 import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 
 /** Message templates chosen for panel messages, used when the customer has not written in the last 24 hours. */
@@ -9,6 +10,12 @@ const settingsSchema = new Schema(
     templates: { type: Map, of: Schema.Types.ObjectId, default: () => new Map() },
     // Message keys the business switched off.
     off: { type: [String], default: [] },
+    // Message key -> a newer ready text that takes the place of the chosen template once Meta approves it.
+    next: { type: Map, of: Schema.Types.ObjectId, default: () => new Map() },
+    // The language of the ready texts.
+    language: { type: String, enum: LANGUAGES, default: 'en' },
+    // Message key -> the business's own text, and its template for closed chats with the values in the order Meta got them.
+    own: { type: Map, of: new Schema({ text: { type: String, required: true, maxlength: 1000 }, templateId: { type: Schema.Types.ObjectId, default: null }, values: { type: [String], default: [] } }, { _id: false }), default: () => new Map() },
     // Google review link, the same for everyone.
     reviewUrl: { type: String, default: '', maxlength: 500 },
   },

@@ -45,7 +45,7 @@ describe('homework', () => {
     expect(first.body.told).toMatchObject({ sent: 2, failed: 0 });
     await i.post(`/homework/${hw.id}/publish`, { tell: true }).expect(200);
     expect(i.texts()).toHaveLength(2);
-    expect(i.texts()[0]).toContain('New homework for Batch A: Chapter 4');
+    expect(i.texts()[0]).toMatch(/new homework for Batch A\.\n\nHomework: Chapter 4/);
   });
 
   it('counts who handed in, keeps marks within the limit, and reminds only the others', async () => {

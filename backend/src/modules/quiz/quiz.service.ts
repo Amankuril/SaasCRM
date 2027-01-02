@@ -170,7 +170,9 @@ const count = (told: Told, r: SendResult) => {
 export async function tellMarks(ws: WorkspaceDoc, quiz: QuizDoc): Promise<Told> {
   const workspaceId = ws._id;
   const told: Told = { sent: 0, failed: 0, reason: null };
-  const rows = new Map((await rowsOf(quiz)).map((r) => [r.studentId, r]));
+  const all = await rowsOf(quiz);
+  const rows = new Map(all.map((r) => [r.studentId, r]));
+  const ranked = all.filter((r) => r.rank).length;
   for (const test of await syncTests(ws, quiz)) {
     const due = test.results.filter((r) => typeof r.marks === 'number' && !test.sent.some((s) => s.equals(r.studentId)));
     const students = byId(await Student.find({ workspaceId, _id: { $in: due.map((r) => r.studentId) }, archivedAt: null }).select('name contactId phone').lean());
@@ -183,7 +185,7 @@ export async function tellMarks(ws: WorkspaceDoc, quiz: QuizDoc): Promise<Told> 
       const claimed = await Test.updateOne({ _id: test._id, workspaceId, sent: { $ne: r.studentId } }, { $push: { sent: r.studentId } });
       if (!claimed.modifiedCount) return;
       const family = contacts.get(String(s.contactId)) ?? null;
-      const values = { student: s.name, marks: `${r.marks} out of ${test.maxMarks} (rank ${row.rank})`, test: test.name, batch: row.batch, business: ws.name };
+      const values = { student: s.name, marks: `${r.marks}/${test.maxMarks}${ranked > 1 && row.rank ? `, rank ${row.rank} of ${ranked}` : ''}`, test: test.name, batch: row.batch, business: ws.name };
       const key = `edu-test:${String(test._id)}:${String(r.studentId)}:${r.marks}`;
       const m = await sendPanelMessage(ws, family, 'test_marks', values, key);
       count(told, m);

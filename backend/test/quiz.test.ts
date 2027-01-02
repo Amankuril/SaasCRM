@@ -131,7 +131,7 @@ describe('an online test', () => {
     await send(meena, `/${q.id}/start`).expect(409);
     const told = (await i.post(`/quizzes/${q.id}/results/publish`, { tell: true }).expect(200)).body.told;
     expect(told).toMatchObject({ sent: 2, failed: 0 });
-    expect(i.texts().slice(-2).join()).toContain('12 out of 12 (rank 1)');
+    expect(i.texts().slice(-2).join()).toContain('12/12, rank 1 of 2');
     const r = (await i.get(`/quizzes/${q.id}/results`).expect(200)).body;
     expect(r.rows).toMatchObject([{ name: 'Asha', score: 12, rank: 1, left: 2 }, { name: 'Ravi', score: 3, rank: 2, correct: 1, wrong: 1, blank: 1 }, { name: 'Meena', state: 'missing', rank: null }]);
     expect(r).toMatchObject({ average: 7.5, best: 12 });

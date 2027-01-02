@@ -240,7 +240,7 @@ testRouter.post('/:testId/send', async (req, res) => {
     if (!student) return;
     const claimed = await Test.updateOne({ _id: test._id, workspaceId, sent: { $ne: r.studentId } }, { $push: { sent: r.studentId } });
     if (!claimed.modifiedCount) return;
-    const sent = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'test_marks', { student: student.name, marks: `${r.marks} out of ${test.maxMarks}`, test: test.name, batch: batch.name, business: workspace.name }, `edu-test:${String(test._id)}:${String(r.studentId)}:${r.marks}`);
+    const sent = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'test_marks', { student: student.name, marks: `${r.marks}/${test.maxMarks}`, test: test.name, batch: batch.name, business: workspace.name }, `edu-test:${String(test._id)}:${String(r.studentId)}:${r.marks}`);
     if (!sent.sent) await Test.updateOne({ _id: test._id, workspaceId }, { $pull: { sent: r.studentId } });
     messages.push({ ...sent, studentId: String(r.studentId), name: student.name });
   });

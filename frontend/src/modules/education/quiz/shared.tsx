@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Badge, cn } from '../../../components/ui';
+import { Alert, Badge, cn } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { t as tr } from '../../../lib/i18n';
 import type { Named } from '../academic/parts';
+import { Link } from 'react-router';
 import { useEducation } from '../shared';
 
 export type QuestionKind = 'single' | 'multiple' | 'number' | 'written';
@@ -64,6 +65,25 @@ export interface Quiz {
   taken: number;
   /** Written answers without marks. */
   toMark: number;
+}
+
+/** Which WhatsApp messages about tests are switched on. */
+export interface QuizMessages {
+  link: boolean;
+  marks: boolean;
+}
+/** Says that a message will not go out, and where to switch it on. */
+export function OffNote({ what, messages }: { what: keyof QuizMessages; messages?: QuizMessages }) {
+  const { home } = useEducation();
+  if (!messages || messages[what]) return null;
+  return (
+    <Alert>
+      {what === 'marks' ? tr('The WhatsApp message "Test marks to parent" is switched off, so nobody gets the result on WhatsApp.') : tr('The WhatsApp message "Online test planned" is switched off, so nobody gets the link on WhatsApp.')}{' '}
+      <Link className="font-medium underline" to={`${home}/settings?tab=panel`}>
+        {tr('Switch it on')}
+      </Link>
+    </Alert>
+  );
 }
 
 const STATE = { draft: ['Draft', 'amber'], planned: ['Planned', 'blue'], open: ['Open now', 'green'], closed: ['Over', 'gray'], results: ['Result out', 'green'] } as const;

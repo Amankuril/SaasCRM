@@ -10,6 +10,7 @@ import { Subject } from '../academics/academics.model.js';
 import { audit } from '../audit/audit.service.js';
 import { batchScope, byId, changed, idSchema, invalid, isTeacher } from '../education/access.js';
 import { Batch, Student, Test } from '../education/education.model.js';
+import { panelSettings } from '../panel/panel.messages.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { PRIVATE_TYPES, deletePrivateFile, sendPrivateFile, storePrivateFile } from '../panel/privateFile.service.js';
 import { instituteOf } from '../workspaces/workspace.model.js';
@@ -33,6 +34,11 @@ async function load(req: Request, change = false): Promise<QuizDoc> {
   return quiz;
 }
 const stateOf = (q: QuizDoc, now = Date.now()) => (q.resultsAt ? 'results' : !q.publishedAt ? 'draft' : !inPortal(q) ? 'open' : now < q.opensAt.getTime() ? 'planned' : now < q.closesAt.getTime() ? 'open' : 'closed');
+/** Are the WhatsApp messages about tests switched on? The screens must not promise one that will not go out. */
+async function messagesOn(req: Request) {
+  const { off } = await panelSettings(ws(req));
+  return { link: !off.includes('quiz_new'), marks: !off.includes('test_marks') };
+}
 async function views(req: Request, docs: QuizDoc[]) {
   const workspaceId = ws(req);
   const [batches, subjects, done] = await Promise.all([
@@ -45,13 +51,13 @@ async function views(req: Request, docs: QuizDoc[]) {
 }
 const itemView = (i: Item) => ({ id: String(i._id), questionId: i.questionId ? String(i.questionId) : null, kind: i.kind, text: i.text, options: i.options, answer: i.answer, number: i.number ?? null, tolerance: i.tolerance, explanation: i.explanation, imageId: i.imageId ? String(i.imageId) : null, marks: i.marks, negative: i.negative, bonus: i.bonus });
 const one = async (req: Request, quiz: QuizDoc) => (await views(req, [quiz]))[0];
-const full = async (req: Request, quiz: QuizDoc) => ({ quiz: await one(req, quiz), items: quiz.items.map(itemView), papers: await papersOf(quiz) });
+const full = async (req: Request, quiz: QuizDoc) => ({ quiz: await one(req, quiz), items: quiz.items.map(itemView), papers: await papersOf(quiz), messages: await messagesOn(req) });
 
 quizRouter.get('/', async (req, res) => {
   const { batchId } = parse(z.object({ batchId: idSchema.optional() }), req.query);
   const near = await Batch.distinct('_id', { ...batchScope(req), workspaceId: ws(req), ...(batchId ? { _id: new Types.ObjectId(batchId) } : {}) });
   const docs = await Quiz.find({ workspaceId: ws(req), batchIds: { $in: near } }).sort({ opensAt: -1, _id: -1 }).limit(200);
-  res.json({ quizzes: await views(req, docs) });
+  res.json({ quizzes: await views(req, docs), messages: await messagesOn(req) });
 });
 const fields = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(120),

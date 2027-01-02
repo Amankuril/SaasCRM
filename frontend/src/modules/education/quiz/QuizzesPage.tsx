@@ -10,13 +10,14 @@ import { zonedLocalToIso } from '../../../lib/options';
 import { BatchChoice, SubjectField, TextArea } from '../academic/parts';
 import { ExamsNav } from '../exams/shared';
 import { Actions, useBatches, useEdu, useEducation, whenLabel } from '../shared';
-import { QuizBadge, localIn, type Quiz, type QuizItem } from './shared';
+import { OffNote, QuizBadge, localIn, type Quiz, type QuizItem, type QuizMessages } from './shared';
 import type { PrivateFile } from '../academic/parts';
 
 export interface QuizFull {
   quiz: Quiz;
   items: QuizItem[];
   papers: PrivateFile[];
+  messages: QuizMessages;
 }
 
 /** Online tests in the parent portal, and tests on OMR sheets. */
@@ -26,7 +27,7 @@ export function QuizzesPage() {
   const [batchId, setBatchId] = useState('');
   const [adding, setAdding] = useState(false);
   const batches = useBatches().data?.batches ?? [];
-  const q = useEdu<{ quizzes: Quiz[] }>(`/quizzes${batchId ? `?batchId=${batchId}` : ''}`);
+  const q = useEdu<{ quizzes: Quiz[]; messages: QuizMessages }>(`/quizzes${batchId ? `?batchId=${batchId}` : ''}`);
   return (
     <>
       <PageHeader
@@ -79,13 +80,13 @@ export function QuizzesPage() {
           )}
         </Card>
       )}
-      {adding && <QuizForm quiz={null} initial={batchId} onClose={() => setAdding(false)} onSaved={(r) => navigate(`${home}/education/quizzes/${r.quiz.id}`)} />}
+      {adding && <QuizForm quiz={null} initial={batchId} messages={q.data?.messages} onClose={() => setAdding(false)} onSaved={(r) => navigate(`${home}/education/quizzes/${r.quiz.id}`)} />}
     </>
   );
 }
 
 /** Name, batches and time. Once published, only the words and the closing time can change. */
-export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz | null; initial?: string; onClose: () => void; onSaved: (r: QuizFull) => void }) {
+export function QuizForm({ quiz, initial = '', messages, onClose, onSaved }: { quiz: Quiz | null; initial?: string; messages?: QuizMessages; onClose: () => void; onSaved: (r: QuizFull) => void }) {
   const { base, tz, refresh, workspace } = useEducation();
   const day = (h: number) => localIn(new Date(Math.ceil((Date.now() + h * 3_600_000) / 900_000) * 900_000).toISOString(), tz);
   const [f, setF] = useState(
@@ -172,6 +173,7 @@ export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz 
             </span>
           </label>
         )}
+        {portal && !quiz?.resultsAt && f.autoResult && <OffNote what="marks" messages={messages} />}
         {portal && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr('Students see their marks')} htmlFor="qz-show" hint={tr('Right answers are shown only after the test has closed.')}>

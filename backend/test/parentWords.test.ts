@@ -285,9 +285,9 @@ describe('the list of planned messages', () => {
 
   it('makes drafts of every automatic message once, ready for Meta', async () => {
     const first = (await post('/panel/starter-templates', { language: 'en' }).expect(201)).body;
-    expect(first.created).toContain('auto_absent');
+    expect(first.created).toContain('auto_absent_v2');
     expect((await post('/panel/starter-templates', { language: 'en' }).expect(201)).body).toEqual({ created: [], already: first.created.length });
-    expect((await post('/panel/starter-templates', { language: 'hi' }).expect(201)).body.created).toContain('auto_absent');
+    expect((await post('/panel/starter-templates', { language: 'hi' }).expect(201)).body.created).toContain('auto_absent_v2');
     expect(await MessageTemplate.countDocuments({ workspaceId: ws, status: { $ne: 'DRAFT' } })).toBe(0);
     const problems: string[] = [];
     for (const key of Object.keys(PANEL_MESSAGES) as PanelMessageKey[])

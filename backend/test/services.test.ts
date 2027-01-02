@@ -140,7 +140,7 @@ describe('transport', () => {
     await ride(sister.id, r).expect(201);
     i.fake.sent.length = 0;
     expect((await i.post(`/services/transport/routes/${r.id}/notify`, { text: 'Bus is 20 minutes late' }).expect(200)).body).toMatchObject({ sent: 1, failed: 0 });
-    expect(i.texts()).toEqual(['Transport notice for Kolar: Bus is 20 minutes late Zenith']);
+    expect(i.texts()).toEqual([expect.stringMatching(/^Transport notice for Kolar\n\nDetails: Bus is 20 minutes late\n[^]*Zenith team$/)]);
     const at = `/api/public/portal/${i.ws}`;
     await api().post(`${at}/code`).send({ phone: a.phone }).expect(200);
     const session = (await api().post(`${at}/login`).send({ phone: a.phone, code: /(\d{6})/.exec(i.texts().at(-1)!)![1] }).expect(200)).body.session;
