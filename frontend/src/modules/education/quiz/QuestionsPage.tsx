@@ -191,14 +191,16 @@ export function QuestionForm({ question, start, options = false, onClose, onSave
         </div>
         <Field label={tr('Answer with')} htmlFor="qu-kind">
           <Select id="qu-kind" className="sm:w-64" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as QuestionKind, answer: e.target.value === 'single' ? f.answer.slice(0, 1) : f.answer })}>
-            {(Object.keys(KIND) as QuestionKind[]).filter((k) => !options || k !== 'number').map((k) => (
+            {(Object.keys(KIND) as QuestionKind[]).filter((k) => !options || (k !== 'number' && k !== 'written')).map((k) => (
               <option key={k} value={k}>
                 {tr(KIND[k])}
               </option>
             ))}
           </Select>
         </Field>
-        {f.kind === 'number' ? (
+        {f.kind === 'written' ? (
+          <p className="text-sm text-slate-600">{tr('The student writes the answer, or adds photos or a PDF of the page. You read it and give the marks.')}</p>
+        ) : f.kind === 'number' ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr('Right number')} htmlFor="qu-number" error={err('number')}>
               <Input id="qu-number" type="number" step="any" required value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} />
@@ -245,7 +247,7 @@ export function QuestionForm({ question, start, options = false, onClose, onSave
             </Select>
           </Field>
         </div>
-        <Field label={tr('Explanation')} htmlFor="qu-why" hint={tr('Students see it with the result.')}>
+        <Field label={f.kind === 'written' ? tr('Model answer') : tr('Explanation')} htmlFor="qu-why" hint={tr('Students see it with the result.')}>
           <TextArea id="qu-why" rows={2} maxLength={5000} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
         </Field>
         {save.error != null && !['text', 'options', 'answer', 'number', 'tolerance', 'subjectId'].some(err) && <Alert>{errorMessage(save.error)}</Alert>}

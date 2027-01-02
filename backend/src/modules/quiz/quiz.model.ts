@@ -2,7 +2,10 @@ import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mong
 import { tenantScoped, workspaceIdField } from '../../db/tenantPlugin.js';
 
 const id = Schema.Types.ObjectId;
-export const QUESTION_KINDS = ['single', 'multiple', 'number'] as const;
+/** written: in words or as photos of the page; a teacher gives the marks. */
+export const QUESTION_KINDS = ['single', 'multiple', 'number', 'written'] as const;
+/** Label of the PrivateFiles that are the question paper of a test. */
+export const PAPER = 'paper';
 export const LEVELS = ['easy', 'medium', 'hard'] as const;
 
 /** What a question says and what is right. The same in the bank and inside a test. */
@@ -55,6 +58,10 @@ const quizSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     /** online: in the parent portal. omr: on paper, the sheets are read from photos. */
     mode: { type: String, enum: ['online', 'omr'], default: 'online' },
+    /** omr only: the circles are filled in the portal, with the same clock as an online test. */
+    onPhone: { type: Boolean, default: false },
+    /** When the test is over and everything has marks, the result goes out by itself, with a message. */
+    autoResult: { type: Boolean, default: false },
     batchIds: { type: [id], required: true },
     subjectId: { type: id, default: null },
     instructions: { type: String, trim: true, maxlength: 3000, default: '' },
@@ -75,10 +82,11 @@ const quizSchema = new Schema(
 );
 quizSchema.plugin(tenantScoped);
 quizSchema.index({ workspaceId: 1, batchIds: 1, opensAt: -1 });
+quizSchema.index({ autoResult: 1, resultsAt: 1, closesAt: 1 });
 export type QuizDoc = HydratedDocument<InferSchemaType<typeof quizSchema>>;
 export const Quiz = model('EduQuiz', quizSchema);
 
-/** One student's test. `answers`: id of the item -> { c: chosen places } or { n: number }. */
+/** One student's test. `answers`: id of the item -> { c: chosen places }, { n: number } or { t: text, f: files }. */
 const attemptSchema = new Schema(
   {
     workspaceId: workspaceIdField,
@@ -87,6 +95,10 @@ const attemptSchema = new Schema(
     batchId: { type: id, required: true },
     via: { type: String, enum: ['portal', 'omr'], default: 'portal' },
     answers: { type: Schema.Types.Mixed, default: {} },
+    /** What the teacher gave for written answers: id of the item -> { m: marks, note }. */
+    given: { type: Schema.Types.Mixed, default: {} },
+    /** Written answers that have no marks yet. */
+    toMark: { type: Number, default: 0 },
     startedAt: { type: Date, required: true },
     endsAt: { type: Date, required: true },
     submittedAt: { type: Date, default: null },

@@ -7,9 +7,9 @@ import { t as tr } from '../../../lib/i18n';
 import type { Named } from '../academic/parts';
 import { useEducation } from '../shared';
 
-export type QuestionKind = 'single' | 'multiple' | 'number';
+export type QuestionKind = 'single' | 'multiple' | 'number' | 'written';
 export type Level = 'easy' | 'medium' | 'hard';
-export const KIND: Record<QuestionKind, string> = { single: 'One right option', multiple: 'Several right options', number: 'A number' };
+export const KIND: Record<QuestionKind, string> = { single: 'One right option', multiple: 'Several right options', number: 'A number', written: 'In words, or a photo of the page' };
 export const LEVEL: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 export const LETTERS = 'ABCDEF';
 
@@ -41,6 +41,12 @@ export interface Quiz {
   id: string;
   name: string;
   mode: 'online' | 'omr';
+  /** OMR: the circles are filled in the portal. */
+  onPhone: boolean;
+  /** Is it written in the portal, with a clock? */
+  portal: boolean;
+  /** The result goes out by itself. */
+  autoResult: boolean;
   state: 'draft' | 'planned' | 'open' | 'closed' | 'results';
   batches: Named[];
   subject: Named | null;
@@ -56,14 +62,16 @@ export interface Quiz {
   resultsAt: string | null;
   by: string;
   taken: number;
+  /** Written answers without marks. */
+  toMark: number;
 }
 
 const STATE = { draft: ['Draft', 'amber'], planned: ['Planned', 'blue'], open: ['Open now', 'green'], closed: ['Over', 'gray'], results: ['Result out', 'green'] } as const;
-export const QuizBadge = ({ quiz }: { quiz: Quiz }) => <Badge tone={STATE[quiz.state][1]}>{tr(quiz.mode === 'omr' && quiz.state === 'open' ? 'Sheets ready' : STATE[quiz.state][0])}</Badge>;
+export const QuizBadge = ({ quiz }: { quiz: Quiz }) => <Badge tone={STATE[quiz.state][1]}>{tr(!quiz.portal && quiz.state === 'open' ? 'Sheets ready' : STATE[quiz.state][0])}</Badge>;
 
 /** A moment as the date box wants it, on the clock of the institute. */
 export const localIn = (iso: string, timeZone: string): string => new Date(iso).toLocaleString('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'short' }).replace(' ', 'T');
-export const answerText = (q: Pick<QuestionContent, 'kind' | 'answer' | 'number' | 'tolerance'>): string => (q.kind === 'number' ? `${q.number}${q.tolerance ? ` ± ${q.tolerance}` : ''}` : q.answer.map((a) => LETTERS[a]).join(', '));
+export const answerText = (q: Pick<QuestionContent, 'kind' | 'answer' | 'number' | 'tolerance'>): string => (q.kind === 'written' ? tr('you give the marks') : q.kind === 'number' ? `${q.number}${q.tolerance ? ` ± ${q.tolerance}` : ''}` : q.answer.map((a) => LETTERS[a]).join(', '));
 
 /** A picture that needs the sign-in, so it is fetched and not linked. */
 export function QuestionImage({ id, className }: { id: string; className?: string }) {
@@ -87,7 +95,9 @@ export function QuestionBody({ q, children }: { q: QuestionContent; children?: R
     <div className="min-w-0 space-y-2 text-sm">
       {q.text && <p className="break-words whitespace-pre-wrap text-ink">{q.text}</p>}
       {q.imageId && <QuestionImage id={q.imageId} />}
-      {q.kind === 'number' ? (
+      {q.kind === 'written' ? (
+        <p className="text-slate-600">{tr('Answered in words or with a photo. You give the marks.')}</p>
+      ) : q.kind === 'number' ? (
         <p className="text-slate-600">{tr('Answer: {x}', { x: answerText(q) })}</p>
       ) : (
         <ul className={cn('grid gap-1', q.text && 'sm:grid-cols-2')}>

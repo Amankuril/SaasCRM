@@ -44,6 +44,7 @@ export interface JobPayloads {
   'collections.tick': Record<string, never>;
   'autopay.tick': Record<string, never>;
   'panel.automations': Record<string, never>;
+  'quiz.tick': Record<string, never>;
   'ai.file': { workspaceId: string; sourceId: string };
   'edu.import': { workspaceId: string; importId: string; action: 'run' | 'undo'; by: string };
   'edu.import.resume': Record<string, never>;
@@ -102,6 +103,7 @@ const QUEUE_NAMES: Record<JobName, string> = {
   'collections.tick': 'collections-tick',
   'autopay.tick': 'autopay-tick',
   'panel.automations': 'panel-automations',
+  'quiz.tick': 'quiz-tick',
   'ai.file': 'ai-files',
   'edu.import': 'edu-imports',
   'edu.import.resume': 'edu-imports-resume',
@@ -152,6 +154,7 @@ const CONCURRENCY: Record<JobName, number> = {
   'collections.tick': 1,
   'autopay.tick': 1,
   'panel.automations': 1,
+  'quiz.tick': 1,
   'ai.file': 2,
   'edu.import': 2,
   'edu.import.resume': 1,

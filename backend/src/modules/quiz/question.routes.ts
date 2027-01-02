@@ -26,7 +26,7 @@ async function views(req: Request, docs: QuestionDoc[]) {
 }
 
 const filterSchema = z.object({ q: z.string().trim().max(100).optional(), subjectId: idSchema.optional(), chapter: z.string().trim().max(120).optional(), level: z.enum(LEVELS).optional(), kind: z.enum(QUESTION_KINDS).optional(), /** Only what an OMR sheet can hold. */ options: z.literal('1').optional() });
-const filterOf = (req: Request, f: z.infer<typeof filterSchema>) => ({ workspaceId: ws(req), archivedAt: null, ...(f.q ? { text: new RegExp(escapeRe(f.q), 'i') } : {}), ...(f.subjectId ? { subjectId: new Types.ObjectId(f.subjectId) } : {}), ...(f.chapter ? { chapter: f.chapter } : {}), ...(f.level ? { level: f.level } : {}), ...(f.kind ? { kind: f.kind } : f.options ? { kind: { $ne: 'number' as const } } : {}) });
+const filterOf = (req: Request, f: z.infer<typeof filterSchema>) => ({ workspaceId: ws(req), archivedAt: null, ...(f.q ? { text: new RegExp(escapeRe(f.q), 'i') } : {}), ...(f.subjectId ? { subjectId: new Types.ObjectId(f.subjectId) } : {}), ...(f.chapter ? { chapter: f.chapter } : {}), ...(f.level ? { level: f.level } : {}), ...(f.kind ? { kind: f.kind } : f.options ? { kind: { $nin: ['number' as const, 'written' as const] } } : {}) });
 const PAGE = 50;
 questionRouter.get('/', async (req, res) => {
   const { page, ...f } = parse(filterSchema.extend({ page: z.coerce.number().int().min(1).default(1) }), req.query);
@@ -59,7 +59,7 @@ const questionSchema = z.object({
 });
 async function readQuestion(req: Request) {
   const input = parse(questionSchema, req.body);
-  const q = input.kind === 'number' ? { ...input, options: [], answer: [] } : { ...input, number: null, tolerance: 0, answer: [...new Set(input.answer)].sort() };
+  const q = input.kind === 'written' ? { ...input, options: [], answer: [], number: null, tolerance: 0 } : input.kind === 'number' ? { ...input, options: [], answer: [] } : { ...input, number: null, tolerance: 0, answer: [...new Set(input.answer)].sort() };
   const problem = questionProblem(q);
   if (problem) throw invalid(problem.field, problem.message);
   if (q.subjectId && !(await Subject.exists({ _id: q.subjectId, workspaceId: ws(req) }))) throw invalid('subjectId', 'Choose a subject from the list.');

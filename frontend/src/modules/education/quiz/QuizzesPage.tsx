@@ -3,7 +3,7 @@ import { MonitorCheck, Plus, ScanLine, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Modal } from '../../../components/crm';
-import { Alert, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Select, Spinner, cn, errorMessage, fieldError } from '../../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Select, Spinner, cn, errorMessage, fieldError } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { t as tr } from '../../../lib/i18n';
 import { zonedLocalToIso } from '../../../lib/options';
@@ -11,10 +11,12 @@ import { BatchChoice, SubjectField, TextArea } from '../academic/parts';
 import { ExamsNav } from '../exams/shared';
 import { Actions, useBatches, useEdu, useEducation, whenLabel } from '../shared';
 import { QuizBadge, localIn, type Quiz, type QuizItem } from './shared';
+import type { PrivateFile } from '../academic/parts';
 
 export interface QuizFull {
   quiz: Quiz;
   items: QuizItem[];
+  papers: PrivateFile[];
 }
 
 /** Online tests in the parent portal, and tests on OMR sheets. */
@@ -63,6 +65,7 @@ export function QuizzesPage() {
                       <span className="block truncate text-sm font-medium text-ink">{x.name}</span>
                       <span className="block text-xs text-slate-500">{[x.batches.map((b) => b.name).join(', '), whenLabel(x.opensAt, tz), tr('{n} questions', { n: x.questions })].join(' · ')}</span>
                     </span>
+                    {x.toMark > 0 && <Badge tone="amber">{tr('{n} to mark', { n: x.toMark })}</Badge>}
                     {x.taken > 0 && <span className="text-xs text-slate-600">{tr('Taken by {n}', { n: x.taken })}</span>}
                     <QuizBadge quiz={x} />
                   </Link>
@@ -87,20 +90,22 @@ export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz 
   const day = (h: number) => localIn(new Date(Math.ceil((Date.now() + h * 3_600_000) / 900_000) * 900_000).toISOString(), tz);
   const [f, setF] = useState(
     quiz
-      ? { name: quiz.name, mode: quiz.mode, batchIds: quiz.batches.map((b) => b.id), subjectId: quiz.subject?.id ?? '', instructions: quiz.instructions, opens: localIn(quiz.opensAt, tz), closes: localIn(quiz.closesAt, tz), minutes: String(quiz.minutes), shuffle: quiz.shuffle, show: quiz.show }
-      : { name: '', mode: 'online' as Quiz['mode'], batchIds: initial ? [initial] : ([] as string[]), subjectId: '', instructions: '', opens: day(0), closes: day(24), minutes: '60', shuffle: true, show: 'later' as Quiz['show'] },
+      ? { name: quiz.name, mode: quiz.mode, batchIds: quiz.batches.map((b) => b.id), subjectId: quiz.subject?.id ?? '', instructions: quiz.instructions, opens: localIn(quiz.opensAt, tz), closes: localIn(quiz.closesAt, tz), minutes: String(quiz.minutes), shuffle: quiz.shuffle, show: quiz.show, onPhone: quiz.onPhone, autoResult: quiz.autoResult }
+      : { name: '', mode: 'online' as Quiz['mode'], batchIds: initial ? [initial] : ([] as string[]), subjectId: '', instructions: '', opens: day(0), closes: day(24), minutes: '60', shuffle: true, show: 'later' as Quiz['show'], onPhone: true, autoResult: true },
   );
   const live = !!quiz?.publishedAt;
   const online = f.mode === 'online';
+  /** Written in the portal, with a clock. */
+  const portal = online || f.onPhone;
   const save = useMutation({
     meta: { done: tr('Saved') },
     mutationFn: () => {
-      const words = { name: f.name, instructions: f.instructions, show: f.show };
+      const words = { name: f.name, instructions: f.instructions, show: f.show, autoResult: portal && f.autoResult };
       const closesAt = zonedLocalToIso(f.closes, tz);
       if (quiz && live) return api.patch<QuizFull>(`${base}/quizzes/${quiz.id}`, { ...words, ...(quiz.resultsAt || f.closes === localIn(quiz.closesAt, tz) ? {} : { closesAt }) });
       const opensAt = zonedLocalToIso(f.opens, tz);
       // A paper test has one day; its sheets are read whenever there is time.
-      const body = { ...words, mode: f.mode, batchIds: f.batchIds, subjectId: f.subjectId || null, opensAt, closesAt: online ? closesAt : new Date(Date.parse(opensAt) + Number(f.minutes) * 60_000).toISOString(), minutes: Number(f.minutes), shuffle: f.shuffle };
+      const body = { ...words, mode: f.mode, onPhone: !online && f.onPhone, batchIds: f.batchIds, subjectId: f.subjectId || null, opensAt, closesAt: portal ? closesAt : new Date(Date.parse(opensAt) + Number(f.minutes) * 60_000).toISOString(), minutes: Number(f.minutes), shuffle: f.shuffle };
       return quiz ? api.patch<QuizFull>(`${base}/quizzes/${quiz.id}`, body) : api.post<QuizFull>(`${base}/quizzes`, body);
     },
     onSuccess: (r) => (refresh(), onSaved(r)),
@@ -111,7 +116,7 @@ export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz 
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         {!quiz && (
           <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={tr('How do students take it?')}>
-            {([['online', Smartphone, 'Online', 'On a phone or computer, in the parent portal. Checked at once.'], ['omr', ScanLine, 'OMR sheet', 'On paper. Print the sheets and read them with the camera of your phone.']] as const).map(([mode, Icon, title, text]) => (
+            {([['online', Smartphone, 'Online', 'Questions on a phone or computer: options, numbers, written answers and photos.'], ['omr', ScanLine, 'OMR sheet', 'A question paper with circles to fill: on the phone, or on printed sheets.']] as const).map(([mode, Icon, title, text]) => (
               <button key={mode} type="button" role="radio" aria-checked={f.mode === mode} onClick={() => setF({ ...f, mode })} className={cn('flex gap-3 rounded-2xl border p-4 text-left', f.mode === mode ? 'border-brand-600 ring-1 ring-brand-600' : 'border-slate-200 hover:border-slate-300')}>
                 <Icon className="size-5 shrink-0 text-brand-700" aria-hidden />
                 <span>
@@ -122,7 +127,15 @@ export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz 
             ))}
           </div>
         )}
-        {online && !live && !workspace.institute?.portal && <Alert tone="info">{tr('The parent portal is switched off. Online tests need it: switch it on under Settings > Institute.')}</Alert>}
+        {!online && !live && (
+          <Field label={tr('Where do students fill the circles?')} htmlFor="qz-fill">
+            <Select id="qz-fill" value={f.onPhone ? 'phone' : 'paper'} onChange={(e) => setF({ ...f, onPhone: e.target.value === 'phone' })}>
+              <option value="phone">{tr('On their phone, in the portal')}</option>
+              <option value="paper">{tr('On printed sheets that I scan')}</option>
+            </Select>
+          </Field>
+        )}
+        {portal && !live && !workspace.institute?.portal && <Alert tone="info">{tr('The parent portal is switched off. Online tests need it: switch it on under Settings > Institute.')}</Alert>}
         <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
           <Field label={tr('Name')} htmlFor="qz-name" error={err('name')}>
             <Input id="qz-name" required autoFocus maxLength={120} placeholder={tr('Mock test 1')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -132,17 +145,17 @@ export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz 
         {!live && <BatchChoice value={f.batchIds} onChange={(batchIds) => setF({ ...f, batchIds })} error={err('batchIds')} />}
         <div className="grid gap-4 sm:grid-cols-3">
           {!live && (
-            <Field label={online ? tr('Can be started from') : tr('Day and time')} htmlFor="qz-opens" error={err('opensAt')}>
+            <Field label={portal ? tr('Can be started from') : tr('Day and time')} htmlFor="qz-opens" error={err('opensAt')}>
               <Input id="qz-opens" type="datetime-local" required value={f.opens} onChange={(e) => setF({ ...f, opens: e.target.value })} />
             </Field>
           )}
-          {online && !quiz?.resultsAt && (
+          {portal && !quiz?.resultsAt && (
             <Field label={tr('Closes at')} htmlFor="qz-closes" error={err('closesAt')}>
               <Input id="qz-closes" type="datetime-local" required value={f.closes} onChange={(e) => setF({ ...f, closes: e.target.value })} />
             </Field>
           )}
           {!live && (
-            <Field label={tr('Time in minutes')} htmlFor="qz-minutes" error={err('minutes')}>
+            <Field label={tr('Time in minutes')} htmlFor="qz-minutes" error={err('minutes')} hint={portal ? tr('The clock runs on the phone. When it is over, the test is handed in by itself.') : undefined}>
               <Input id="qz-minutes" type="number" required min={1} max={600} value={f.minutes} onChange={(e) => setF({ ...f, minutes: e.target.value })} />
             </Field>
           )}
@@ -150,15 +163,24 @@ export function QuizForm({ quiz, initial = '', onClose, onSaved }: { quiz: Quiz 
         <Field label={tr('Instructions')} htmlFor="qz-text">
           <TextArea id="qz-text" rows={2} maxLength={3000} value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} />
         </Field>
-        {online && (
+        {portal && !quiz?.resultsAt && (
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={f.autoResult} onChange={(e) => setF({ ...f, autoResult: e.target.checked })} />
+            <span>
+              <span className="block font-medium text-ink">{tr('Publish the result by itself and send it on WhatsApp')}</span>
+              <span className="block text-slate-600">{tr('As soon as the test has closed. Written answers need your marks first.')}</span>
+            </span>
+          </label>
+        )}
+        {portal && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr('Students see their marks')} htmlFor="qz-show" hint={tr('Right answers are shown only after the test has closed.')}>
               <Select id="qz-show" value={f.show} onChange={(e) => setF({ ...f, show: e.target.value as Quiz['show'] })}>
-                <option value="later">{tr('When I publish the result')}</option>
+                <option value="later">{tr('When the result is published')}</option>
                 <option value="now">{tr('Right after handing in')}</option>
               </Select>
             </Field>
-            {!live && (
+            {!live && online && (
               <label className="flex items-start gap-2 text-sm text-slate-700 sm:mt-7">
                 <input type="checkbox" className="mt-0.5" checked={f.shuffle} onChange={(e) => setF({ ...f, shuffle: e.target.checked })} /> {tr('Every student gets the questions in another order')}
               </label>

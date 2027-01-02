@@ -35,8 +35,9 @@ export function readAnswer(raw: string, options: string[]): number[] | null {
 }
 
 /** Says what is wrong with a question, or null. Used for the form and for files. */
-export function questionProblem(q: Pick<ParsedQuestion, 'kind' | 'text' | 'options' | 'answer' | 'number'>): { field: string; message: string } | null {
+export function questionProblem(q: Pick<ParsedQuestion, 'text' | 'options' | 'answer' | 'number'> & { kind: ParsedQuestion['kind'] | 'written' }): { field: string; message: string } | null {
   if (!q.text) return { field: 'text', message: 'Write the question.' };
+  if (q.kind === 'written') return null;
   if (q.kind === 'number') return q.number === null ? { field: 'number', message: 'Enter the right number.' } : null;
   if (q.options.length < 2 || q.options.length > MAX_OPTIONS || q.options.some((o) => !o)) return { field: 'options', message: `Write 2 to ${MAX_OPTIONS} options, none of them empty.` };
   if (!q.answer.length || q.answer.some((a) => a < 0 || a >= q.options.length)) return { field: 'answer', message: 'Choose the right option.' };

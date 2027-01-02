@@ -49,6 +49,7 @@ import { env } from '../config/env.js';
 import { processEduTell } from '../modules/events/event.service.js';
 import { sendReportCards } from '../modules/exams/exam.service.js';
 import { enqueue, registerProcessor, registerRepeating } from './queue.js';
+import { publishDue } from '../modules/quiz/quiz.service.js';
 
 /** Registers every job processor. Imported by both the API and the worker process. */
 // Education uploads: saved in the background; one that stopped with the server goes on after ten minutes.
@@ -170,6 +171,11 @@ registerProcessor('panel.automations', async () => {
   await studentAutomationTick();
 });
 registerRepeating('panel.automations', 60_000);
+// Results of online tests that are over, where the teacher wants them out by themselves.
+registerProcessor('quiz.tick', async () => {
+  await publishDue();
+});
+registerRepeating('quiz.tick', 60_000);
 // AI: read uploaded PDFs into the knowledge base.
 registerProcessor('ai.file', processKnowledgeFile);
 // AI calls: queue what is due, place calls that pass every check, and collect results.

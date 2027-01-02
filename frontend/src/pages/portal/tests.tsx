@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, Clock, Flag, X } from 'lucide-react';
+import { Camera, Check, ChevronLeft, ChevronRight, Clock, FileText, Flag, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { Modal } from '../../components/crm';
 import { useToast } from '../../components/feedback';
-import { Alert, Badge, Button, Input, cn } from '../../components/ui';
+import { PdfPages } from '../../components/PdfPages';
+import { Alert, Badge, Button, Input, Spinner, cn } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { BlobImage } from '../../modules/education/quiz/shared';
-import { Box, Load, None, Plain, call, problem, request, useChild, usePortal } from './shared';
+import { Box, FileButton, Load, None, Plain, call, problem, request, useChild, usePortal } from './shared';
 import { say } from './text';
 
 interface Test {
@@ -29,18 +30,31 @@ interface Test {
 }
 interface Asked {
   id: string;
-  kind: 'single' | 'multiple' | 'number';
+  kind: 'single' | 'multiple' | 'number' | 'written';
   text: string;
   options: string[];
   imageId: string | null;
   marks: number;
   negative: number;
 }
-type Answer = { c?: number[]; n?: number | null };
+interface AnswerFile {
+  id: string;
+  name: string;
+  type: string;
+}
+interface PaperFile {
+  id: string;
+  name: string;
+  mimeType: string;
+}
+type Answer = { c?: number[]; n?: number | null; t?: string; f?: AnswerFile[] };
 interface Paper {
   now: string;
   endsAt: string;
   name: string;
+  mode: 'online' | 'omr';
+  /** The question paper as the teacher uploaded it. */
+  papers: PaperFile[];
   answers: Record<string, Answer>;
   questions: Asked[];
 }
@@ -73,6 +87,15 @@ export function TestsPage() {
   const [paper, setPaper] = useState<{ id: string; paper: Paper } | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const reload = () => client.invalidateQueries({ queryKey: ['portal', workspaceId, session, child.id] });
+  // Whoever waits on this page for the start gets the button without loading it again.
+  const planned = q.data?.quizzes.filter((t) => t.state === 'planned').map((t) => Date.parse(t.opensAt)) ?? [];
+  const wait = planned.length ? Math.min(...planned) - Date.parse(q.data!.now) + 1000 : 0;
+  const refetch = q.refetch;
+  useEffect(() => {
+    if (wait <= 0 || wait > 86_400_000) return;
+    const t = setTimeout(() => void refetch(), wait);
+    return () => clearTimeout(t);
+  }, [wait, refetch]);
   const start = useMutation({
     mutationFn: (id: string) => call<Paper>(workspaceId, `/students/${child.id}/quizzes/${id}/start`, { session, method: 'POST' }),
     onSuccess: (p, id) => (setAsk(null), setPaper({ id, paper: p })),
@@ -90,7 +113,7 @@ export function TestsPage() {
                     <div className="min-w-0">
                       <h2 className="font-semibold break-words text-ink">{t.name}</h2>
                       <p className="text-sm text-slate-600">{[t.subject, say(lang, 'testSize', { n: t.questions, max: t.maxMarks }), say(lang, 'testMinutes', { n: t.minutes })].filter(Boolean).join(' · ')}</p>
-                      {t.mode === 'online' && t.state !== 'done' && <p className="text-sm text-slate-600">{say(lang, t.state === 'planned' ? 'testFrom' : 'testUntil', { time: when(t.state === 'planned' ? t.opensAt : t.closesAt, lang) })}</p>}
+                      {t.state !== 'done' && <p className="text-sm text-slate-600">{say(lang, t.state === 'planned' ? 'testFrom' : 'testUntil', { time: when(t.state === 'planned' ? t.opensAt : t.closesAt, lang) })}</p>}
                     </div>
                     {t.score !== null ? (
                       <span className="shrink-0 text-right text-lg font-bold text-ink tabular-nums">
@@ -160,14 +183,127 @@ function Picture({ quizId, id }: { quizId: string; id: string }) {
   return q.data ? <BlobImage blob={q.data} /> : <span className="block h-32 animate-pulse rounded-lg bg-slate-100" />;
 }
 
-const answered = (a: Answer | undefined) => !!a && (!!a.c?.length || typeof a.n === 'number');
+/** The question paper: photos and PDFs, shown here so that nobody has to leave the test. */
+function PaperFiles({ quizId, files }: { quizId: string; files: PaperFile[] }) {
+  return (
+    <div className="space-y-2">
+      {files.map((f) => (
+        <PaperFileView key={f.id} quizId={quizId} file={f} />
+      ))}
+    </div>
+  );
+}
+function PaperFileView({ quizId, file }: { quizId: string; file: PaperFile }) {
+  const { workspaceId, session, child, lang } = usePortal();
+  const q = useQuery({ queryKey: ['portal', workspaceId, session, child.id, 'quiz-file', file.id], queryFn: async () => (await request(workspaceId, `/students/${child.id}/quizzes/${quizId}/files/${file.id}`, { session })).blob(), staleTime: Infinity });
+  const wait = <span className="block h-96 animate-pulse rounded-lg bg-slate-100" />;
+  if (q.data) return file.mimeType === 'application/pdf' ? <PdfPages blob={q.data} loading={wait} failed={<Alert>{say(lang, 'testNoOpen', { x: file.name })}</Alert>} /> : <BlobImage blob={q.data} className="max-h-none w-full" />;
+  if (!q.error) return wait;
+  return (
+    <div className="space-y-2">
+      <Alert>{problem(q.error, lang)}</Alert>
+      <Button variant="secondary" onClick={() => void q.refetch()}>
+        {say(lang, 'retry')}
+      </Button>
+    </div>
+  );
+}
+
+/** Photos of a phone are far larger than needed to read them. */
+async function smaller(file: File): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  try {
+    const picture = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 2000 / Math.max(picture.width, picture.height));
+    if (scale === 1 && file.size < 1_500_000 && ['image/jpeg', 'image/png'].includes(file.type)) return file;
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+    const c = canvas.getContext('2d')!;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+    return blob ? new File([blob], `${file.name.replace(/\.\w+$/, '') || 'photo'}.jpg`, { type: 'image/jpeg' }) : file;
+  } catch {
+    return file;
+  }
+}
+const MAX_FILES = 5;
+/** An answer in words, as photos of the page, or both. */
+function WrittenAnswer({ path, value, onText, onFiles, onPick, onBusy }: { path: string; value: Answer | undefined; onText: (t: string) => void; onFiles: (change: (f: AnswerFile[]) => AnswerFile[]) => void; /** The camera is about to open. */ onPick: () => void; onBusy: (by: 1 | -1) => void }) {
+  const { lang, workspaceId, session } = usePortal();
+  const input = useRef<HTMLInputElement>(null);
+  const files = value?.f ?? [];
+  const add = useMutation({
+    mutationFn: async (list: File[]) => {
+      onBusy(1);
+      try {
+        for (const f of list) {
+          const { file } = await call<{ file: AnswerFile }>(workspaceId, `${path}/files`, { session, file: await smaller(f) });
+          onFiles((all) => [...all, file]);
+        }
+      } finally {
+        onBusy(-1);
+      }
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => call(workspaceId, `${path}/files/${id}`, { session, method: 'DELETE' }),
+    onSuccess: (_, id) => onFiles((all) => all.filter((x) => x.id !== id)),
+  });
+  const error = add.error ?? remove.error;
+  return (
+    <div className="space-y-3">
+      <textarea rows={8} maxLength={20_000} aria-label={say(lang, 'testWrite')} placeholder={say(lang, 'testWrite')} className="block w-full rounded-2xl border border-slate-300 bg-surface px-4 py-3 text-base text-ink focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none" defaultValue={value?.t ?? ''} onChange={(e) => onText(e.target.value)} />
+      {files.length > 0 && (
+        <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-surface px-3">
+          {files.map((f) => (
+            <li key={f.id} className="flex items-center gap-2">
+              <FileButton plain path={`${path.replace(/^\/students\/[^/]+/, '').replace(/\/items\/.*$/, '')}/files/${f.id}`} name={f.name} />
+              <Button variant="ghost" className="min-h-11 px-3" aria-label={say(lang, 'removeFile', { x: f.name })} disabled={remove.isPending} onClick={() => remove.mutate(f.id)}>
+                <Trash2 className="size-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error != null && <Alert>{problem(error, lang)}</Alert>}
+      {files.length < MAX_FILES && (
+        <div>
+          <Button variant="secondary" className="min-h-11" loading={add.isPending} onClick={() => (onPick(), input.current?.click())}>
+            <Camera className="size-4" /> {say(lang, 'testAddFile')}
+          </Button>
+          <input
+            ref={input}
+            type="file"
+            hidden
+            multiple
+            accept="image/*,application/pdf"
+            onChange={(e) => {
+              const list = [...(e.target.files ?? [])].slice(0, MAX_FILES - files.length);
+              e.target.value = '';
+              if (list.length) add.mutate(list);
+            }}
+          />
+          <p className="mt-1.5 text-xs text-slate-600">{say(lang, 'fileRule')}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const answered = (a: Answer | undefined) => !!a && (!!a.c?.length || typeof a.n === 'number' || !!a.t?.trim() || !!a.f?.length);
 
 /** The running test, over the whole screen. Every answer is saved as soon as it is given. */
 function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: { score: number | null; maxMarks: number } | null) => void }) {
   const { lang, child, workspaceId, session } = usePortal();
   const path = `/students/${child.id}/quizzes/${id}`;
-  const { questions } = paper;
+  const { questions, papers } = paper;
+  const omr = paper.mode === 'omr';
   const [answers, setAnswers] = useState(paper.answers);
+  /** On a phone there is room for the paper or for the answers. */
+  const [view, setView] = useState<'paper' | 'answers'>(papers.length && omr ? 'paper' : 'answers');
+  const [uploads, setUploads] = useState(0);
+  const picking = useRef(0);
   const [at, setAt] = useState(0);
   const [flags, setFlags] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState<'saved' | 'saving' | 'offline'>('saved');
@@ -236,7 +372,9 @@ function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: 
   useEffect(() => {
     const hidden = () => {
       if (document.visibilityState !== 'hidden') return;
-      away.current++;
+      // The camera for a photo of the answer is not leaving the test.
+      if (Date.now() - picking.current > 10_000) away.current++;
+      picking.current = 0;
       void flush();
     };
     const leaving = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -252,14 +390,14 @@ function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: 
 
   const q = questions[at]!;
   const mine = answers[q.id];
-  const give = (a: Answer) => {
-    dirty.current[q.id] = a;
-    setAnswers((all) => ({ ...all, [q.id]: a }));
+  const give = (a: Answer, to = q.id) => {
+    dirty.current[to] = a;
+    setAnswers((all) => ({ ...all, [to]: { ...all[to], ...a } }));
     setSending('saving');
   };
-  const choose = (o: number) => {
-    const c = mine?.c ?? [];
-    give({ c: q.kind === 'single' ? (c.includes(o) ? [] : [o]) : c.includes(o) ? c.filter((x) => x !== o) : [...c, o] });
+  const choose = (o: number, x = q) => {
+    const c = answers[x.id]?.c ?? [];
+    give({ c: x.kind === 'single' ? (c.includes(o) ? [] : [o]) : c.includes(o) ? c.filter((y) => y !== o) : [...c, o] }, x.id);
   };
   const count = questions.filter((x) => answered(answers[x.id])).length;
   const s = Math.max(0, Math.ceil(left / 1000));
@@ -277,7 +415,55 @@ function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: 
           <Clock className="size-4" aria-hidden /> {time}
         </span>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {papers.length > 0 && (
+        <div className="flex gap-1 border-b border-slate-200 bg-surface px-4 py-2 lg:hidden" role="group" aria-label={paper.name}>
+          {([['paper', 'testPaper'], ['answers', omr ? 'testSheet' : 'testQuestions']] as const).map(([v, word]) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn('min-h-11 flex-1 rounded-xl px-3 text-sm font-semibold', view === v ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700')}>
+              {say(lang, word)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+      {papers.length > 0 && (
+        <section aria-label={say(lang, 'testPaper')} className={cn('min-w-0 flex-1 overflow-y-auto overscroll-contain p-2 lg:border-r lg:border-slate-200 lg:p-4', view !== 'paper' && 'max-lg:hidden')}>
+          <PaperFiles quizId={id} files={papers} />
+        </section>
+      )}
+      <div className={cn('min-w-0 flex-1 overflow-y-auto overscroll-contain', papers.length > 0 && view === 'paper' && 'max-lg:hidden')}>
+        {omr ? (
+          <ol className="mx-auto max-w-3xl divide-y divide-slate-200 p-4" aria-label={say(lang, 'testSheet')}>
+            {questions.map((x, i) => (
+              <li key={x.id} className="space-y-3 py-3">
+                {x.text && (
+                  <p className="text-base break-words whitespace-pre-wrap text-ink">
+                    <b>{i + 1}.</b> {x.text}
+                  </p>
+                )}
+                {x.imageId && <Picture quizId={id} id={x.imageId} />}
+                {x.text && (
+                  <ul className="space-y-1 text-sm text-slate-700">
+                    {x.options.map((o, k) => (
+                      <li key={k} className="break-words">{`(${LETTERS[k]}) ${o}`}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex items-center gap-2" role="group" aria-label={say(lang, 'testQuestion', { n: i + 1, all: questions.length })}>
+                  <span className="w-9 shrink-0 text-base font-semibold text-slate-700 tabular-nums">{i + 1}.</span>
+                  {x.options.map((_, k) => {
+                    const on = !!answers[x.id]?.c?.includes(k);
+                    return (
+                      <button key={k} type="button" aria-pressed={on} aria-label={LETTERS[k]} onClick={() => choose(k, x)} className={cn('grid size-11 shrink-0 place-items-center rounded-full border-2 text-sm font-semibold', on ? 'border-ink bg-ink text-surface' : 'border-slate-400 bg-surface text-slate-700')}>
+                        {LETTERS[k]}
+                      </button>
+                    );
+                  })}
+                </div>
+                {x.kind === 'multiple' && <p className="pl-11 text-xs text-slate-600">{say(lang, 'testSeveral')}</p>}
+              </li>
+            ))}
+          </ol>
+        ) : (
         <div className="mx-auto max-w-3xl space-y-4 p-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-slate-600">{say(lang, 'testQuestion', { n: at + 1, all: questions.length })}</h2>
@@ -287,6 +473,16 @@ function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: 
           {q.imageId && <Picture quizId={id} id={q.imageId} />}
           {q.kind === 'number' ? (
             <Input key={q.id} aria-label={say(lang, 'testNumber')} placeholder={say(lang, 'testNumber')} type="number" inputMode="decimal" step="any" className="min-h-12 max-w-60 text-lg" defaultValue={mine?.n ?? ''} onChange={(e) => give({ n: e.target.value === '' ? null : Number(e.target.value) })} />
+          ) : q.kind === 'written' ? (
+            <WrittenAnswer
+              key={q.id}
+              path={`${path}/items/${q.id}`}
+              value={mine}
+              onText={(t) => give({ t })}
+              onFiles={(change) => setAnswers((all) => ({ ...all, [q.id]: { ...all[q.id], f: change(all[q.id]?.f ?? []) } }))}
+              onPick={() => (picking.current = Date.now())}
+              onBusy={(by) => setUploads((n) => n + by)}
+            />
           ) : (
             <div className="space-y-2">
               {q.kind === 'multiple' && <p className="text-sm text-slate-600">{say(lang, 'testSeveral')}</p>}
@@ -305,7 +501,7 @@ function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: 
             <Button variant="ghost" aria-pressed={flags.has(q.id)} onClick={() => setFlags((f) => (f.has(q.id) ? new Set([...f].filter((x) => x !== q.id)) : new Set([...f, q.id])))}>
               <Flag className={cn('size-4', flags.has(q.id) && 'fill-amber-500 text-amber-600')} /> {say(lang, 'testLater')}
             </Button>
-            {q.kind !== 'number' && answered(mine) && (
+            {q.kind !== 'number' && q.kind !== 'written' && answered(mine) && (
               <Button variant="ghost" onClick={() => give({ c: [] })}>
                 <X className="size-4" /> {say(lang, 'testClear')}
               </Button>
@@ -327,16 +523,24 @@ function Writing({ id, paper, onDone }: { id: string; paper: Paper; onDone: (r: 
             ))}
           </div>
         </div>
+        )}
+      </div>
       </div>
       <footer className="flex items-center gap-2 border-t border-slate-200 bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <Button variant="secondary" className="min-h-11" disabled={!at} aria-label={say(lang, 'previous')} onClick={() => setAt(at - 1)}>
-          <ChevronLeft className="size-4" />
-        </Button>
-        <Button variant="secondary" className="min-h-11 flex-1" disabled={at === questions.length - 1} onClick={() => setAt(at + 1)}>
-          {say(lang, 'testNext')} <ChevronRight className="size-4" />
-        </Button>
-        <Button className="min-h-11 flex-1" onClick={() => setAsking(true)}>
-          {say(lang, 'testSubmit')}
+        {omr ? (
+          <span className="flex-1 text-sm text-slate-700">{say(lang, 'testCount', { done: count, all: questions.length })}</span>
+        ) : (
+          <>
+            <Button variant="secondary" className="min-h-11" disabled={!at} aria-label={say(lang, 'previous')} onClick={() => setAt(at - 1)}>
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button variant="secondary" className="min-h-11 flex-1" disabled={at === questions.length - 1} onClick={() => setAt(at + 1)}>
+              {say(lang, 'testNext')} <ChevronRight className="size-4" />
+            </Button>
+          </>
+        )}
+        <Button className="min-h-11 flex-1" disabled={uploads > 0} onClick={() => setAsking(true)}>
+          {uploads > 0 && <Spinner />} {say(lang, 'testSubmit')}
         </Button>
       </footer>
       {over ? (
@@ -377,12 +581,15 @@ interface Reviewed extends Asked {
   bonus: boolean;
   chosen: number[];
   given: number | null;
-  state: 'right' | 'wrong' | 'blank';
+  written: string;
+  files: AnswerFile[];
+  note: string;
+  state: 'right' | 'wrong' | 'blank' | 'open' | 'part';
   got: number;
 }
 function Result({ id }: { id: string }) {
   const { lang } = usePortal();
-  const q = useChild<{ score: number; maxMarks: number; correct: number; wrong: number; blank: number; rank: number | null; of: number; items: Reviewed[] | null }>(`/quizzes/${id}/result`);
+  const q = useChild<{ papers: PaperFile[]; score: number; maxMarks: number; correct: number; wrong: number; blank: number; rank: number | null; of: number; items: Reviewed[] | null }>(`/quizzes/${id}/result`);
   return (
     <Load q={q}>
       {(r) => (
@@ -400,6 +607,13 @@ function Result({ id }: { id: string }) {
               </div>
             ))}
           </div>
+          {r.papers.length > 0 && (
+            <div>
+              {r.papers.map((f) => (
+                <FileButton key={f.id} plain path={`/quizzes/${id}/files/${f.id}`} name={f.name} label={`${say(lang, 'testPaper')}: ${f.name}`} />
+              ))}
+            </div>
+          )}
           {r.items ? (
             <ol className="divide-y divide-slate-100">
               {r.items.map((x, i) => (
@@ -413,6 +627,18 @@ function Result({ id }: { id: string }) {
                   {x.imageId && <Picture quizId={id} id={x.imageId} />}
                   {x.kind === 'number' ? (
                     <p className="text-slate-700">{say(lang, 'testYours', { x: x.given ?? '-', right: x.number ?? '-' })}</p>
+                  ) : x.kind === 'written' ? (
+                    <div className="space-y-1.5">
+                      {x.written && <p className="rounded-lg border border-slate-200 px-3 py-2 break-words whitespace-pre-wrap text-slate-800">{x.written}</p>}
+                      {x.files.map((f) => (
+                        <FileButton key={f.id} plain path={`/quizzes/${id}/files/${f.id}`} name={f.name} />
+                      ))}
+                      {x.note && (
+                        <p className="flex items-start gap-1.5 text-slate-800">
+                          <FileText className="mt-0.5 size-4 shrink-0" aria-hidden /> {say(lang, 'testNote', { x: x.note })}
+                        </p>
+                      )}
+                    </div>
                   ) : x.text ? (
                     <ul className="space-y-0.5">
                       {x.options.map((o, k) => {

@@ -132,7 +132,7 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
     await deleteContactsData(workspaceId, [subjectId]);
     return plan;
   }
-  const work = kind === 'student' ? await Submission.distinct('_id', { workspaceId, studentId: subjectId }) : [];
+  const work = kind === 'student' ? [...(await Submission.distinct('_id', { workspaceId, studentId: subjectId })), ...(await Attempt.distinct('_id', { workspaceId, studentId: subjectId }))] : [];
   for (const file of await PrivateFile.find({ workspaceId, ownerId: { $in: [subjectId, ...work] } })) await deletePrivateFile(file);
   // The approval of a finished AutoPay is a payment record; the payer's number and email are not needed for it.
   await mongoose.models.FeeMandate?.updateMany({ workspaceId, subjectId }, { $set: { phone: '-', email: '-' } });
