@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Bus, CalendarDays, FolderOpen, GraduationCap, House, Languages, LogOut, Megaphone, MessageCircle, MessageSquareText, NotebookPen, Trophy, UserCheck, Wallet, type LucideIcon } from 'lucide-react';
+import { BookOpen, Bus, CalendarDays, FolderOpen, GraduationCap, House, Languages, ListChecks, LogOut, Megaphone, MessageCircle, MessageSquareText, MonitorCheck, NotebookPen, Trophy, UserCheck, Video, Wallet, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { Skeleton } from '../../components/feedback';
 import { Alert, Button, Field, Input, cn, fieldError } from '../../components/ui';
 import { useLang } from '../book/shared';
 import { LANGS, type Lang } from '../book/text';
+import { ParentConsent } from './consent';
 import { AttendancePage, DocumentsPage, FeesPage, NewsPage, RemarksPage } from './office';
+import { ClassesPage, SyllabusPage } from './learning';
 import { HomePage, HomeworkPage, MaterialsPage, ResultsPage, TimetablePage } from './school';
 import { InstallPortal, ServicesPage, usePortalApp } from './services';
 import { PortalProvider, call, lockedOut, moneyIn, problem, saveSession, savedSession, type About, type Me } from './shared';
+import { OpenTests, TestsPage } from './tests';
 import { say, type Word } from './text';
 
 const PAGES: { path: string; word: Word; icon: LucideIcon; Page: ComponentType; /** In the bar at the bottom of a phone. */ main?: true }[] = [
@@ -18,7 +21,10 @@ const PAGES: { path: string; word: Word; icon: LucideIcon; Page: ComponentType; 
   { path: 'homework', word: 'homework', icon: NotebookPen, Page: HomeworkPage, main: true },
   { path: 'results', word: 'results', icon: Trophy, Page: ResultsPage, main: true },
   { path: 'fees', word: 'fees', icon: Wallet, Page: FeesPage, main: true },
+  { path: 'tests', word: 'onlineTests', icon: MonitorCheck, Page: TestsPage },
+  { path: 'classes', word: 'onlineClasses', icon: Video, Page: ClassesPage },
   { path: 'attendance', word: 'attendance', icon: UserCheck, Page: AttendancePage },
+  { path: 'syllabus', word: 'syllabus', icon: ListChecks, Page: SyllabusPage },
   { path: 'materials', word: 'materials', icon: BookOpen, Page: MaterialsPage },
   { path: 'news', word: 'news', icon: Megaphone, Page: NewsPage },
   { path: 'remarks', word: 'remarks', icon: MessageSquareText, Page: RemarksPage },
@@ -155,6 +161,8 @@ export function PortalPage() {
         </nav>
         <main className="space-y-5" key={`${child.id}:${page}`}>
           {page !== '' && <h1 className="text-xl font-bold text-ink">{say(lang, now.word)}</h1>}
+          {page === '' && <OpenTests />}
+          {page === '' && <ParentConsent />}
           {page === '' && <InstallPortal lang={lang} />}
           <Page />
           {page === '' && (

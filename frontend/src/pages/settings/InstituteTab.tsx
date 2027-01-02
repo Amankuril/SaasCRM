@@ -455,6 +455,46 @@ function Portal({ institute: i, editable }: { institute: Institute; editable: bo
   );
 }
 
+/** Age, consent and refunds. */
+function Admission({ institute: i, editable }: { institute: Institute; editable: boolean }) {
+  const { workspace } = useWorkspace();
+  const save = usePatch();
+  const a = i.admission;
+  const [f, setF] = useState({ minAge: String(a.minAge), refundDays: String(a.refundDays), refundKeep: fromMinor(a.refundKeep, workspace.currency) });
+  return (
+    <div className={cn('space-y-4 rounded-xl border border-slate-200 p-4', !editable && 'pointer-events-none opacity-60')}>
+      <div className="flex items-start gap-3">
+        <Toggle label={tr('Admit students under 18 only with the consent of a parent')} checked={a.needConsent} onChange={(needConsent) => save.mutate({ admission: { needConsent } })} />
+        <span className="text-sm">
+          <span className="block font-medium text-ink">{tr('Admit students under 18 only with the consent of a parent')}</span>
+          <span className="block text-slate-500">{tr('The admission form then asks for the date of birth and for the answer of the parent.')}</span>
+        </span>
+      </div>
+      <form
+        className="grid items-end gap-4 sm:grid-cols-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate({ admission: { minAge: Number(f.minAge || 0), refundDays: Number(f.refundDays), refundKeep: toMinor(f.refundKeep || '0', workspace.currency) } });
+        }}
+      >
+        <Field label={tr('Youngest age (0 = any)')} htmlFor="ru-age">
+          <Input id="ru-age" type="number" min={0} max={30} value={f.minAge} onChange={(e) => setF({ ...f, minAge: e.target.value })} />
+        </Field>
+        <Field label={tr('Refund within days')} htmlFor="ru-days">
+          <Input id="ru-days" type="number" required min={1} max={90} value={f.refundDays} onChange={(e) => setF({ ...f, refundDays: e.target.value })} />
+        </Field>
+        <Field label={tr('Charge not returned')} htmlFor="ru-keep">
+          <Input id="ru-keep" type="number" min={0} step={moneyStep(workspace.currency)} value={f.refundKeep} onChange={(e) => setF({ ...f, refundKeep: e.target.value })} />
+        </Field>
+        <Button type="submit" variant="secondary" loading={save.isPending}>
+          {tr('Save')}
+        </Button>
+      </form>
+      {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
+    </div>
+  );
+}
+
 function Rules({ institute: i, editable }: { institute: Institute; editable: boolean }) {
   const save = usePatch();
   const row = (k: 'requirePayment' | 'showCatalog', label: string, hint: string) => (
@@ -470,6 +510,7 @@ function Rules({ institute: i, editable }: { institute: Institute; editable: boo
     <Section title={tr('Rules')}>
       <div className="max-w-3xl space-y-4">
         {row('requirePayment', tr('Confirm an admission only with its first payment'), tr('An enquiry becomes a student only when a payment is recorded with it. A full discount needs no payment.'))}
+        <Admission institute={i} editable={editable} />
         {row('showCatalog', tr('Show products and orders in the menu'), tr('For institutes that sell books or uniforms on WhatsApp. Hidden pages keep working.'))}
         {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
       </div>

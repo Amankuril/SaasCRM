@@ -6,13 +6,13 @@ import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { Contact } from '../contacts/contact.model.js';
 import { dayLabel } from '../fees/fees.service.js';
-import { sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
+import { sendPanelMessage } from '../panel/panel.messages.js';
+import { each, scansFor, tellCorrected, tellPresent, type Sent } from '../checkin/checkin.service.js';
 import { addDays } from '../reminders/schedule.js';
 import { Subject } from '../academics/academics.model.js';
 import { batchScope, byId, changed, daySchema, idSchema, invalid, loadBatch, today } from './access.js';
 import { attendancePct } from './attendance.service.js';
 import { XLSX_TYPE, writeXlsx } from '../../lib/sheet.js';
-import { PanelAutomation } from '../panelAutomations/panelAutomation.model.js';
 import { checkAbsences } from '../panelAutomations/students.service.js';
 import { Attendance, Batch, Enrolment, MARKS, Student, Test, type BatchDoc, type TestDoc } from './education.model.js';
 
@@ -21,11 +21,6 @@ export const testRouter = Router({ mergeParams: true });
 attendanceRouter.use(requirePermission('attendance:mark'));
 testRouter.use(requirePermission('attendance:mark'));
 
-type Sent = SendResult & { studentId: string; name: string };
-/** A few at a time: a class of 100 should not take a minute, nor flood the queue. */
-export async function each<T>(items: T[], fn: (item: T) => Promise<void>): Promise<void> {
-  for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn));
-}
 
 /** Students in the batch on a day, plus anyone already marked then (they may have moved since). */
 export async function roster(req: Request, batch: BatchDoc, day: string, marked: Types.ObjectId[]) {
@@ -42,12 +37,13 @@ attendanceRouter.get('/', async (req, res) => {
   const students = await roster(req, batch, day, (saved?.marks ?? []).map((m) => m.studentId));
   const status = new Map((saved?.marks ?? []).map((m) => [String(m.studentId), m.status]));
   const alerted = new Set((saved?.alerted ?? []).map(String));
+  const scans = await scansFor(req.workspace!, batch, day, students.map((s) => s._id));
   res.json({
     day,
     today: today(req),
     taken: saved ? { by: saved.takenBy ?? null, at: saved.updatedAt } : null,
     changes: (saved?.changes ?? []).slice(-50).reverse().map((c) => ({ at: c.at, studentId: String(c.studentId), from: c.from ?? null, to: c.to, by: c.by ?? null })),
-    students: students.map((s) => ({ id: String(s._id), name: s.name, number: s.number, status: status.get(String(s._id)) ?? null, alerted: alerted.has(String(s._id)) })),
+    students: students.map((s) => ({ id: String(s._id), name: s.name, number: s.number, status: status.get(String(s._id)) ?? null, alerted: alerted.has(String(s._id)), scan: scans.get(String(s._id)) ?? null })),
   });
 });
 
@@ -73,50 +69,51 @@ attendanceRouter.put('/', async (req, res) => {
     throw err;
   }))!;
 
-  const messages: Sent[] = [];
   const absent = marks.filter((m) => m.status === 'absent');
-  // Old days are corrections: a parent should not hear today about last week.
-  if (input.alert && input.day === now) {
-    const contacts = byId(await Contact.find({ workspaceId, _id: { $in: absent.map((m) => students.get(m.studentId)!.contactId) } }));
-    await each(absent, async (m) => {
-      const id = new Types.ObjectId(m.studentId);
-      const student = students.get(m.studentId)!;
-      // Claimed before sending, so two saves at once send one message.
-      const claimed = await Attendance.updateOne({ _id: saved._id, workspaceId, alerted: { $ne: id } }, { $push: { alerted: id } });
-      if (!claimed.modifiedCount) return;
-      const r = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'absent', { student: student.name, batch: batch.name, date: dayLabel(input.day), business: workspace.name }, `edu-absent:${String(batch._id)}:${input.day}:${m.studentId}`);
-      if (!r.sent) await Attendance.updateOne({ _id: saved._id, workspaceId }, { $pull: { alerted: id } });
-      messages.push({ ...r, studentId: m.studentId, name: student.name });
-    });
-  }
-  const corrections: Sent[] = [];
+  // Old days are corrections: a parent hears about them only when somebody asks for it (POST /alert).
+  const messages = input.alert && input.day === now ? await tellAbsent(req, batch, input.day, saved._id, absent.map((m) => students.get(m.studentId)!)) : [];
+  let corrections: Sent[] = [];
   if (input.alert) {
     // A parent who was told "absent" by mistake hears it, whatever day it was about. Once.
     const wrong = marks.filter((m) => m.status !== 'absent' && (before?.alerted ?? []).some((a) => String(a) === m.studentId));
-    const contacts = byId(await Contact.find({ workspaceId, _id: { $in: wrong.map((m) => students.get(m.studentId)!.contactId) } }));
-    await each(wrong, async (m) => {
-      const id = new Types.ObjectId(m.studentId);
-      const student = students.get(m.studentId)!;
-      const claimed = await Attendance.updateOne({ _id: saved._id, workspaceId, corrected: { $ne: id } }, { $push: { corrected: id } });
-      if (!claimed.modifiedCount) return;
-      const r = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'attendance_corrected', { student: student.name, date: dayLabel(input.day), status: MARK_WORDS[m.status], business: workspace.name }, `edu-corrected:${String(batch._id)}:${input.day}:${m.studentId}`);
-      if (!r.sent) await Attendance.updateOne({ _id: saved._id, workspaceId }, { $pull: { corrected: id } });
-      corrections.push({ ...r, studentId: m.studentId, name: student.name });
-    });
-    if (input.day === now && (await PanelAutomation.exists({ workspaceId, 'students.present.enabled': true }))) {
-      const here = marks.filter((m) => m.status === 'present' || m.status === 'late');
-      const people = byId(await Contact.find({ workspaceId, _id: { $in: here.map((m) => students.get(m.studentId)!.contactId) } }));
-      await each(here, async (m) => {
-        const student = students.get(m.studentId)!;
-        await sendPanelMessage(workspace, people.get(String(student.contactId)) ?? null, 'attendance_present', { student: student.name, batch: batch.name, date: dayLabel(input.day), business: workspace.name }, `edu-present:${String(batch._id)}:${input.day}:${m.studentId}`);
-      });
-    }
+    corrections = await tellCorrected(workspace, batch._id, input.day, saved._id, wrong.map((m) => ({ ...students.get(m.studentId)!, status: m.status })));
+    if (input.day === now) await tellPresent(workspace, batch, input.day, marks.filter((m) => m.status === 'present' || m.status === 'late').map((m) => students.get(m.studentId)!));
   }
   if (input.day === now && absent.length) await checkAbsences(workspace, absent.map((m) => new Types.ObjectId(m.studentId)), input.day);
   changed(req);
   res.json({ present: marks.filter((m) => m.status !== 'absent' && m.status !== 'leave').length, absent: absent.length, leave: marks.filter((m) => m.status === 'leave').length, messages, corrections, alertsSkipped: input.alert && input.day !== now && absent.length > 0 });
 });
-const MARK_WORDS: Record<(typeof MARKS)[number], string> = { present: 'present', late: 'present (late)', half_day: 'present for half a day', leave: 'on leave', absent: 'absent' };
+/** Tells the parents of these absent students, each once for a day. */
+async function tellAbsent(req: Request, batch: BatchDoc, day: string, attendanceId: Types.ObjectId, students: { _id: Types.ObjectId; name: string; contactId: Types.ObjectId }[]): Promise<Sent[]> {
+  const workspace = req.workspace!;
+  const workspaceId = workspace._id;
+  const messages: Sent[] = [];
+  const contacts = byId(await Contact.find({ workspaceId, _id: { $in: students.map((s) => s.contactId) } }));
+  await each(students, async (student) => {
+    // Claimed before sending, so two saves at once send one message.
+    const claimed = await Attendance.updateOne({ _id: attendanceId, workspaceId, alerted: { $ne: student._id } }, { $push: { alerted: student._id } });
+    if (!claimed.modifiedCount) return;
+    const studentId = String(student._id);
+    const r = await sendPanelMessage(workspace, contacts.get(String(student.contactId)) ?? null, 'absent', { student: student.name, batch: batch.name, date: dayLabel(day), business: workspace.name }, `edu-absent:${String(batch._id)}:${day}:${studentId}`);
+    if (!r.sent) await Attendance.updateOne({ _id: attendanceId, workspaceId }, { $pull: { alerted: student._id } });
+    messages.push({ ...r, studentId, name: student.name });
+  });
+  return messages;
+}
+export const ALERT_DAYS = 7;
+/** After attendance was saved without telling anybody, or when a message did not go out: tells the parents now. */
+attendanceRouter.post('/alert', async (req, res) => {
+  const input = parse(z.object({ batchId: idSchema, day: daySchema }), req.body);
+  if (input.day < addDays(today(req), -ALERT_DAYS)) throw invalid('day', `Parents can be told up to ${ALERT_DAYS} days later.`);
+  const batch = await loadBatch(req, input.batchId);
+  const workspaceId = req.workspace!._id;
+  const saved = await Attendance.findOne({ workspaceId, batchId: batch._id, day: input.day }).lean();
+  if (!saved) throw conflict('NOT_MARKED', 'Save the attendance first.');
+  const due = saved.marks.filter((m) => m.status === 'absent' && !saved.alerted.some((a) => a.equals(m.studentId))).map((m) => m.studentId);
+  const messages = await tellAbsent(req, batch, input.day, saved._id, await Student.find({ workspaceId, _id: { $in: due } }).select('name contactId').sort({ name: 1 }).lean());
+  changed(req);
+  res.json({ messages });
+});
 
 /** A month of one batch: every marked day, every student. */
 async function monthOf(req: Request) {
@@ -177,7 +174,7 @@ async function loadTest(req: Request): Promise<{ test: TestDoc; batch: BatchDoc 
 }
 const summary = (t: TestDoc, batchName: string) => {
   const scored = t.results.flatMap((r) => (r.marks === null || r.marks === undefined ? [] : [r.marks]));
-  return { id: t.id as string, name: t.name, subjectId: t.subjectId ? String(t.subjectId) : null, examId: t.examId ? String(t.examId) : null, locked: t.locked, day: t.day, maxMarks: t.maxMarks, batch: { id: String(t.batchId), name: batchName }, entered: t.results.length, scored: scored.length, average: scored.length ? Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10 : null, sent: t.sent.length };
+  return { id: t.id as string, name: t.name, subjectId: t.subjectId ? String(t.subjectId) : null, examId: t.examId ? String(t.examId) : null, quizId: t.quizId ? String(t.quizId) : null, locked: t.locked, day: t.day, maxMarks: t.maxMarks, batch: { id: String(t.batchId), name: batchName }, entered: t.results.length, scored: scored.length, average: scored.length ? Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10 : null, sent: t.sent.length };
 };
 async function testView(req: Request, test: TestDoc, batch: BatchDoc) {
   const students = await roster(req, batch, today(req), test.results.map((r) => r.studentId));
@@ -212,6 +209,7 @@ testRouter.put('/:testId/marks', async (req, res) => {
   const { results } = parse(z.object({ results: z.array(z.object({ studentId: idSchema, marks: z.number().min(0).max(10_000).nullable() })).max(5000) }), req.body);
   const absentNow = new Set(results.filter((r) => r.marks === null).map((r) => r.studentId));
   const { test, batch } = await loadTest(req);
+  if (test.quizId) throw conflict('ONLINE_TEST', 'These marks come from an online or OMR test. Change them there.');
   if (test.locked) throw conflict('RESULT_PUBLISHED', 'The result is published. Take it back first, then change the marks.');
   if (results.some((r) => r.marks !== null && r.marks > test.maxMarks)) throw invalid('results', `Marks cannot be more than ${test.maxMarks}.`);
   const allowed = new Set((await roster(req, batch, today(req), test.results.map((r) => r.studentId))).map((s) => String(s._id)));
@@ -230,6 +228,7 @@ testRouter.put('/:testId/marks', async (req, res) => {
 testRouter.post('/:testId/send', async (req, res) => {
   const { test, batch } = await loadTest(req);
   if (test.examId) throw conflict('EXAM_PAPER', 'This is a paper of an exam. Parents get its marks when the exam result is published.');
+  if (test.quizId) throw conflict('ONLINE_TEST', 'These marks come from an online or OMR test. Send them there.');
   const workspace = req.workspace!;
   const workspaceId = workspace._id;
   const due = test.results.filter((r) => typeof r.marks === 'number' && !test.sent.some((s) => s.equals(r.studentId)));
@@ -251,6 +250,7 @@ testRouter.post('/:testId/send', async (req, res) => {
 testRouter.delete('/:testId', async (req, res) => {
   const { test } = await loadTest(req);
   if (test.examId) throw conflict('EXAM_PAPER', 'This is a paper of an exam. Remove it in the timetable of the exam.');
+  if (test.quizId) throw conflict('ONLINE_TEST', 'These marks come from an online or OMR test. Take its result back there.');
   await Test.deleteOne({ _id: test._id, workspaceId: req.workspace!._id });
   changed(req);
   res.status(204).end();

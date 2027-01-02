@@ -18,6 +18,7 @@ import { ApiError, api, type ConnectionPayload, type WorkspaceContextPayload } f
 import { setVocabulary, t } from '../lib/i18n';
 import { formatDate } from '../lib/options';
 import { useRealtime } from '../lib/realtime';
+import { setInstituteLook } from '../lib/theme';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { isLimitedRole } from '../config/panels';
 import { InstituteHeader } from './institute/Header';
@@ -77,7 +78,8 @@ export function WorkspaceLayout() {
     if (!institute) return;
     const d = document.documentElement.dataset;
     d.ui = 'institute';
-    return () => void delete d.ui;
+    setInstituteLook(true);
+    return () => (delete d.ui, setInstituteLook(false));
   }, [institute]);
   setVocabulary(school ? 'school' : null);
   useEffect(() => () => setVocabulary(null), []);

@@ -8,6 +8,7 @@ import { inMenu, menuOf } from '../../../layouts/nav';
 import { useWorkspace } from '../../../layouts/workspaceContext';
 import { api } from '../../../lib/api';
 import { t as tr } from '../../../lib/i18n';
+import { SetupStrip } from '../SetupPage';
 import { useBatches, useCourses, useEducation } from '../shared';
 import { RangePicker, useRange } from './range';
 import { CARDS, PANELS, arrange, type CardKey, type DashboardData, type PanelKey } from './types';
@@ -118,6 +119,7 @@ function Dashboard() {
           ))
         }
       />
+      <SetupStrip />
       {!fresh && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <RangePicker value={range} onChange={setRange} />

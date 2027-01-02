@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useToast } from '../../components/feedback';
 import { Badge, Button, cn } from '../../components/ui';
+import { MyCard } from './learning';
 import { Box, FileButton, Load, None, Part, Plain, call, problem, stepMonth, useChild, usePortal } from './shared';
 import { atText, dayText, monthText, say, sayCode } from './text';
 
@@ -16,6 +17,7 @@ export function AttendancePage() {
   const q = useChild<{ month: string; all: number | null; pct: number | null; days: { day: string; status: string }[] }>(`/attendance?month=${month}`);
   return (
     <>
+      <MyCard />
       <div className="flex items-center justify-between gap-2">
         <Button variant="secondary" className="min-h-11" aria-label={say(lang, 'previous')} onClick={() => setMonth(stepMonth(month, -1))}>
           <ChevronLeft className="size-4" />

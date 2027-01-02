@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { Printer, X } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { Printer, RefreshCw, X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../../components/ui';
@@ -7,16 +7,13 @@ import { useScope } from '../../layouts/institute/scope';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
-import { formatPhone } from '../../lib/phone';
 import { dayLabel, todayIn } from '../fees/shared';
+import { confirmThen } from '../../components/confirm';
+import { useToast } from '../../components/feedback';
+import { StudentCard } from './checkin/Cards';
+import { useEdu, useEducation } from './shared';
 import type { StudentDetail } from './studentTypes';
 
-/** A private picture, loaded with this person's rights. */
-export function usePrivateImage(fileId: string | null | undefined): string | null {
-  const { workspace } = useWorkspace();
-  const q = useQuery({ queryKey: ['private-image', workspace.id, fileId], queryFn: () => api.dataUrl(`/workspaces/${workspace.id}/private-files/${fileId}`), enabled: !!fileId, staleTime: Infinity });
-  return q.data ?? null;
-}
 
 export type Paper = 'id' | 'bonafide' | 'report';
 const TITLE: Record<Paper, string> = { id: 'ID card', bonafide: 'Bonafide certificate', report: 'Student report' };
@@ -54,7 +51,7 @@ function Letterhead() {
   const { workspace } = useWorkspace();
   const i = workspace.institute;
   return (
-    <header className="flex items-center gap-4 border-b-2 border-[#4f46e5] pb-4">
+    <header className="flex items-center gap-4 border-b-2 border-[#253745] pb-4">
       {workspace.logoUrl && <img src={workspace.logoUrl} alt="" className="size-16 object-contain" />}
       <div className="min-w-0">
         <p className="text-2xl font-bold">{workspace.name}</p>
@@ -73,37 +70,24 @@ const Line = ({ label, children }: { label: string; children: ReactNode }) =>
   ) : null;
 
 function IdCard({ d }: { d: StudentDetail }) {
-  const { workspace } = useWorkspace();
-  const { year } = useScope();
-  const photo = usePrivateImage(d.student.photoId);
+  const { base, marks, manage } = useEducation();
+  const toast = useToast();
   const s = d.student;
   const course = current(d);
-  const i = workspace.institute;
+  const q = useEdu<{ code: string }>(`/checkin/cards/${s.id}`, marks);
+  const renew = useMutation({ meta: { done: tr('The old card does not work any more. Print the new one.') }, mutationFn: () => api.post(`${base}/checkin/cards/${s.id}/renew`), onSuccess: () => void q.refetch(), onError: toast.error });
   return (
-    <div className="zc-paper mx-auto w-[86mm] overflow-hidden rounded-xl border border-[#cdd2e8] text-[11px] leading-4">
-      <div className="flex items-center gap-2 bg-[#4f46e5] px-3 py-2 text-white [print-color-adjust:exact]">
-        {workspace.logoUrl && <img src={workspace.logoUrl} alt="" className="size-8 rounded bg-white object-contain" />}
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold">{workspace.name}</p>
-          {i?.address && <p className="line-clamp-1 text-[9px] leading-3">{i.address}</p>}
-        </div>
+    <div className="space-y-4">
+      <div className="mx-auto w-fit">
+        <StudentCard p={{ name: s.name, number: s.number, rollNo: s.rollNo, photoId: s.photoId ?? null, guardianName: s.guardianName, emergencyPhone: s.emergencyPhone ?? s.contact?.phone ?? null, place: course ? [course.course.name, course.batch?.name].filter(Boolean).join(', ') : '', born: s.birthDate ? dayLabel(s.birthDate) : '', code: q.data?.code ?? null }} />
       </div>
-      <div className="flex gap-3 p-3">
-        {photo ? <img src={photo} alt="" className="h-[28mm] w-[22mm] shrink-0 rounded border border-[#cdd2e8] object-cover" /> : <div className="grid h-[28mm] w-[22mm] shrink-0 place-items-center rounded border border-dashed border-[#a6acc9] text-[10px] text-[#5b6180]">{tr('Photo')}</div>}
-        <dl className="min-w-0 flex-1 space-y-0.5 [&_dt]:w-16">
-          <p className="mb-1 text-sm leading-4 font-bold">{s.name}</p>
-          <Line label={tr('ID no.')}>{s.number}</Line>
-          <Line label={tr('Course')}>{course && [course.course.name, course.batch?.name].filter(Boolean).join(', ')}</Line>
-          <Line label={tr('Roll no.')}>{s.rollNo}</Line>
-          <Line label={tr('Born')}>{s.birthDate && dayLabel(s.birthDate)}</Line>
-          <Line label={tr('Parent')}>{s.guardianName}</Line>
-          <Line label={tr('Emergency')}>{formatPhone(s.emergencyPhone ?? s.contact?.phone)}</Line>
-        </dl>
-      </div>
-      <div className="flex justify-between border-t border-[#e2e5f3] px-3 py-1.5 text-[10px]">
-        <span>{year ? tr('Valid for {year}', { year: year.name }) : ''}</span>
-        <span>{i?.phone}</span>
-      </div>
+      {marks && manage && (
+        <p className="no-print text-center">
+          <Button variant="secondary" loading={renew.isPending} onClick={() => confirmThen(tr('Make a new code for {name}? The old card stops working for the attendance scan.', { name: s.name }), () => renew.mutate())}>
+            <RefreshCw className="size-4" /> {tr('Card lost: make a new code')}
+          </Button>
+        </p>
+      )}
     </div>
   );
 }
@@ -151,7 +135,7 @@ function Bonafide({ d }: { d: StudentDetail }) {
       <p className="text-base">This certificate is issued on request.</p>
       <div className="flex justify-between pt-24">
         <span>Seal</span>
-        <span className="w-56 border-t border-[#14172f] pt-1 text-center">{school ? 'Principal' : 'Authorised signatory'}</span>
+        <span className="w-56 border-t border-[#06141b] pt-1 text-center">{school ? 'Principal' : 'Authorised signatory'}</span>
       </div>
     </A4>
   );
@@ -223,8 +207,8 @@ function Report({ d }: { d: StudentDetail }) {
         )}
       </section>
       <div className="flex justify-between pt-16">
-        <span className="w-48 border-t border-[#14172f] pt-1 text-center">{tr('Parent')}</span>
-        <span className="w-48 border-t border-[#14172f] pt-1 text-center">{tr('For the institute')}</span>
+        <span className="w-48 border-t border-[#06141b] pt-1 text-center">{tr('Parent')}</span>
+        <span className="w-48 border-t border-[#06141b] pt-1 text-center">{tr('For the institute')}</span>
       </div>
     </A4>
   );

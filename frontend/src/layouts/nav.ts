@@ -31,6 +31,7 @@ import {
   PhoneCall,
   PhoneOutgoing,
   ReceiptIndianRupee,
+  Rocket,
   ScrollText,
   Settings,
   ShoppingCart,
@@ -169,9 +170,9 @@ const PANEL_NAV: Record<Exclude<Panel, 'general'>, Groups> = {
       items: [
         { to: 'education/admissions', label: 'Admissions', icon: Filter, permission: 'students:manage', purpose: 'Every enquiry, from the first message to admission.' },
         { to: 'education/students', label: 'Students', icon: GraduationCap, permission: 'students:view', limited: ['teacher', 'accountant'], purpose: 'Student profiles, parents, documents and fee ledger.' },
-        { to: 'education/batches', label: 'Courses & batches', icon: BookOpen, permission: 'students:view', limited: ['teacher'], also: ['education/materials', 'education/homework', 'education/subjects'], purpose: 'Courses, batches, subjects, study material and homework.' },
+        { to: 'education/batches', label: 'Courses & batches', icon: BookOpen, permission: 'students:view', limited: ['teacher'], also: ['education/materials', 'education/homework', 'education/subjects', 'education/classes', 'education/syllabus'], purpose: 'Courses, batches, subjects, study material, homework, live classes and syllabus.' },
         { to: 'education/attendance', label: 'Attendance', icon: UserCheck, permission: 'attendance:mark', limited: ['teacher'], purpose: 'Mark a batch in seconds and tell parents who was absent.' },
-        { to: 'education/exams', label: 'Exams & tests', icon: ClipboardList, permission: 'attendance:mark', limited: ['teacher'], also: ['education/tests'], purpose: 'Exams, class tests, marks, results and report cards.' },
+        { to: 'education/exams', label: 'Exams & tests', icon: ClipboardList, permission: 'attendance:mark', limited: ['teacher'], also: ['education/tests', 'education/quizzes', 'education/questions'], purpose: 'Exams, class tests, online and OMR tests, question bank, results and report cards.' },
         { to: 'fees', label: 'Fees', icon: Banknote, permission: 'fees:view', limited: ['accountant'], purpose: 'Installments, payments, receipts and pending fees.' },
         { to: 'ai-calls', label: 'AI calls', icon: PhoneOutgoing, permission: 'calling:view', purpose: 'An AI assistant that calls leads, reminds people and reports back.' },
         { to: 'education/events', label: 'Events & Timetable', icon: CalendarDays, permission: 'students:view', limited: ['teacher', 'principal'], purpose: 'Events, holidays, exams, the classes of each day and notices.' },
@@ -181,6 +182,7 @@ const PANEL_NAV: Record<Exclude<Panel, 'general'>, Groups> = {
         { to: 'education/insights', label: 'Student insights', icon: Lightbulb, permission: 'insights:view', limited: ['teacher', 'principal'], purpose: 'Students whose attendance, marks or homework need attention.' },
         { to: 'education/certificates', label: 'Certificates & ID cards', icon: FileBadge, permission: 'certificates:manage', limited: ['principal'], purpose: 'Certificates with a register, ID cards of a batch and admission forms.' },
         { to: 'education/branches', label: 'Compare branches', icon: Building2, hidden: true, permission: 'batches:manage', limited: ['principal'], purpose: 'Admissions, attendance and fees of every branch, side by side.' },
+        { to: 'education/setup', label: 'Setup guide', icon: Rocket, permission: 'batches:manage', limited: ['principal'], purpose: 'Every step from an empty account to a working institute.' },
         { to: 'education/me', label: 'My attendance & leave', icon: Fingerprint, limited: OWN_STAFF, purpose: 'Check in and out, ask for leave and read notices.' },
       ],
     },
@@ -292,6 +294,7 @@ const INSTITUTE: Groups = [
   {
     section: 'Workspace',
     items: [
+      take('education/setup', MODULE.settings),
       take('education/me', MODULE.staff),
       take('team', MODULE.staff, { limited: ['principal'] }),
       take('whatsapp', MODULE.whatsapp),

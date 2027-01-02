@@ -16,14 +16,16 @@ import { MARKS, markLabel } from '../staff/marks';
 import { dayLabel, feeMoney, moneyStep, toMinor, todayIn, useFeeAccess } from '../fees/shared';
 import { Testimonials } from '../people/Testimonials';
 import { AdmitDialog } from './AdmitDialog';
+import { RefundList, SettlementDialog } from './Refunds';
 import { NewEnquiryDialog } from './EnquiryDialog';
 import { PlanFields, newPlan, planGap, toPlan } from './PlanFields';
 import { Actions, AttendancePct, StudentBadge, seatsLeft, useBatches, useCourses, useEdu, useEducation, whenLabel, BranchField } from './shared';
 import { StatusDialog } from './StudentDialogs';
-import { StudentPaper, usePrivateImage, type Paper } from './StudentPapers';
+import { usePrivateImage } from './privateImage';
+import { StudentPaper, type Paper } from './StudentPapers';
 import type { Enrolment, StudentDetail as Detail } from './studentTypes';
 
-type Dialog = { kind: 'edit' | 'next' | 'charge' | 'refer' | 'status' } | { kind: 'move' | 'left' | 'plan'; enrolment: Enrolment } | null;
+type Dialog = { kind: 'edit' | 'next' | 'charge' | 'refer' | 'status' } | { kind: 'move' | 'left' | 'plan' | 'settle'; enrolment: Enrolment } | null;
 
 const KIND: Record<string, string> = { event: 'Update', note: 'Note', complaint: 'Complaint', discipline: 'Discipline', message_in: 'Message received', message_out: 'Message sent', call: 'Call', visit: 'Appointment', payment: 'Payment', absent: 'Attendance' };
 const area = 'block w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 focus:outline-none';
@@ -169,6 +171,7 @@ export function StudentPage() {
               </Button>
             </div>
           )}
+          <RefundList studentId={s.id} />
           <InvoiceList subjectId={s.id} />
         </>
       )}
@@ -198,6 +201,11 @@ export function StudentPage() {
                     </div>
                     <StudentBadge status={e.status} />
                   </div>
+                  {money.manage && e.status === 'left' && e.hasPlan && (
+                    <Button variant="ghost" className="mt-2" onClick={() => setDialog({ kind: 'settle', enrolment: e })}>
+                      {tr('Work out the refund')}
+                    </Button>
+                  )}
                   {manage && e.status === 'active' && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button variant="secondary" onClick={() => setDialog({ kind: 'move', enrolment: e })}>
@@ -339,7 +347,8 @@ export function StudentPage() {
       {dialog?.kind === 'refer' && <NewEnquiryDialog referredBy={s} onClose={close} />}
       {dialog?.kind === 'charge' && <ChargeDialog url={url} onClose={close} />}
       {dialog?.kind === 'move' && <MoveDialog enrolment={dialog.enrolment} url={url} onClose={close} onSaved={update} />}
-      {dialog?.kind === 'left' && <LeftDialog enrolment={dialog.enrolment} url={url} onClose={close} onSaved={update} />}
+      {dialog?.kind === 'left' && <LeftDialog enrolment={dialog.enrolment} url={url} onClose={close} onSaved={update} onRefund={money.manage && dialog.enrolment.hasPlan ? () => setDialog({ kind: 'settle', enrolment: dialog.enrolment }) : undefined} />}
+      {dialog?.kind === 'settle' && <SettlementDialog enrolment={dialog.enrolment} onClose={close} />}
       {dialog?.kind === 'plan' && <PlanDialog enrolment={dialog.enrolment} url={url} onClose={close} onSaved={update} />}
     </>
   );
@@ -578,11 +587,19 @@ function MoveDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProp
   );
 }
 
-function LeftDialog({ enrolment: e, url, onClose, onSaved }: EnrolmentDialogProps) {
+function LeftDialog({ enrolment: e, url, onClose, onSaved, onRefund }: EnrolmentDialogProps & { onRefund?: () => void }) {
   const [reason, setReason] = useState('');
   const save = useMutation({ meta: { done: tr('Saved') }, mutationFn: () => api.post<Detail>(`${url}/enrolments/${e.id}/end`, { as: 'left', reason }), onSuccess: (d) => (onSaved(d), onClose()) });
   return (
     <FormDialog title={tr('Left {name}', { name: e.course.name })} submit={tr('Mark as left')} save={save} onClose={onClose}>
+      {onRefund && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+          <p>{tr('Did the family pay? The calculator shows what was used and what goes back, and closes the open bills.')}</p>
+          <Button type="button" className="mt-2" onClick={onRefund}>
+            {tr('Work out the refund')}
+          </Button>
+        </div>
+      )}
       <p className="text-sm text-slate-600">{tr('The seat becomes free. Unpaid bills stay open: cancel or refund them under Fees.')}</p>
       <Field label={tr('Reason')} htmlFor="lf-reason">
         <Input id="lf-reason" required maxLength={300} value={reason} onChange={(ev) => setReason(ev.target.value)} />

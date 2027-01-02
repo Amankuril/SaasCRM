@@ -21,6 +21,7 @@ import { ReminderSend } from '../reminders/reminder.model.js';
 import { CampaignRecipient } from '../campaigns/campaign.model.js';
 import { Conversation } from '../inbox/conversation.model.js';
 import { Message, type MessageDoc, type MessageSource, type MessageStatusValue } from './message.model.js';
+import { mediaIdOf } from './messageMedia.service.js';
 import { consume, refund } from '../billing/billing.service.js';
 import { apiMessage } from '../developer/serializers.js';
 import { emitEvent } from '../developer/webhook.service.js';
@@ -369,6 +370,8 @@ export async function processSendJob(data: { workspaceId: string; messageId: str
     await syncCampaignRecipient(message);
     await Contact.updateOne({ _id: contact._id, workspaceId: contact.workspaceId }, { lastOutboundAt: new Date() });
     await notifyMessagesChanged(message.workspaceId, message.contactId);
+    // A broadcast sends one file to everybody: it is fetched when someone opens it.
+    if (!message.campaignId && mediaIdOf(message)) await enqueue('media.save', { workspaceId: String(message.workspaceId), messageId: message.id as string }, { jobId: `media-${message.id as string}` });
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
     const errorInfo = { code: err.code ?? err.kind, title: 'Send failed', message: err.message };

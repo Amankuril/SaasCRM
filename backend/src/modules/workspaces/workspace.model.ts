@@ -44,6 +44,8 @@ const instituteSchema = new Schema(
     services: { reception: choice, transport: choice, library: choice, hostel: choice },
     /** For how many days a book is lent, what each late day costs, and how many books one student may have. */
     library: { days: { type: Number, default: 14, min: 1, max: 365 }, finePerDay: { type: Number, default: 0, min: 0 }, max: { type: Number, default: 3, min: 1, max: 50 } },
+    /** Who may be admitted, and what happens when somebody leaves midway. minAge null = by the kind of institute. */
+    admission: { minAge: { type: Number, default: null, min: 0, max: 30 }, needConsent: { type: Boolean, default: false }, refundDays: { type: Number, default: 10, min: 1, max: 90 }, refundKeep: { type: Number, default: 0, min: 0 } },
     /** Academic years or sessions. Dates are YYYY-MM-DD. */
     years: { type: [new Schema({ name: { type: String, required: true, maxlength: 40 }, start: { type: String, required: true }, end: { type: String, required: true }, current: { type: Boolean, default: false } })], default: [] },
   },
@@ -91,7 +93,7 @@ export const DEFAULT_GRADES = [
   { name: 'D', from: 33 },
   { name: 'E', from: 0 },
 ];
-export function instituteOf(ws: Pick<WorkspaceDoc, 'institute'>) {
+export function instituteOf(ws: Pick<WorkspaceDoc, 'institute'> & { country?: string }) {
   const i = ws.institute;
   return {
     mode: (i?.mode ?? 'coaching') as InstituteMode,
@@ -110,6 +112,8 @@ export function instituteOf(ws: Pick<WorkspaceDoc, 'institute'>) {
     portal: i?.portal ?? false,
     services: Object.fromEntries(SERVICES.map((k) => [k, i?.services?.[k] ?? i?.mode === 'school'])) as Record<ServiceKey, boolean>,
     library: { days: i?.library?.days ?? 14, finePerDay: i?.library?.finePerDay ?? 0, max: i?.library?.max ?? 3 },
+    // The guidelines for coaching centres in India: nobody under 16.
+    admission: { minAge: i?.admission?.minAge ?? (i?.mode !== 'school' && ws.country === 'IN' ? 16 : 0), needConsent: i?.admission?.needConsent ?? false, refundDays: i?.admission?.refundDays ?? 10, refundKeep: i?.admission?.refundKeep ?? 0 },
     years: (i?.years ?? []).map((y) => ({ id: String(y._id), name: y.name, start: y.start, end: y.end, current: y.current })),
   };
 }

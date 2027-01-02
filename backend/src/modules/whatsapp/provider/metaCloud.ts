@@ -387,6 +387,32 @@ export class MetaCloudProvider implements WhatsAppProvider {
     return data.id;
   }
 
+  async downloadMedia(creds: ProviderCredentials, mediaId: string, maxBytes: number) {
+    const info = await this.graph<{ url?: string; mime_type?: string; file_size?: number | string }>(creds, 'GET', `/${encodeURIComponent(mediaId)}?phone_number_id=${creds.phoneNumberId}`);
+    const url = new URL(info.url ?? 'about:blank');
+    // The access token goes along, so only to Meta's own file servers.
+    if (url.protocol !== 'https:' || !/(^|\.)(fbsbx\.com|whatsapp\.net|fbcdn\.net|facebook\.com)$/i.test(url.hostname)) throw new ProviderError('WhatsApp gave no link for this file.', 'permanent');
+    const tooBig = () => new ProviderError('This file is too big.', 'permanent');
+    if (Number(info.file_size ?? 0) > maxBytes) throw tooBig();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let type = '';
+    try {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${creds.accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(90_000) });
+      if (!res.ok || !res.body) throw new ProviderError(`File download failed (HTTP ${res.status}).`, classify(res.status, null), null, res.status);
+      type = res.headers.get('content-type') ?? '';
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        total += chunk.byteLength;
+        if (total > maxBytes) throw tooBig();
+        chunks.push(chunk);
+      }
+    } catch (err) {
+      if (err instanceof ProviderError) throw err;
+      throw new ProviderError(`Could not reach WhatsApp: ${(err as Error).message}`, 'transient');
+    }
+    return { data: Buffer.concat(chunks), mimeType: ((info.mime_type ?? type).split(';')[0] ?? '').trim().toLowerCase() || 'application/octet-stream' };
+  }
+
   async listLibraryTemplates(creds: ProviderCredentials, filters: LibraryFilters): Promise<LibraryTemplate[]> {
     type Row = {
       id: string;

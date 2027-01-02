@@ -96,15 +96,12 @@ describe('words from parents', () => {
     expect(await say('2')).toEqual([]);
   });
 
-  it('gives an unknown number no data of anyone', async () => {
+  it('answers only registered families: for anybody else a keyword is an ordinary message', async () => {
     await words().expect(200);
     await bill(await child('Asha Rao'));
-    for (const w of ['fees', 'attendance', 'result', 'receipt', 'timetable', 'homework', 'notes']) {
-      const [text] = await say(w, '919822209999');
-      expect(text).toMatch(/No student is registered with this number/);
-      expect(text).not.toMatch(/Asha|5,000/);
-    }
-    expect((await say('courses', '919822209999'))[0]).toMatch(/NEET.*60,000/);
+    for (const w of ['fees', 'attendance', 'result', 'receipt', 'timetable', 'homework', 'notes', 'courses', 'support']) expect(await say(w, '919822209999')).toEqual([]);
+    expect((await get('/panel/automations').expect(200)).body.words.list.every((x: { used: number }) => x.used === 0)).toBe(true);
+    expect((await say('courses'))[0]).toMatch(/NEET.*60,000/);
   });
 
   it('tells attendance of this month, and only marks that were announced', async () => {

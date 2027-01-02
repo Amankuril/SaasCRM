@@ -43,7 +43,7 @@ interface Init {
   session?: string | null;
   file?: File;
 }
-async function request(workspaceId: string, path: string, init: Init = {}): Promise<Response> {
+export async function request(workspaceId: string, path: string, init: Init = {}): Promise<Response> {
   const res = await fetch(`/api/public/portal/${workspaceId}${path}`, {
     method: init.method ?? (init.body !== undefined || init.file ? 'POST' : 'GET'),
     headers: {

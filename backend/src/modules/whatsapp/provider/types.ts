@@ -272,6 +272,8 @@ export interface WhatsAppProvider {
   uploadTemplateMedia(creds: ProviderCredentials, file: { data: Buffer; mimeType: string; fileName: string }): Promise<string>;
   /** Uploads a file for sending (e.g. a template header image); returns the WhatsApp media id. */
   uploadMedia(creds: ProviderCredentials, file: { data: Buffer; mimeType: string; fileName: string }): Promise<string>;
+  /** The file of a message, sent or received. Fails for good when it is bigger than `maxBytes` or WhatsApp has deleted it. */
+  downloadMedia(creds: ProviderCredentials, mediaId: string, maxBytes: number): Promise<{ data: Buffer; mimeType: string }>;
   /** Browses Meta's pre-approved Template Library. */
   listLibraryTemplates(creds: ProviderCredentials, filters: LibraryFilters): Promise<LibraryTemplate[]>;
   createFromLibrary(creds: ProviderCredentials, draft: LibraryTemplateDraft): Promise<{ providerTemplateId: string; status: string; category: string }>;

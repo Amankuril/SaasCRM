@@ -589,11 +589,11 @@
  * on the element itself. Every accent carries white text at 4.5:1 or better.
  */
 /*
- * Public booking pages: blue for education, teal for a clinic (pages/book/shared.tsx). The colour
+ * Public booking pages: navy for education, teal for a clinic (pages/book/shared.tsx). The colour
  * belongs to the page, not to the accent this browser may have chosen for the app.
  */
 :root[data-book='education'] {
-  --book: #3b4cca;
+  --book: #253745;
 }
 :root[data-book='clinic'] {
   --book: #0d7c6f;
@@ -610,6 +610,11 @@
 }
 :root:is([data-book='education'], [data-book='clinic']):is([data-theme='dark'], [data-theme='night']) {
   --color-canvas: #161617;
+}
+:root[data-book='education']:is([data-theme='dark'], [data-theme='night']) {
+  --book: #4a5c6a;
+  --color-canvas: #06141b;
+  --color-surface: #11212d;
 }
 :root[data-accent='brand'][data-panel='education'] {
   --brand: #0b7a43 !important;

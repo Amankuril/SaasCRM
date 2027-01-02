@@ -14,6 +14,7 @@ import { uploadFileName } from '../../lib/fileName.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { PRIVATE_TYPES, deletePrivateFile, sendPrivateFile, storePrivateFile, toPublicPrivateFile } from '../panel/privateFile.service.js';
 import { addDays } from '../reminders/schedule.js';
+import { Chapter, Lecture } from '../learning/learning.model.js';
 import { StaffProfile } from '../staff/staff.model.js';
 import { onLeave } from '../staff/staff.service.js';
 import { Homework, MATERIAL_KINDS, Material, MaterialOpen, Remark, Subject, Submission, TimetableChange, type ChangeDoc, type HomeworkDoc, type MaterialDoc } from './academics.model.js';
@@ -65,7 +66,7 @@ subjectRouter.patch('/:subjectId', requirePermission('batches:manage'), async (r
 subjectRouter.delete('/:subjectId', requirePermission('batches:manage'), async (req, res) => {
   const workspaceId = req.workspace!._id;
   const subjectId = objectId(req.params.subjectId, 'Subject');
-  const used = await Promise.all([Batch.exists({ workspaceId, 'slots.subjectId': subjectId }), Test.exists({ workspaceId, subjectId }), Homework.exists({ workspaceId, subjectId }), Material.exists({ workspaceId, subjectId }), TimetableChange.exists({ workspaceId, subjectId })]);
+  const used = await Promise.all([Batch.exists({ workspaceId, 'slots.subjectId': subjectId }), Test.exists({ workspaceId, subjectId }), Homework.exists({ workspaceId, subjectId }), Material.exists({ workspaceId, subjectId }), TimetableChange.exists({ workspaceId, subjectId }), Chapter.exists({ workspaceId, subjectId }), Lecture.exists({ workspaceId, subjectId })]);
   if (used.some(Boolean)) throw conflict('SUBJECT_IN_USE', 'This subject is used in a timetable, homework, material or test. Switch it off instead.');
   if (!(await Subject.deleteOne({ _id: subjectId, workspaceId })).deletedCount) throw notFound('Subject not found.');
   changed(req);

@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { useToast } from '../../components/feedback';
-import { Alert, Button, Field, Input, LoadError, Select, Spinner, Toggle, errorMessage, fieldError } from '../../components/ui';
+import { Alert, Button, Field, LinkButton, Input, LoadError, Select, Spinner, Toggle, errorMessage, fieldError } from '../../components/ui';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { api } from '../../lib/api';
 import { t as tr } from '../../lib/i18n';
@@ -16,6 +15,8 @@ interface PanelMessage {
   values: string[];
   enabled: boolean;
   templateId: string | null;
+  /** Meta has not decided about the chosen template yet. */
+  waiting: boolean;
   /** Approved templates that fit this message. */
   options: { id: string; name: string; language: string }[];
 }
@@ -37,38 +38,12 @@ export function PanelMessagesTab() {
   );
 }
 
-/** Writes a draft template for every message that has none, ready to send to Meta. */
+/** The ready texts have their own page under Templates. */
 function StarterTemplates() {
   const { workspace } = useWorkspace();
-  const qc = useQueryClient();
-  const [language, setLanguage] = useState('en');
-  const make = useMutation({
-    mutationFn: () => api.post<{ created: string[]; already: number }>(`/workspaces/${workspace.id}/panel/starter-templates`, { language }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['templates', workspace.id] }),
-  });
-  const r = make.data;
   return (
-    <Section title={tr('Ready-made templates')} description={tr('Makes a draft template for each message below. Check them, send them to Meta for approval, and choose them here once approved.')}>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-44">
-          <Field label={tr('Language')} htmlFor="pm-lang">
-            <Select id="pm-lang" value={language} onChange={(e) => (setLanguage(e.target.value), make.reset())}>
-              <option value="en">{tr('English')}</option>
-              <option value="hi">{tr('Hindi')}</option>
-            </Select>
-          </Field>
-        </div>
-        <Button type="button" variant="secondary" loading={make.isPending} onClick={() => make.mutate()}>{tr('Make the drafts')}</Button>
-      </div>
-      {make.error != null && <div className="mt-3"><Alert>{errorMessage(make.error)}</Alert></div>}
-      {r && (
-        <div className="mt-3">
-          <Alert tone="success">
-            {r.created.length ? tr('{n} drafts made.', { n: r.created.length }) : tr('All drafts were there already.')}{' '}
-            <Link className="font-medium underline" to={`/w/${workspace.id}/templates`}>{tr('Open templates')}</Link>
-          </Alert>
-        </div>
-      )}
+    <Section title={tr('Ready-made templates')} description={tr('A ready text for every message below. Send them to Meta with one press; each is chosen here by itself.')}>
+      <LinkButton to={`/w/${workspace.id}/templates/ready`}>{tr('Open ready-made templates')}</LinkButton>
     </Section>
   );
 }
@@ -114,7 +89,7 @@ function MessagesForm({ initial }: { initial: PanelSettings }) {
                           {t.name} ({t.language})
                         </option>
                       ))}
-                      {m.templateId && !m.options.some((t) => t.id === m.templateId) && <option value={m.templateId}>No longer approved: choose another</option>}
+                      {m.templateId && !m.options.some((t) => t.id === m.templateId) && <option value={m.templateId}>{m.waiting ? tr('Waiting for approval by Meta') : 'No longer approved: choose another'}</option>}
                     </Select>
                   </Field>
                 </div>

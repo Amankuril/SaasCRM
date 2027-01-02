@@ -13,8 +13,8 @@ import { NotificationBell, ProfileMenu, WorkspaceSwitcher, useEscape } from '../
 import { useWorkspace } from '../workspaceContext';
 import { useScope } from './scope';
 
-const square = 'relative grid size-[38px] shrink-0 place-items-center rounded-[10px] border border-slate-200 bg-surface text-slate-700 transition-colors hover:border-brand-500 hover:text-ink';
-const primary = 'inline-flex h-[38px] shrink-0 items-center gap-2 rounded-[10px] bg-brand-600 px-3 text-sm font-semibold text-white shadow-key transition-colors hover:bg-brand-700';
+const square = 'relative grid size-[38px] shrink-0 place-items-center rounded-full border border-slate-200 bg-surface text-slate-700 transition-colors hover:border-brand-500 hover:text-ink';
+const primary = 'inline-flex h-[38px] shrink-0 items-center gap-2 rounded-full bg-brand-600 px-3 text-sm font-semibold text-white shadow-key transition-colors hover:bg-brand-700';
 
 /** Institute, branch and year; search; and the things people add all day. */
 export function InstituteHeader({ onMenu }: { onMenu: () => void }) {
@@ -24,9 +24,9 @@ export function InstituteHeader({ onMenu }: { onMenu: () => void }) {
   const limited = isLimitedRole(membership.role);
   const home = `/w/${workspace.id}`;
   const upload = can('students:import') || can('fees:manage') || can('attendance:mark');
-  const box = 'h-[38px] w-auto max-w-40 rounded-[10px] text-sm';
+  const box = 'h-[38px] w-auto max-w-40 rounded-full text-sm';
   return (
-    <header className="no-print z-30 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-surface px-3 sm:px-5">
+    <header className="no-print z-30 flex h-16 shrink-0 items-center gap-2 bg-canvas px-3 sm:px-5">
       <button type="button" onClick={onMenu} className={cn(square, 'lg:hidden')} aria-label={t('Open menu')}>
         <Menu className="size-5" />
       </button>
@@ -69,7 +69,7 @@ export function InstituteHeader({ onMenu }: { onMenu: () => void }) {
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <QuickAdd upload={upload} />
         {upload && (
-          <Link to={`${home}/education/imports`} className="hidden h-[38px] shrink-0 items-center gap-2 rounded-[10px] border border-slate-200 bg-surface px-3 text-sm font-semibold text-slate-700 transition-colors hover:border-brand-500 hover:text-ink md:inline-flex" aria-label={t('Bulk upload')} title={t('Bulk upload')}>
+          <Link to={`${home}/education/imports`} className="hidden h-[38px] shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-surface px-3 text-sm font-semibold text-slate-700 transition-colors hover:border-brand-500 hover:text-ink md:inline-flex" aria-label={t('Bulk upload')} title={t('Bulk upload')}>
             <Upload className="size-4" /> <span className="hidden 2xl:inline">{t('Bulk upload')}</span>
           </Link>
         )}

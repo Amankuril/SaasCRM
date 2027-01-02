@@ -16,7 +16,8 @@ const settingsSchema = new Schema(
 settingsSchema.plugin(tenantScoped);
 export const PrivacySettings = model('PrivacySettings', settingsSchema);
 
-export const CONSENT_METHODS = ['signed_form', 'in_person', 'phone', 'whatsapp', 'email'] as const;
+/** portal: the parent answered after signing in with a code sent to their own number. */
+export const CONSENT_METHODS = ['signed_form', 'in_person', 'phone', 'whatsapp', 'email', 'portal'] as const;
 
 /** A parent's yes or no for a student under 18. Never edited: a change of mind is a new line, and the latest counts. */
 const consentSchema = new Schema(

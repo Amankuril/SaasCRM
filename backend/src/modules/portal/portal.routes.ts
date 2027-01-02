@@ -10,13 +10,15 @@ import { Homework, Material, MaterialOpen, Remark, Subject, Submission, type Hom
 import { batchesOf, classesBetween } from '../academics/timetable.service.js';
 import { readSession, sendCode, verifyCode, type Door } from '../appointments/bookingAccess.service.js';
 import { BOOKING_LANGUAGES, languageOf } from '../appointments/bookingText.js';
+import { isMinor } from '../privacy/consent.service.js';
+import { ParentConsent } from '../privacy/privacy.model.js';
 import { bookingSettings } from '../appointments/slots.js';
 import { commerceSettings } from '../commerce/catalog.service.js';
 import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
 import { byId, daySchema, invalid } from '../education/access.js';
 import { attendancePct } from '../education/attendance.service.js';
-import { Attendance, Test } from '../education/education.model.js';
+import { Attendance, Student, Test } from '../education/education.model.js';
 import { EduEvent, EventGuest, Notice } from '../events/event.model.js';
 import { answerEvent, whenOf } from '../events/event.service.js';
 import { Exam } from '../exams/exam.model.js';
@@ -29,6 +31,8 @@ import { PRIVATE_TYPES, deletePrivateFile, sendPrivateFile, storePrivateFile } f
 import { studentsOf } from '../panelAutomations/parentWords.service.js';
 import { appIcons } from '../admin/branding.routes.js';
 import { platformSettings } from '../admin/admin.service.js';
+import { learningPortal } from '../learning/learning.service.js';
+import { quizPortal } from '../quiz/quiz.portal.js';
 import { servicesOf } from '../services/library.service.js';
 import { addDays } from '../reminders/schedule.js';
 import { getConnection } from '../whatsapp/connection.service.js';
@@ -109,14 +113,15 @@ portalRouter.get('/:workspaceId/manifest.webmanifest', async (req, res) => {
   res.send(JSON.stringify({ id: home, name: ws.name, short_name: ws.name.length > 12 ? (ws.name.split(' ')[0] ?? ws.name).slice(0, 12) : ws.name, start_url: home, scope: home, display: 'standalone', background_color: '#ebedf1', theme_color: '#ebedf1', icons: appIcons(await platformSettings()) }));
 });
 portalRouter.post('/:workspaceId/code', async (req, res) => {
-  limit(req, 'portal-code', 10);
+  // A class that signs in at the institute shares one address. Each number has its own, smaller limit.
+  limit(req, 'portal-code', 60);
   const ws = await openPortal(req);
   const body = parse(z.object({ phone: phoneInput, language: z.enum(BOOKING_LANGUAGES).optional() }), req.body);
   await sendCode(ws, phoneOf(ws, body.phone), languageOf(body.language), doorOf(ws));
   res.json({ ok: true });
 });
 portalRouter.post('/:workspaceId/login', async (req, res) => {
-  limit(req, 'portal-login', 30);
+  limit(req, 'portal-login', 120);
   const ws = await openPortal(req);
   const body = parse(z.object({ phone: phoneInput, code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits.') }), req.body);
   res.json(await verifyCode(ws, phoneOf(ws, body.phone), body.code, doorOf(ws)));
@@ -131,6 +136,8 @@ portalRouter.get('/:workspaceId/me', async (req, res) => {
 // ---- One student ----
 
 const one = '/:workspaceId/students/:studentId';
+quizPortal(portalRouter, one, child);
+learningPortal(portalRouter, one, child);
 
 /** Published homework of the student's batches with what was handed in. */
 async function homeworkOf(workspaceId: Types.ObjectId, studentId: Types.ObjectId, from: string) {
@@ -378,6 +385,29 @@ portalRouter.get(`${one}/receipts/:paymentId`, async (req, res) => {
   const bill = p ? await FeeInvoice.findOne({ _id: p.invoiceId, workspaceId, subjectType: 'student', subjectId: student._id }) : null;
   if (!p || !bill) throw notFound('Receipt not found.');
   pdf(res, receiptFileName(p), receiptPdf(ws, bill, p));
+});
+
+// ---- The parent's consent ----
+
+/** The student's own number cannot answer for the parent. */
+const ownNumber = (f: Family, student: Child) => student.phone === f.phone;
+async function consentState(f: Family & { student: Child }) {
+  const [s, last] = await Promise.all([Student.findOne({ _id: f.student._id, workspaceId: f.workspaceId }).select('birthDate guardianName guardianRelation phone contactId').lean(), ParentConsent.findOne({ workspaceId: f.workspaceId, studentId: f.student._id }).sort({ _id: -1 }).lean()]);
+  return { s, last, minor: isMinor(s?.birthDate, f.ws.timezone) };
+}
+portalRouter.get(`${one}/consent`, async (req, res) => {
+  const f = await child(req);
+  const { s, last, minor } = await consentState(f);
+  res.json({ minor, mayAnswer: !ownNumber(f, f.student), guardianName: s?.guardianName ?? '', relation: s?.guardianRelation ?? '', answer: last ? { given: last.given, at: last.at, by: last.guardianName } : null });
+});
+portalRouter.post(`${one}/consent`, async (req, res) => {
+  limit(req, 'portal-write', 120);
+  const body = parse(z.object({ given: z.boolean(), name: z.string().trim().min(1, 'Enter your name.').max(120), relation: z.string().trim().max(40).default('') }), req.body);
+  const f = await child(req);
+  if (ownNumber(f, f.student)) throw conflict('PARENT_ONLY', 'Only the parent can answer this, from their own number.');
+  await ParentConsent.create({ workspaceId: f.workspaceId, studentId: f.student._id, given: body.given, at: new Date(), guardianName: body.name, relation: body.relation, method: 'portal', note: `Signed in with the number ending ${f.phone.slice(-4)}`, byName: null });
+  publish(f.ws.id as string, { type: 'panel.changed' });
+  res.status(201).json({ ok: true });
 });
 
 // ---- From the institute ----

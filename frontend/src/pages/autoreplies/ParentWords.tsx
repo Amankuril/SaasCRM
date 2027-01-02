@@ -49,7 +49,7 @@ export function ParentWords() {
           <ChevronDown className={cn('mt-0.5 size-4 shrink-0 text-slate-500 transition-transform', !open && '-rotate-90')} aria-hidden />
           <span>
             <span className="block text-sm font-semibold text-ink">{tr('Parent keywords')}</span>
-            <span className="block text-xs text-slate-500">{tr('A parent writes FEES and gets the answer for their own child. Your own keyword triggers below win when both match.')}</span>
+            <span className="block text-xs text-slate-500">{tr('A parent writes FEES and gets the answer for their own child. Only numbers in your student records get an answer; everybody else reaches your keyword triggers and your team.')}</span>
           </span>
         </button>
         {w.list.some((x) => x.on && x.clashes.length) && (

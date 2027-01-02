@@ -17,6 +17,8 @@ import { Workspace } from '../workspaces/workspace.model.js';
 import { confirmOptOut, isOptOutWord, messagingRules, sendAwayMessage } from '../workspaces/messagingRules.js';
 import { Message } from '../messages/message.model.js';
 import { applyStatusEvent } from '../messages/message.service.js';
+import { mediaIdOf } from '../messages/messageMedia.service.js';
+import { enqueue } from '../../jobs/queue.js';
 import { applyTemplateCategoryEvent, applyTemplateChangedEvent, applyTemplateStatusEvent } from '../templates/templateSync.js';
 import { ProviderConnection } from './connection.model.js';
 import type { InboundMessageEvent, NormalizedEvent } from './provider/types.js';
@@ -95,6 +97,7 @@ async function storeInboundMessage(workspaceId: Types.ObjectId, event: InboundMe
   }
   // Blocked contacts: keep the message for the record, but no unread badge, reopening or automations.
   if (contact.blocked) return;
+  if (mediaIdOf(stored)) await enqueue('media.save', { workspaceId: String(workspaceId), messageId }, { jobId: `media-${messageId}` });
   await recordInboundOnConversation(workspaceId, contact._id, messagePreview(event.type, event.content), event.timestamp);
   const ownStopWord = await applyConsentKeyword(workspaceId, contact, event, messageId);
 

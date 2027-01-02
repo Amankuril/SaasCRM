@@ -106,6 +106,7 @@ import { AllTemplatesPage } from './pages/templates/AllTemplatesPage';
 import { CommunityLibraryPage } from './pages/templates/CommunityLibraryPage';
 import { CreateTemplatePage } from './pages/templates/CreateTemplatePage';
 import { MetaLibraryPage } from './pages/templates/MetaLibraryPage';
+import { ReadyTemplatesPage } from './pages/templates/ReadyTemplatesPage';
 import { TemplatesLayout } from './pages/templates/TemplatesLayout';
 import { WhatsAppPage } from './pages/WhatsAppPage';
 import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
@@ -302,6 +303,7 @@ export function App() {
           <Route index element={<AllTemplatesPage />} />
           <Route path="new" element={<CreateTemplatePage />} />
           <Route path=":templateId/edit" element={<CreateTemplatePage />} />
+          <Route path="ready" element={<ReadyTemplatesPage />} />
           <Route path="library" element={<MetaLibraryPage />} />
           <Route path="community" element={<CommunityLibraryPage />} />
         </Route>

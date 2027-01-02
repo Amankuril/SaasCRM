@@ -2,11 +2,15 @@ import mongoose, { type Types } from 'mongoose';
 import { conflict, notFound } from '../../lib/errors.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { MaterialOpen, Remark, Submission } from '../academics/academics.model.js';
+import { Punch } from '../checkin/checkin.model.js';
+import { LectureView } from '../learning/learning.model.js';
+import { Attempt } from '../quiz/quiz.model.js';
 import { Exam } from '../exams/exam.model.js';
 import { deleteContactsData } from '../audience/audience.service.js';
 import { Order } from '../commerce/commerce.model.js';
 import { Contact } from '../contacts/contact.model.js';
 import { Admission, Attendance, Batch, Enquiry, Enrolment, Student, Test } from '../education/education.model.js';
+import { Settlement } from '../education/settlement.model.js';
 import { FeeInvoice, FeePayment } from '../fees/fees.model.js';
 import { Message } from '../messages/message.model.js';
 import { PrivateFile } from '../panel/panel.model.js';
@@ -40,7 +44,7 @@ export const EMPTIED_WITH_CONTACT: Record<string, Record<string, unknown>> = {
   Task: { contactId: null },
 };
 /** Deleted by deleteContactsData (and past appointments below), or records of money and people that stay. */
-export const HANDLED_ELSEWHERE = ['Message', 'ConversationNote', 'Conversation', 'FollowUp', 'AiCall', 'AiCallConsent', 'Appointment', 'Order', 'FeeInvoice', 'FeeMandate', 'RmPaidClient', 'EduStudent', 'Patient', 'Visit'];
+export const HANDLED_ELSEWHERE = ['Message', 'MessageMedia', 'ConversationNote', 'Conversation', 'FollowUp', 'AiCall', 'AiCallConsent', 'Appointment', 'Order', 'FeeInvoice', 'FeeMandate', 'RmPaidClient', 'EduStudent', 'Patient', 'Visit'];
 
 const OPEN = { status: { $in: ['open', 'partial'] } };
 const count = (n: number, one: string, many = `${one}s`) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
@@ -85,9 +89,9 @@ export async function planErase(workspace: WorkspaceDoc, kind: SubjectKind, subj
   const contactStays = 'The phone number and chats stay on the contact. Ask to delete the contact as well if they should go';
   if (kind === 'student') {
     if (!(await Student.exists({ workspaceId, _id: subjectId }))) throw notFound('Student not found.');
-    const [active, books] = await Promise.all([Enrolment.countDocuments({ workspaceId, studentId: subjectId, status: 'active' }), Loan.countDocuments({ workspaceId, studentId: subjectId, returnedOn: null })]);
+    const [active, books, refund] = await Promise.all([Enrolment.countDocuments({ workspaceId, studentId: subjectId, status: 'active' }), Loan.countDocuments({ workspaceId, studentId: subjectId, returnedOn: null }), Settlement.exists({ workspaceId, studentId: subjectId, status: { $in: ['asked', 'due', 'paying'] } })]);
     return {
-      blockers: [...(active ? ['The student is still in a course. End the course first.'] : []), ...(books ? [`${count(books, 'library book')[0]} not returned yet. Take ${books === 1 ? 'it' : 'them'} back first.`] : []), ...money.blockers],
+      blockers: [...(refund ? ['A refund to this family is still open. Finish it first.'] : []),...(active ? ['The student is still in a course. End the course first.'] : []), ...(books ? [`${count(books, 'library book')[0]} not returned yet. Take ${books === 1 ? 'it' : 'them'} back first.`] : []), ...money.blockers],
       deletes: ['Name, birth date, address and parent’s name', 'Courses, attendance, marks, homework, remarks, notes, testimonials and consent answers', 'Transport, library and hostel records, and the certificates in the register', ...count(files, 'file')],
       keeps: [...money.keeps, contactStays],
     };
@@ -140,6 +144,9 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
       Test.updateMany({ workspaceId, $or: [{ 'results.studentId': subjectId }, { absent: subjectId }, { held: subjectId }] }, { $pull: { results: { studentId: subjectId }, sent: subjectId, absent: subjectId, held: subjectId } }),
       Exam.updateMany({ workspaceId, 'held.studentId': subjectId }, { $pull: { held: { studentId: subjectId } } }),
       Submission.deleteMany({ workspaceId, studentId: subjectId }),
+      Attempt.deleteMany({ workspaceId, studentId: subjectId }),
+      Punch.deleteMany({ workspaceId, studentId: subjectId }),
+      LectureView.deleteMany({ workspaceId, studentId: subjectId }),
       MaterialOpen.deleteMany({ workspaceId, studentId: subjectId }),
       Remark.deleteMany({ workspaceId, studentId: subjectId }),
       Rider.deleteMany({ workspaceId, studentId: subjectId }),
@@ -147,6 +154,8 @@ export async function erase(workspace: WorkspaceDoc, kind: SubjectKind, subjectI
       HostelStay.deleteMany({ workspaceId, studentId: subjectId }),
       HostelRoll.deleteMany({ workspaceId, studentId: subjectId }),
       Certificate.deleteMany({ workspaceId, studentId: subjectId }),
+      // The refund itself stays with the payments.
+      Settlement.deleteMany({ workspaceId, studentId: subjectId }),
       Enquiry.updateMany({ workspaceId, referredBy: subjectId }, { $set: { referredBy: null } }),
       Student.updateMany({ workspaceId, referredBy: subjectId }, { $set: { referredBy: null } }),
       Enquiry.deleteMany({ workspaceId, studentId: subjectId }),

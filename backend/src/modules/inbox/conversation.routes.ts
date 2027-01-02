@@ -5,7 +5,7 @@ import { emitEvent } from '../developer/webhook.service.js';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { buttonParamsSchema, templateExtrasSchema } from '../templates/templateSend.js';
-import { badRequest, conflict, forbidden } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { objectId, parse } from '../../lib/validate.js';
 import { requirePermission } from '../../middleware/workspace.js';
 import { publish } from '../../realtime/bus.js';
@@ -17,6 +17,7 @@ import { Contact, toPublicContact } from '../contacts/contact.model.js';
 import { isInServiceWindow, normalizePhone } from '../contacts/contact.service.js';
 import { Message } from '../messages/message.model.js';
 import { queueOutboundMessage } from '../messages/message.service.js';
+import { mediaIdOf, sendMessageMedia } from '../messages/messageMedia.service.js';
 import { credentialsOf, getConnection } from '../whatsapp/connection.service.js';
 import { whatsappProvider } from '../whatsapp/provider/index.js';
 import { can, membersWith, type Role } from '../roles.js';
@@ -344,6 +345,7 @@ conversationRouter.get('/:conversationId/timeline', async (req, res) => {
       type: m.type,
       // An empty content is not stored; the chat expects an object.
       content: m.content ?? {},
+      hasFile: !!mediaIdOf(m),
       status: m.status,
       error: m.error,
       sentBy: m.sentBy ? (nameOf.get(m.sentBy.toString()) ?? null) : m.aiGenerated ? 'AI' : m.flowExecutionId ? 'Bot' : m.campaignId ? 'Broadcast' : null,
@@ -363,6 +365,14 @@ conversationRouter.get('/:conversationId/timeline', async (req, res) => {
     items: items.reverse(),
     nextBefore: items.length === limit ? items[0]!.createdAt.toISOString() : null,
   });
+});
+
+/** The photo, video, voice note or document of one message. */
+conversationRouter.get('/:conversationId/messages/:messageId/file', async (req, res) => {
+  const conv = await visible(req);
+  const m = await Message.findOne({ _id: objectId(req.params.messageId, 'Message'), workspaceId: req.workspace!._id, contactId: conv.contactId }).select('workspaceId contactId type content').lean();
+  if (!m) throw notFound('Message not found.');
+  await sendMessageMedia(res, m);
 });
 
 conversationRouter.post('/:conversationId/read', async (req, res) => {

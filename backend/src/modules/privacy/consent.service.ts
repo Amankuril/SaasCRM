@@ -3,12 +3,14 @@ import { Student } from '../education/education.model.js';
 import { dayIn } from '../fees/fees.service.js';
 import { ParentConsent } from './privacy.model.js';
 
-/** Born after this day (YYYY-MM-DD) = under 18 today. */
-export const adultSince = (timezone: string): string => {
-  const [y, rest] = [dayIn(timezone).slice(0, 4), dayIn(timezone).slice(4)];
-  return `${Number(y) - 18}${rest}`;
+/** Born after this day (YYYY-MM-DD) = younger than `years` today. */
+const bornBefore = (years: number, timezone: string): string => {
+  const today = dayIn(timezone);
+  return `${Number(today.slice(0, 4)) - years}${today.slice(4)}`;
 };
-export const isMinor = (birthDate: string | null | undefined, timezone: string): boolean => !!birthDate && birthDate > adultSince(timezone);
+export const adultSince = (timezone: string): string => bornBefore(18, timezone);
+export const isUnder = (birthDate: string | null | undefined, years: number, timezone: string): boolean => !!birthDate && birthDate > bornBefore(years, timezone);
+export const isMinor = (birthDate: string | null | undefined, timezone: string): boolean => isUnder(birthDate, 18, timezone);
 
 /** Active students under 18 whose parent has not said yes (or took it back), and those without a birth date. */
 export async function consentGaps(workspaceId: Types.ObjectId, timezone: string) {

@@ -8,6 +8,7 @@ import { Attendance, Enquiry, Enrolment, Student, Test } from '../src/modules/ed
 import { FbLead } from '../src/modules/fbads/fbleads.model.js';
 import { FeeInvoice, FeePayment } from '../src/modules/fees/fees.model.js';
 import { Conversation } from '../src/modules/inbox/conversation.model.js';
+import { MessageMedia } from '../src/modules/messages/messageMedia.service.js';
 import { Message } from '../src/modules/messages/message.model.js';
 import { PrivateFile } from '../src/modules/panel/panel.model.js';
 import { storePrivateFile } from '../src/modules/panel/privateFile.service.js';
@@ -131,6 +132,7 @@ describe('delete requests', () => {
     for (const x of [c, other]) {
       await Message.create({ workspaceId: id, contactId: x._id, direction: 'inbound', type: 'text', content: { text: 'Hi' }, status: 'received' });
       await Conversation.create({ workspaceId: id, contactId: x._id });
+      await MessageMedia.create({ workspaceId: id, messageId: new mongoose.Types.ObjectId(), contactId: x._id, gridId: new mongoose.Types.ObjectId(), mimeType: 'image/png', size: 1 });
     }
     await RmCall.create({ ...q, rmCallId: 'a', phoneE164: c.phoneE164, contactName: 'Mrs Rao', callAt: new Date(), durationSeconds: 60, recordingUrl: 'https://x/1', raw: { n: c.phoneE164 } });
     await RmRecording.create({ ...q, rmRecordingId: 'r', phoneE164: c.phoneE164 });
@@ -147,6 +149,7 @@ describe('delete requests', () => {
     expect(await Contact.exists({ _id: c._id, workspaceId: id })).toBeTruthy();
 
     const done = (await post(`/requests/${req}/approve`, {}, admin).expect(200)).body.request;
+    expect((await MessageMedia.find({ workspaceId: id }).lean()).map((x) => String(x.contactId))).toEqual([other.id]);
     expect(done).toMatchObject({ status: 'done', label: 'Contact', reason: '' });
     expect(await Contact.distinct('name', { workspaceId: id })).toEqual(['Other']);
     for (const m of [Message, Conversation]) expect(await m.countDocuments({ workspaceId: id })).toBe(1);

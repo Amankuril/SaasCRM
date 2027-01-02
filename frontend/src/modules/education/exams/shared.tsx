@@ -1,4 +1,4 @@
-import { ClipboardList, Trophy } from 'lucide-react';
+import { ClipboardList, FileQuestion, MonitorCheck, Trophy } from 'lucide-react';
 import { Badge } from '../../../components/ui';
 import { t as tr } from '../../../lib/i18n';
 import { AreaNav, type Named } from '../academic/parts';
@@ -56,6 +56,8 @@ export const ExamsNav = () => (
     items={[
       { to: 'education/exams', label: tr('Exams'), icon: Trophy, needs: 'attendance:mark' },
       { to: 'education/tests', label: tr('Class tests'), icon: ClipboardList, needs: 'attendance:mark' },
+      { to: 'education/quizzes', label: tr('Online and OMR tests'), icon: MonitorCheck, needs: 'attendance:mark' },
+      { to: 'education/questions', label: tr('Question bank'), icon: FileQuestion, needs: 'attendance:mark' },
     ]}
   />
 );

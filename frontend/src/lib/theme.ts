@@ -29,6 +29,9 @@ const OLD_KEY = 'zc.theme';
 const listeners = new Set<() => void>();
 let current: Appearance = DEFAULT;
 let save: ((a: Appearance) => void) | null = null;
+/** This person picked their looks at some time; until then an institute opens in its dark navy. */
+let chosen = false;
+let navy = false;
 
 function apply(a: Appearance) {
   current = a;
@@ -55,6 +58,7 @@ const clean = (v: Partial<Appearance>): Appearance => ({
 function read(): Appearance {
   try {
     const saved = localStorage.getItem(KEY);
+    chosen = !!saved || !!localStorage.getItem(OLD_KEY);
     return clean(saved ? (JSON.parse(saved) as Partial<Appearance>) : { theme: localStorage.getItem(OLD_KEY) as Theme });
   } catch {
     return DEFAULT;
@@ -62,6 +66,7 @@ function read(): Appearance {
 }
 
 function keep(a: Appearance) {
+  chosen = true;
   apply(a);
   try {
     localStorage.setItem(KEY, JSON.stringify(a));
@@ -73,13 +78,18 @@ function keep(a: Appearance) {
 /** Runs before the first render, so the page does not flash. Other tabs follow a change. */
 export function applyStoredTheme() {
   apply(read());
-  window.addEventListener('storage', (e) => e.key === KEY && apply(read()));
+  window.addEventListener('storage', (e) => e.key === KEY && apply({ ...read(), ...(!chosen && navy && { theme: 'dark' as const }) }));
 }
 
 /** Signed in: take over what the account has saved, and save changes there from now on. */
 export function connectAppearance(saved: Partial<Appearance> | null, saver: (a: Appearance) => void) {
   if (saved) keep(clean(saved));
   save = saver;
+}
+/** The institute layout is on the screen, or no longer. */
+export function setInstituteLook(on: boolean) {
+  navy = on;
+  if (!chosen) apply({ ...current, theme: on ? 'dark' : DEFAULT.theme });
 }
 export const disconnectAppearance = () => {
   save = null;

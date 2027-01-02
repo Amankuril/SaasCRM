@@ -6,7 +6,10 @@ import { startSession } from '../src/modules/auth/auth.service.js';
 import { User } from '../src/modules/auth/user.model.js';
 import { attachRealtime } from '../src/realtime/socket.js';
 import { setWhatsAppProvider } from '../src/modules/whatsapp/provider/index.js';
-import { FakeProvider, inboundPayload, sign } from './fakeProvider.js';
+import { Types } from 'mongoose';
+import { deleteContactsData } from '../src/modules/audience/audience.service.js';
+import { MessageMedia } from '../src/modules/messages/messageMedia.service.js';
+import { FakeProvider, failWith, inboundPayload, sign } from './fakeProvider.js';
 import { addMember, api, app, createWorkspace, signup, type TestUser } from './helpers.js';
 
 const PHONE_ID = '1112223334445';
@@ -40,6 +43,50 @@ async function team() {
 }
 
 const list = async (user: TestUser, base: string, query = '') => (await api().get(`${base}${query}`).set(auth(user)).expect(200)).body.conversations;
+
+describe('files in a chat', () => {
+  const media = async (from: string, type: string, content: object) => {
+    const payload = inboundPayload(PHONE_ID, { id: `wamid.file.${++seq}.${Date.now()}`, from, text: 'x' });
+    Object.assign(payload.entry[0]!.changes[0]!.value.messages[0]!, { type, text: undefined, [type]: content });
+    const body = JSON.stringify(payload);
+    await api().post('/api/webhooks/whatsapp').set('Content-Type', 'application/json').set('X-Hub-Signature-256', sign(body)).send(body).expect(200);
+  };
+
+  it('keeps a copy of what a customer sends, and only the people of that chat can open it', async () => {
+    const { owner, agent1, agent2, base, ws } = await team();
+    fake.file = { data: Buffer.from('%PDF-1.4 marks'), mimeType: 'application/pdf' };
+    await media('919811112222', 'document', { id: '5551', mime_type: 'application/pdf', filename: 'marks.pdf' });
+    const [c] = await list(owner, base);
+    await api().patch(`${base}/${c.id}`).set(auth(owner)).send({ assigneeId: agent1.id }).expect(200);
+    const item = (await api().get(`${base}/${c.id}/timeline`).set(auth(owner)).expect(200)).body.items.find((i: { kind: string }) => i.kind === 'message');
+    expect(item).toMatchObject({ hasFile: true, content: { filename: 'marks.pdf' } });
+    const url = `${base}/${c.id}/messages/${item.id}/file`;
+    // WhatsApp has deleted it meanwhile: our copy is used.
+    fake.file = failWith('permanent', '100') as () => never;
+    const got = await api().get(url).set(auth(agent1)).buffer(true).expect(200);
+    expect(got.body.toString()).toBe('%PDF-1.4 marks');
+    expect(got.headers).toMatchObject({ 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff', 'content-disposition': 'attachment' });
+    expect(fake.downloads).toEqual(['5551']);
+    await api().get(url).set(auth(agent2)).expect(404);
+    await api().get(url).expect(401);
+    await api().get(`${base}/${c.id}/messages/${ws.id}/file`).set(auth(owner)).expect(404);
+    await deleteContactsData(new Types.ObjectId(ws.id), [new Types.ObjectId(c.contact.id)]);
+    expect(await MessageMedia.countDocuments({ workspaceId: ws.id })).toBe(0);
+  });
+
+  it('never serves a sent web page as one, and says so when WhatsApp no longer has a file', async () => {
+    const { owner, base } = await team();
+    fake.file = { data: Buffer.from('<script>1</script>'), mimeType: 'text/html' };
+    await media('919811112222', 'document', { id: '5552', mime_type: 'text/html', filename: 'a.html' });
+    fake.file = failWith('permanent', '100') as () => never;
+    await media('919811112222', 'image', { id: '5553', mime_type: 'image/jpeg' });
+    const [c] = await list(owner, base);
+    const items = (await api().get(`${base}/${c.id}/timeline`).set(auth(owner)).expect(200)).body.items.filter((i: { kind: string }) => i.kind === 'message') as { id: string; type: string }[];
+    const file = (type: string) => api().get(`${base}/${c.id}/messages/${items.find((i) => i.type === type)!.id}/file`).set(auth(owner));
+    expect((await file('document').expect(200)).headers['content-type']).toBe('application/octet-stream');
+    expect((await file('image').expect(410)).body.error.code).toBe('MEDIA_GONE');
+  });
+});
 
 describe('team inbox', () => {
   it('"+" starts a chat with a new number, reusing the contact and conversation if they exist', async () => {

@@ -234,6 +234,15 @@ server {
         proxy_request_buffering on;
     }
 
+    # Attendance machines (fingerprint, face) in push / ADMS mode: the path is fixed in the machine
+    location /iclock/ {
+        limit_req zone=zeta_api burst=60 nodelay;
+        proxy_pass http://127.0.0.1:4000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
     # Socket.IO: same backend port 4000
     location /socket.io/ {
         proxy_pass http://127.0.0.1:4000;

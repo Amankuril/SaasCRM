@@ -76,7 +76,9 @@ interface ConsentView {
   birthDateKnown: boolean;
   consents: { id: string; given: boolean; at: string; guardianName: string; relation: string; method: Method; note: string; by: string | null }[];
 }
-const METHOD = { signed_form: 'Signed form', in_person: 'In person', phone: 'On the phone', whatsapp: 'On WhatsApp', email: 'By email' } as const;
+/** portal: answered by the parent after signing in, never by the team. */
+export const CONSENT_METHOD = { signed_form: 'Signed form', in_person: 'In person', phone: 'On the phone', whatsapp: 'On WhatsApp', email: 'By email', portal: 'In the parent portal' } as const;
+const METHOD = CONSENT_METHOD;
 type Method = keyof typeof METHOD;
 
 export function ParentConsentCard({ studentId, guardian, relation }: { studentId: string; guardian: string; relation: string }) {
@@ -155,7 +157,7 @@ function ConsentForm({ url, guardian, relation, onClose, onSaved }: { url: strin
           </Field>
           <Field label={t('How')} htmlFor="pc-how">
             <Select id="pc-how" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value as Method })}>
-              {(Object.keys(METHOD) as Method[]).map((m) => (
+              {(Object.keys(METHOD) as Method[]).filter((m) => m !== 'portal').map((m) => (
                 <option key={m} value={m}>
                   {t(METHOD[m])}
                 </option>
@@ -193,6 +195,7 @@ export function ConsentNotice() {
   const { workspace } = useWorkspace();
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ['consent-gaps', workspace.id], queryFn: () => api.get<Gaps>(`/workspaces/${workspace.id}/privacy/consents`) });
+  const ask = useMutation({ mutationFn: (studentIds: string[]) => api.post<{ sent: number; failed: { name: string; reason: string }[] }>(`/workspaces/${workspace.id}/privacy/consents/ask`, { studentIds }) });
   if (!q.data?.missing.length) return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
@@ -202,7 +205,20 @@ export function ConsentNotice() {
         {t('See who')}
       </button>
       {open && (
-        <Modal title={t("Parent's consent is missing")} onClose={() => setOpen(false)}>
+        <Modal title={t("Parent's consent is missing")} onClose={() => (ask.reset(), setOpen(false))}>
+          <div className="mb-3 space-y-2 text-sm">
+            <p className="text-slate-600">{t('Parents can answer themselves in the parent portal. They get a WhatsApp message with the link.')}</p>
+            {ask.data ? (
+              <Alert tone={ask.data.failed.length ? 'info' : 'success'}>
+                {t('Sent to {n}.', { n: ask.data.sent })} {ask.data.failed.slice(0, 5).map((x) => `${x.name}: ${x.reason}`).join(' ')}
+              </Alert>
+            ) : (
+              <Button loading={ask.isPending} onClick={() => ask.mutate(q.data.missing.filter((s) => !s.refused).slice(0, 200).map((s) => s.id))} disabled={q.data.missing.every((s) => s.refused)}>
+                {t('Ask {n} parents on WhatsApp', { n: q.data.missing.filter((s) => !s.refused).slice(0, 200).length })}
+              </Button>
+            )}
+            {ask.error != null && <Alert>{errorMessage(ask.error)}</Alert>}
+          </div>
           <ul className="divide-y divide-slate-100 text-sm">
             {q.data.missing.map((s) => (
               <li key={s.id}>

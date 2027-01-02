@@ -2,6 +2,7 @@ import { processWebhookDelivery } from '../modules/developer/webhook.service.js'
 import { processCampaignDispatch } from '../modules/campaigns/campaign.service.js';
 import { processFlowResume } from '../modules/flows/engine.js';
 import { processSendJob } from '../modules/messages/message.service.js';
+import { saveMessageMedia } from '../modules/messages/messageMedia.service.js';
 import { processWebhookJob } from '../modules/whatsapp/webhook.processor.js';
 import { processBillingSweep } from '../modules/billing/billing.jobs.js';
 import { pollSheets } from '../modules/integrations/sheets.service.js';
@@ -58,6 +59,7 @@ registerProcessor('edu.import.resume', async () => {
 registerRepeating('edu.import.resume', 5 * 60_000);
 registerProcessor('edu.tell', processEduTell);
 registerProcessor('exam.cards', sendReportCards);
+registerProcessor('media.save', saveMessageMedia);
 registerProcessor('whatsapp.send', processSendJob);
 registerProcessor('webhook.process', processWebhookJob);
 registerProcessor('campaign.dispatch', processCampaignDispatch);

@@ -8,7 +8,7 @@ import { sendPanelMessage, type SendResult } from '../panel/panel.messages.js';
 import { addDays } from '../reminders/schedule.js';
 import { WorkspaceMember, type MemberDoc } from '../workspaces/member.model.js';
 import type { WorkspaceDoc } from '../workspaces/workspace.model.js';
-import { StaffLeave, StaffProfile, type LeaveDoc, type StaffDoc } from './staff.model.js';
+import { StaffAttendance, StaffLeave, StaffProfile, type LeaveDoc, type SalaryDoc, type StaffDoc } from './staff.model.js';
 
 /** Everybody who can log in has a profile; made the first time it is needed. */
 export async function ensureProfile(workspaceId: Types.ObjectId, member: Pick<MemberDoc, 'userId' | 'role' | 'joinedAt' | 'branchIds'>): Promise<StaffDoc> {
@@ -73,6 +73,34 @@ export async function afterDecision(ws: WorkspaceDoc, staff: StaffDoc, leave: Le
 
 /** A leave that is taken back also ends the substitute's access. */
 export const endCover = (workspaceId: Types.ObjectId, leave: LeaveDoc) => Batch.updateMany({ workspaceId, 'cover.leaveId': leave._id }, { $pull: { cover: { leaveId: leave._id } } });
+
+export interface DaysAway {
+  /** Approved unpaid leave, a half day as 0.5. */
+  unpaid: number;
+  /** Marked absent without any approved leave. */
+  absent: number;
+}
+/** Days of a month without pay, by person. */
+export async function daysAway(workspaceId: Types.ObjectId, month: string, staffIds: Types.ObjectId[]): Promise<Map<string, DaysAway>> {
+  const [from, to] = [`${month}-01`, `${month}-${String(daysIn(month)).padStart(2, '0')}`];
+  const [leaves, marks] = await Promise.all([
+    StaffLeave.find({ workspaceId, staffId: { $in: staffIds }, status: 'approved', from: { $lte: to }, to: { $gte: from } }).select('staffId from to halfDay kind').lean(),
+    StaffAttendance.find({ workspaceId, staffId: { $in: staffIds }, status: 'absent', day: { $gte: from, $lte: to } }).select('staffId day').lean(),
+  ]);
+  return new Map(
+    staffIds.map((id) => {
+      const own = leaves.filter((l) => l.staffId.equals(id));
+      const unpaid = own.filter((l) => l.kind === 'unpaid').reduce((n, l) => n + (l.halfDay ? 0.5 : daysOf(l.from < from ? from : l.from, l.to > to ? to : l.to).length), 0);
+      return [String(id), { unpaid, absent: marks.filter((m) => m.staffId.equals(id) && !own.some((l) => l.from <= m.day && l.to >= m.day)).length }];
+    }),
+  );
+}
+const daysIn = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+/** One day is the month's salary divided by the days of that month. */
+export function salaryCut(r: Pick<SalaryDoc, 'base' | 'month' | 'cutLeave' | 'cutAbsent'>, away: DaysAway | undefined): { days: number; amount: number } {
+  const days = (r.cutLeave ? (away?.unpaid ?? 0) : 0) + (r.cutAbsent ? (away?.absent ?? 0) : 0);
+  return { days, amount: Math.min(r.base, Math.round((r.base * days) / daysIn(r.month))) };
+}
 
 /** Approved leave on these days, by person. */
 export async function onLeave(workspaceId: Types.ObjectId, from: string, to: string) {

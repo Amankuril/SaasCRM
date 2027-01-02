@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { BookOpen, Download, FileText, Library, NotebookPen, Shapes, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, FileText, Library, ListChecks, NotebookPen, Shapes, Trash2, Upload, Video } from 'lucide-react';
 import { useRef, useState, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { confirmThen } from '../../../components/confirm';
 import { useToast } from '../../../components/feedback';
@@ -56,6 +56,8 @@ export const AcademicsNav = () => (
       { to: 'education/batches', label: tr('Courses & batches'), icon: BookOpen },
       { to: 'education/materials', label: tr('Study material'), icon: Library, needs: 'attendance:mark' },
       { to: 'education/homework', label: tr('Homework'), icon: NotebookPen, needs: 'attendance:mark' },
+      { to: 'education/classes', label: tr('Live classes'), icon: Video, needs: 'attendance:mark' },
+      { to: 'education/syllabus', label: tr('Syllabus'), icon: ListChecks, needs: 'attendance:mark' },
       { to: 'education/subjects', label: tr('Subjects'), icon: Shapes },
     ]}
   />

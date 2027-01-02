@@ -28,6 +28,16 @@ export interface PdfRect {
   w: number;
   h: number;
   page?: number;
+  /** Black instead of a frame. */
+  fill?: boolean;
+}
+/** x and y are its centre. */
+export interface PdfCircle {
+  x: number;
+  y: number;
+  r: number;
+  page?: number;
+  fill?: boolean;
 }
 export interface PdfImage extends PdfRect {
   picture: PdfPicture;
@@ -77,12 +87,20 @@ export function wrap(text: string, width: number, size = 10): string[] {
   return lines;
 }
 
-export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [], landscape = false, { rects = [], images = [] }: { rects?: PdfRect[]; images?: PdfImage[] } = {}): Buffer {
+/** Four curves, as PDF has no circle of its own. */
+function circle(x: number, y: number, r: number): string {
+  const k = r * 0.5523;
+  const p = (...n: number[]) => n.map((v) => v.toFixed(2)).join(' ');
+  return `${p(x + r, y)} m ${p(x + r, y + k, x + k, y + r, x, y + r)} c ${p(x - k, y + r, x - r, y + k, x - r, y)} c ${p(x - r, y - k, x - k, y - r, x, y - r)} c ${p(x + k, y - r, x + r, y - k, x + r, y)} c`;
+}
+
+export function writePdf(title: string, texts: PdfText[], lines: PdfLine[] = [], landscape = false, { rects = [], images = [], circles = [] }: { rects?: PdfRect[]; images?: PdfImage[]; circles?: PdfCircle[] } = {}): Buffer {
   const [width, height] = landscape ? [A4.height, A4.width] : [A4.width, A4.height];
-  const pages = 1 + [...texts, ...lines, ...rects, ...images].reduce((n, x) => Math.max(n, x.page ?? 0), 0);
+  const pages = 1 + [...texts, ...lines, ...rects, ...images, ...circles].reduce((n, x) => Math.max(n, x.page ?? 0), 0);
   const draw = (page: number) =>
     [
-      ...rects.filter((r) => (r.page ?? 0) === page).map((r) => `0.7 G 0.7 w ${r.x} ${height - r.y - r.h} ${r.w} ${r.h} re S`),
+      ...rects.filter((r) => (r.page ?? 0) === page).map((r) => `${r.fill ? '0 g' : '0.7 G 0.7 w'} ${r.x} ${height - r.y - r.h} ${r.w} ${r.h} re ${r.fill ? 'f' : 'S'}`),
+      ...circles.filter((c) => (c.page ?? 0) === page).map((c) => `${c.fill ? '0 g' : '0.55 G 0.6 w'} ${circle(c.x, height - c.y, c.r)} ${c.fill ? 'f' : 's'}`),
       ...images.map((m, i) => ((m.page ?? 0) === page ? `q ${m.w.toFixed(2)} 0 0 ${m.h.toFixed(2)} ${m.x.toFixed(2)} ${(height - m.y - m.h).toFixed(2)} cm /I${i} Do Q` : '')).filter(Boolean),
       ...lines.filter((l) => (l.page ?? 0) === page).map((l) => `0.8 G 0.7 w ${l.from ?? 50} ${height - l.y} m ${l.to ?? width - 50} ${height - l.y} l S`),
       ...texts.filter((t) => (t.page ?? 0) === page).map((t) => `BT ${t.grey ? '0.4' : '0.1'} g /${t.bold ? 'F2' : 'F1'} ${t.size ?? 10} Tf ${t.x} ${height - t.y} Td (${encode(t.text)}) Tj ET`),

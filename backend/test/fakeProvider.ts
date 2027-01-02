@@ -176,6 +176,15 @@ export class FakeProvider implements WhatsAppProvider {
     return `media-${this.uploaded.length}`;
   }
 
+  file: { data: Buffer; mimeType: string } | (() => never) = { data: Buffer.from('file'), mimeType: 'image/jpeg' };
+  downloads: string[] = [];
+  async downloadMedia(_creds: ProviderCredentials, mediaId: string, maxBytes: number) {
+    this.downloads.push(mediaId);
+    if (typeof this.file === 'function') return this.file();
+    if (this.file.data.length > maxBytes) throw new ProviderError('This file is too big.', 'permanent');
+    return this.file;
+  }
+
   async listLibraryTemplates() {
     return this.library;
   }

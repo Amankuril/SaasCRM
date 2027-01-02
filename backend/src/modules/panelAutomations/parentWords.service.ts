@@ -81,7 +81,11 @@ interface Message {
   text: string;
 }
 
-/** Answers a built-in word. `only` looks at one part: SUPPORT comes before everything else. False when the text is no such word. */
+/**
+ * Answers a built-in word, but only for numbers of a registered family. For anybody else it is an ordinary
+ * message: their own auto replies, the assistant or the team answer. `only` looks at one part: SUPPORT comes
+ * before everything else. False when the text is no such word.
+ */
 export async function handleParentWord(ws: WorkspaceDoc, contact: ContactDoc, message: Message, only: 'support' | 'rest'): Promise<boolean> {
   if (ws.panel !== 'education' || !message.text || message.text.length > 60) return false;
   const workspaceId = ws._id;
@@ -105,6 +109,8 @@ export async function handleParentWord(ws: WorkspaceDoc, contact: ContactDoc, me
     word = ask.word as WordKey;
     hindi = !!ask.hindi;
   }
+  const children = child ? [child] : await studentsOf(ws, contact);
+  if (!children.length) return false;
   await PanelAutomation.updateOne({ workspaceId }, { $inc: { [`words.used.${word}`]: 1 } });
 
   const send = (text: string) => queueOutboundMessage(ws, null, { to: contact.phoneE164, type: 'text', text: text.slice(0, 4096) }, `word:${message.id}`);
@@ -121,11 +127,6 @@ export async function handleParentWord(ws: WorkspaceDoc, contact: ContactDoc, me
     return true;
   }
 
-  const children = child ? [child] : await studentsOf(ws, contact);
-  if (!children.length) {
-    await send((hindi ? 'इस नंबर से कोई विद्यार्थी जुड़ा नहीं है, इसलिए हम यहाँ जानकारी नहीं दे सकते। कोर्स और फीस जानने के लिए COURSE लिखें।' : 'No student is registered with this number, so we cannot share details here. For our courses and fees, reply COURSE.') + help);
-    return true;
-  }
   if (children.length > 1) {
     await ParentAsk.findOneAndUpdate({ workspaceId, contactId: contact._id }, { $set: { word, hindi, studentIds: children.map((c) => c._id), expiresAt: new Date(Date.now() + ASK_MS) } }, { upsert: true });
     await send(`${hindi ? 'किस विद्यार्थी के लिए? नंबर लिखकर भेजें:' : 'Which student? Reply with the number:'}\n${children.map((c, i) => `${i + 1}. ${c.name}`).join('\n')}`);

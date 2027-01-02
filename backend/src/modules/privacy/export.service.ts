@@ -1,5 +1,8 @@
 import type { Types } from 'mongoose';
 import { Homework, Material, MaterialOpen, Remark, Submission } from '../academics/academics.model.js';
+import { Punch } from '../checkin/checkin.model.js';
+import { Lecture, LectureView } from '../learning/learning.model.js';
+import { Attempt, Quiz } from '../quiz/quiz.model.js';
 import { Appointment } from '../appointments/appointment.model.js';
 import { AiCall } from '../aicalls/aicalls.model.js';
 import { FollowUp } from '../audience/followUp.model.js';
@@ -109,6 +112,9 @@ export class Exporter {
     const [courses, batches] = await Promise.all([Course.find({ workspaceId, _id: { $in: enrolments.map((e) => e.courseId) } }).select('name').lean(), Batch.find({ workspaceId, _id: { $in: [...enrolments.map((e) => e.batchId), ...attendance.map((a) => a.batchId)] } }).select('name').lean()]);
     const q = { workspaceId, studentId: s._id };
     const [rides, loans, stays, roll, certificates] = await Promise.all([Rider.find(q).sort({ from: 1 }).lean(), Loan.find(q).sort({ issuedOn: 1 }).lean(), HostelStay.find(q).sort({ from: 1 }).lean(), HostelRoll.find(q).sort({ day: 1 }).lean(), Certificate.find(q).sort({ number: 1 }).lean()]);
+    const [attempts, punches, seen] = await Promise.all([Attempt.find(q).sort({ startedAt: 1 }).lean(), Punch.find(q).sort({ at: 1 }).lean(), LectureView.find(q).sort({ _id: 1 }).lean()]);
+    const lectures = await Lecture.find({ workspaceId, _id: { $in: seen.map((v) => v.lectureId) } }).select('title').lean();
+    const quizzes = await Quiz.find({ workspaceId, _id: { $in: attempts.map((a) => a.quizId) } }).select('name').lean();
     const [routes, books, rooms] = await Promise.all([TransportRoute.find({ workspaceId, _id: { $in: rides.map((r) => r.routeId) } }).select('name stops').lean(), Book.find({ workspaceId, _id: { $in: loans.map((l) => l.bookId) } }).select('title').lean(), HostelRoom.find({ workspaceId, _id: { $in: stays.map((x) => x.roomId) } }).select('name').lean()]);
     const nameOf = (list: { _id: Types.ObjectId; name: string }[], id: Types.ObjectId | null | undefined) => list.find((x) => id && x._id.equals(id))?.name ?? '';
     return this.wrap(`${s.name} (Student #${s.number})`, [
@@ -116,7 +122,10 @@ export class Exporter {
       table("Parent's consent", ['Time', 'Answer', 'Given by', 'How', 'Note'], consents.map((c) => [this.when(c.at), c.given ? 'Yes' : 'No', [c.guardianName, c.relation].filter(Boolean).join(', '), c.method, c.note])),
       table('Courses', ['Course', 'Batch', 'From', 'To', 'Status'], enrolments.map((e) => [nameOf(courses, e.courseId), nameOf(batches, e.batchId), e.startedOn, e.endedOn ?? '', e.status])),
       table('Attendance', ['Day', 'Batch', 'Mark'], attendance.map((a) => [a.day, nameOf(batches, a.batchId), a.marks.find((m) => m.studentId.equals(s._id))?.status ?? ''])),
+      table('Scans', ['Time', 'How', 'By'], punches.map((p) => [this.when(p.at), p.via, p.by])),
+      table('Online classes', ['Class', 'Joined', 'Recording watched'], seen.map((v) => [titleOf(lectures, v.lectureId), v.joinedAt ? this.when(v.joinedAt) : '', v.watchedAt ? this.when(v.watchedAt) : ''])),
       table('Tests', ['Day', 'Test', 'Marks', 'Out of'], tests.map((t) => [t.day, t.name, t.results.find((r) => r.studentId.equals(s._id))?.marks ?? 'Absent', t.maxMarks])),
+      table('Online and OMR tests', ['Started', 'Handed in', 'Test', 'Marks', 'Right', 'Wrong', 'Blank'], attempts.map((a) => [this.when(a.startedAt), a.submittedAt ? this.when(a.submittedAt) : '', nameOf(quizzes, a.quizId), a.score ?? '', a.correct, a.wrong, a.blank])),
       table('Homework', ['Handed in', 'Homework', 'Status', 'Marks', 'Text', 'Feedback'], homework.map((h) => [this.when(h.submittedAt), titleOf(tasks, h.homeworkId), h.status, h.marks ?? '', h.text, h.feedback])),
       table('Study material opened', ['First', 'Last', 'Material', 'Times'], opens.map((o) => [this.when(o.firstAt), this.when(o.lastAt), titleOf(materials, o.materialId), o.times])),
       table('Remarks', ['Time', 'Remark', 'By'], remarks.map((r) => [this.when(r.createdAt), r.text, r.by])),

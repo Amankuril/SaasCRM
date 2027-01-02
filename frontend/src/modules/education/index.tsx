@@ -36,8 +36,14 @@ const TestsPage = lazy(() => loadPage(() => import('./TestsPage')).then((m) => (
 const MaterialsPage = lazy(() => loadPage(() => import('./academic/MaterialsPage')).then((m) => ({ default: m.MaterialsPage })));
 const HomeworkPage = lazy(() => loadPage(() => import('./academic/HomeworkPage')).then((m) => ({ default: m.HomeworkPage })));
 const SubjectsPage = lazy(() => loadPage(() => import('./academic/SubjectsPage')).then((m) => ({ default: m.SubjectsPage })));
+const SyllabusPage = lazy(() => loadPage(() => import('./academic/SyllabusPage')).then((m) => ({ default: m.SyllabusPage })));
+const ClassesPage = lazy(() => loadPage(() => import('./academic/ClassesPage')).then((m) => ({ default: m.ClassesPage })));
 const ExamsPage = lazy(() => loadPage(() => import('./exams/ExamsPage')).then((m) => ({ default: m.ExamsPage })));
 const ExamPage = lazy(() => loadPage(() => import('./exams/ExamPage')).then((m) => ({ default: m.ExamPage })));
+const QuizzesPage = lazy(() => loadPage(() => import('./quiz/QuizzesPage')).then((m) => ({ default: m.QuizzesPage })));
+const QuizPage = lazy(() => loadPage(() => import('./quiz/QuizPage')).then((m) => ({ default: m.QuizPage })));
+const QuestionsPage = lazy(() => loadPage(() => import('./quiz/QuestionsPage')).then((m) => ({ default: m.QuestionsPage })));
+const SetupPage = lazy(() => loadPage(() => import('./SetupPage')).then((m) => ({ default: m.SetupPage })));
 const EventsPage = lazy(() => loadPage(() => import('./events/EventsPage')).then((m) => ({ default: m.EventsPage })));
 const CounsellingPage = lazy(() => loadPage(() => import('./CounsellingPage')).then((m) => ({ default: m.CounsellingPage })));
 const ReportsPage = lazy(() => loadPage(() => import('./reports/ReportsPage')).then((m) => ({ default: m.InstituteReports })));
@@ -62,6 +68,7 @@ const PAGES: { path: string; needs: Permission | Permission[]; Page: React.Compo
   { path: 'insights', needs: 'insights:view', Page: InsightsPage },
   { path: 'branches', needs: 'batches:manage', Page: BranchesPage },
   { path: 'certificates', needs: 'certificates:manage', Page: CertificatesPage },
+  { path: 'setup', needs: 'batches:manage', Page: SetupPage },
   { path: 'parents', needs: 'students:manage', Page: ParentsPage },
   { path: 'imports', needs: ['students:import', 'fees:manage', 'attendance:mark', 'members:manage'], Page: ImportsPage },
   { path: 'admissions', needs: 'students:manage', Page: AdmissionsPage },
@@ -73,8 +80,13 @@ const PAGES: { path: string; needs: Permission | Permission[]; Page: React.Compo
   { path: 'materials', needs: 'attendance:mark', Page: MaterialsPage },
   { path: 'homework', needs: 'attendance:mark', Page: HomeworkPage },
   { path: 'subjects', needs: 'students:view', Page: SubjectsPage },
+  { path: 'syllabus', needs: 'attendance:mark', Page: SyllabusPage },
+  { path: 'classes', needs: 'attendance:mark', Page: ClassesPage },
   { path: 'exams', needs: 'attendance:mark', Page: ExamsPage },
   { path: 'exams/:examId', needs: 'attendance:mark', Page: ExamPage },
+  { path: 'quizzes', needs: 'attendance:mark', Page: QuizzesPage },
+  { path: 'quizzes/:quizId', needs: 'attendance:mark', Page: QuizPage },
+  { path: 'questions', needs: 'attendance:mark', Page: QuestionsPage },
   { path: 'events', needs: 'students:view', Page: EventsPage },
   { path: 'counselling', needs: 'students:manage', Page: CounsellingPage },
   { path: 'reports', needs: REPORTS, Page: ReportsPage },

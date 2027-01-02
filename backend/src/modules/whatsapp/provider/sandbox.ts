@@ -244,6 +244,11 @@ export class SandboxProvider implements WhatsAppProvider {
     return `${Date.now()}${randomBytes(3).readUIntBE(0, 3)}`;
   }
 
+  /** A one-pixel picture stands in for every file. */
+  async downloadMedia() {
+    return { data: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), mimeType: 'image/png' };
+  }
+
   async listLibraryTemplates(_creds: ProviderCredentials, filters: LibraryFilters) {
     const q = filters.search?.toLowerCase();
     return SANDBOX_LIBRARY.filter(

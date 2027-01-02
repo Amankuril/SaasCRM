@@ -5,7 +5,7 @@ import { Attendance, Student } from '../src/modules/education/education.model.js
 import { AutomationLog, PanelAutomation } from '../src/modules/panelAutomations/panelAutomation.model.js';
 import { studentAutomationTick } from '../src/modules/panelAutomations/students.service.js';
 import { addDays, zonedToUtc } from '../src/modules/reminders/schedule.js';
-import { SalaryRecord, StaffProfile } from '../src/modules/staff/staff.model.js';
+import { SalaryRecord, StaffAttendance, StaffLeave, StaffProfile } from '../src/modules/staff/staff.model.js';
 import { setWhatsAppProvider } from '../src/modules/whatsapp/provider/index.js';
 import { FakeProvider } from './fakeProvider.js';
 import { addMember, api, signup, type TestUser } from './helpers.js';
@@ -51,6 +51,24 @@ beforeEach(async () => {
 afterEach(() => setWhatsAppProvider(undefined));
 
 describe('student attendance', () => {
+  it('can tell the parents after attendance was saved without a message', async () => {
+    const b = await batch();
+    const [s, here] = [await student(b), await student(b, 'Ravi')];
+    const day = await today();
+    const alert = (d: string) => post(edu('/attendance/alert'), { batchId: b.id, day: d });
+    await alert(day).expect(409);
+    await api().put(edu('/attendance')).set(as(owner)).send({ batchId: b.id, day, alert: false, marks: [{ studentId: s.id, status: 'absent' }, { studentId: here.id, status: 'present' }] }).expect(200);
+    expect(texts()).toHaveLength(0);
+    expect((await alert(day).expect(200)).body.messages).toMatchObject([{ sent: true, name: 'Asha' }]);
+    expect((await alert(day).expect(200)).body.messages).toEqual([]);
+    expect(texts()).toHaveLength(1);
+    // Yesterday too, but not last month.
+    await mark(b.id, addDays(day, -1), { [s.id]: 'absent', [here.id]: 'present' }).expect(200);
+    expect(texts()).toHaveLength(1);
+    expect((await alert(addDays(day, -1)).expect(200)).body.messages).toHaveLength(1);
+    await alert(addDays(day, -30)).expect(400);
+  });
+
   it('tells the parent once, and corrects itself once when the mark was wrong', async () => {
     const b = await batch();
     const s = await student(b);
@@ -235,6 +253,31 @@ describe('staff', () => {
     await api().patch(st(`/salaries/${r.id}`)).set(as(owner)).send({ base: 60_000_00 }).expect(409);
     await post(st(`/salaries/${r.id}/pay`), { paid: true }).expect(409);
     expect(await SalaryRecord.countDocuments({ workspaceId: ws })).toBe(2);
+  });
+
+  it('takes approved unpaid leave off the salary, and absences only when asked', async () => {
+    const staff = (await post(st(), { name: 'Ramesh', kind: 'non_teaching', phone: '9811166667' }).expect(201)).body.staff;
+    await StaffProfile.updateOne({ _id: staff.id, workspaceId: ws }, { $set: { salary: 30_000_00 } });
+    await post(st('/salaries/prepare'), { month: '2026-11' }).expect(201);
+    const row = async () => (await get(st('/salaries?month=2026-11')).expect(200)).body.salaries[0];
+    const leave = (o: object) => StaffLeave.create({ workspaceId: ws, staffId: staff.id, status: 'approved', kind: 'unpaid', reason: 'Home', ...o });
+    await leave({ from: '2026-10-30', to: '2026-11-02' });
+    await leave({ from: '2026-11-10', to: '2026-11-10', halfDay: true });
+    await leave({ from: '2026-11-12', to: '2026-11-13', kind: 'sick' });
+    await leave({ from: '2026-11-20', to: '2026-11-21', status: 'pending' });
+    await StaffAttendance.create([{ workspaceId: ws, staffId: staff.id, day: '2026-11-12', status: 'absent' }, { workspaceId: ws, staffId: staff.id, day: '2026-11-25', status: 'absent' }]);
+    // Nov has 30 days: 2.5 days of 1,000.
+    const r = await row();
+    expect(r).toMatchObject({ cutDays: 2.5, cut: 2_500_00, net: 27_500_00, absentDays: 1 });
+    const change = (body: object) => api().patch(st(`/salaries/${r.id}`)).set(as(owner)).send(body);
+    expect((await change({ cutAbsent: true }).expect(200)).body.salary).toMatchObject({ cutDays: 3.5, net: 26_500_00 });
+    expect((await change({ cutAbsent: false, cutLeave: false }).expect(200)).body.salary.net).toBe(30_000_00);
+    await change({ cutLeave: true, deduction: 29_000_00 }).expect(400);
+    await change({ cutLeave: true }).expect(200);
+    expect((await post(st(`/salaries/${r.id}/pay`), { paid: true }).expect(200)).body.salary).toMatchObject({ cut: 2_500_00, net: 27_500_00 });
+    // Paid is paid: later leave changes nothing.
+    await leave({ from: '2026-11-27', to: '2026-11-27' });
+    expect((await row()).net).toBe(27_500_00);
   });
 
   it('keeps papers private, and another institute out', async () => {

@@ -101,6 +101,12 @@ const salarySchema = new Schema(
     base: { type: Number, required: true, min: 0 },
     extra: { type: Number, default: 0, min: 0 },
     deduction: { type: Number, default: 0, min: 0 },
+    /** Approved unpaid leave is taken off by itself; absences without leave only when somebody says so. */
+    cutLeave: { type: Boolean, default: true },
+    cutAbsent: { type: Boolean, default: false },
+    /** Days and money taken off for them, fixed when the salary is paid. Until then they follow the leave list. */
+    cutDays: { type: Number, default: 0, min: 0 },
+    cut: { type: Number, default: 0, min: 0 },
     note: text(300),
     status: { type: String, enum: ['due', 'paid'], default: 'due' },
     paidOn: { type: String, default: null },

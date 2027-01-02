@@ -6,12 +6,18 @@ import { useToast } from '../../components/feedback';
 import { Alert, Button, Field, Input, Select, errorMessage, fieldError } from '../../components/ui';
 import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
+import { CONSENT_METHOD } from '../../components/privacy';
 import { METHOD_LABEL, feeMoney, fromMinor, moneyStep, toMinor, todayIn, type FeeMethod } from '../fees/shared';
 import { PlanFields, newPlan, planGap, toPlan } from './PlanFields';
 import { Actions, BranchField, CourseBatchFields, sendNote, useCourses, useEducation, type Enquiry, type SendResult } from './shared';
 
 type Target = { kind: 'enquiry'; enquiry: Enquiry } | { kind: 'new' } | { kind: 'next'; student: { id: string; name: string } };
 const TITLE = { enquiry: 'Admit student', new: 'Add student', next: 'Join another course' };
+
+function ageOn(birthDate: string, day: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
+  return Number(day.slice(0, 4)) - Number(birthDate.slice(0, 4)) - (day.slice(5) < birthDate.slice(5) ? 1 : 0);
+}
 
 /** Course, batch and fee plan: for an enquiry, a new student, or a student's next course. */
 export function AdmitDialog({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -27,6 +33,13 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
   const required = !!workspace.institute?.requirePayment;
   /** Null: no money is taken now. */
   const [pay, setPay] = useState<{ amount: string; method: FeeMethod; reference: string } | null>(null);
+  const rules = workspace.institute?.admission;
+  /** Whole years on today's date; null without a date of birth. */
+  const age = ageOn(extra.birthDate, todayIn(tz));
+  const [ageNote, setAgeNote] = useState('');
+  const [consent, setConsent] = useState<{ method: string; note: string } | null>(null);
+  const minor = target.kind !== 'next' && age !== null && age < 18;
+  const young = target.kind !== 'next' && age !== null && !!rules?.minAge && age < rules.minAge;
   const [relation, setRelation] = useState('');
   const [phone, setPhone] = useState('');
   const [startedOn, setStartedOn] = useState(todayIn(tz));
@@ -43,9 +56,9 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
   const save = useMutation({
     mutationFn: () => {
       const common = { ...place, batchId: place.batchId || null, startedOn, plan: fees ? toPlan(plan, currency) : null, welcome };
-      const person = { guardianName, guardianRelation: relation };
+      const person = { guardianName, guardianRelation: relation, birthDate: extra.birthDate || null, ageNote: young ? ageNote : '', consent: minor ? consent : null };
       if (target.kind === 'enquiry') return api.post<{ studentId: string; already: boolean; message: SendResult | null }>(`${base}/enquiries/${target.enquiry.id}/admit`, { ...common, ...person, studentName: name, payment: taking ? { ...taking, amount: toMinor(taking.amount, currency) } : null });
-      if (target.kind === 'new') return api.post<{ studentId: string; already: boolean; message: SendResult | null }>(`${base}/students`, { ...common, ...person, ...(modern ? { gender: extra.gender || null, rollNo: extra.rollNo, birthDate: extra.birthDate || null, branchId: extra.branchId || null } : {}), name, phone, key });
+      if (target.kind === 'new') return api.post<{ studentId: string; already: boolean; message: SendResult | null }>(`${base}/students`, { ...common, ...person, ...(modern ? { gender: extra.gender || null, rollNo: extra.rollNo, branchId: extra.branchId || null } : {}), name, phone, key });
       return api.post<{ message: SendResult | null }>(`${base}/students/${target.student.id}/enrolments`, { ...common, key }).then((r) => ({ studentId: target.student.id, already: false, message: r.message }));
     },
     onSuccess: (r) => {
@@ -62,7 +75,7 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
     save.mutate();
   };
   const err = (f: string) => fieldError(save.error, f);
-  const known = ['studentName', 'name', 'phone', 'batchId', 'installments', 'fee', 'discount'].some((f) => err(f));
+  const known = ['studentName', 'name', 'phone', 'birthDate', 'guardianName', 'batchId', 'installments', 'fee', 'discount'].some((f) => err(f));
 
   return (
     <Modal title={target.kind === 'next' ? `${tr(TITLE.next)}: ${target.student.name}` : tr(TITLE[target.kind])} onClose={onClose} wide>
@@ -77,17 +90,17 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
                 <Input id="ad-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
               </Field>
             )}
-            <Field label={tr("Parent's name")} htmlFor="ad-guardian">
-              <Input id="ad-guardian" maxLength={120} value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
+            <Field label={tr("Parent's name")} htmlFor="ad-guardian" error={err('guardianName')}>
+              <Input id="ad-guardian" maxLength={120} required={!!consent && minor} value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
             </Field>
             <Field label={tr('Relation')} htmlFor="ad-relation">
               <Input id="ad-relation" maxLength={40} placeholder={tr('Mother, father…')} value={relation} onChange={(e) => setRelation(e.target.value)} />
             </Field>
+            <Field label={tr('Date of birth')} htmlFor="ad-born" error={err('birthDate')} hint={age !== null && age >= 0 ? tr('{n} years old', { n: age }) : undefined}>
+              <Input id="ad-born" type="date" max={todayIn(tz)} required={rules?.needConsent} value={extra.birthDate} onChange={(e) => setExtra({ ...extra, birthDate: e.target.value })} />
+            </Field>
             {modern && target.kind === 'new' && (
               <>
-                <Field label={tr('Date of birth')} htmlFor="ad-born">
-                  <Input id="ad-born" type="date" max={todayIn(tz)} value={extra.birthDate} onChange={(e) => setExtra({ ...extra, birthDate: e.target.value })} />
-                </Field>
                 <Field label={tr('Gender')} htmlFor="ad-gender">
                   <Select id="ad-gender" value={extra.gender} onChange={(e) => setExtra({ ...extra, gender: e.target.value })}>
                     <option value="">{tr('Not given')}</option>
@@ -103,6 +116,39 @@ export function AdmitDialog({ target, onClose }: { target: Target; onClose: () =
               </>
             )}
           </div>
+        )}
+        {young && (
+          <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            <p className="font-medium">{tr('This student is {age}. Your institute admits from {min} years.', { age, min: rules!.minAge })}</p>
+            <Field label={tr('Why are they admitted?')} htmlFor="ad-age">
+              <Input id="ad-age" required maxLength={300} placeholder={tr('For example: has passed class 10')} value={ageNote} onChange={(e) => setAgeNote(e.target.value)} />
+            </Field>
+          </div>
+        )}
+        {minor && (
+          <fieldset className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <label className="flex items-start gap-2 text-sm font-medium text-slate-800">
+              <input type="checkbox" className="mt-0.5" required={rules?.needConsent} checked={!!consent} onChange={(e) => setConsent(e.target.checked ? { method: 'signed_form', note: '' } : null)} /> {tr('The parent agrees that the institute keeps the details of this student')}
+            </label>
+            {consent ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={tr('How did they agree?')} htmlFor="ad-consent">
+                  <Select id="ad-consent" value={consent.method} onChange={(e) => setConsent({ ...consent, method: e.target.value })}>
+                    {Object.entries(CONSENT_METHOD).filter(([k]) => k !== 'portal').map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {tr(label)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={tr('Note')} htmlFor="ad-consent-note">
+                  <Input id="ad-consent-note" maxLength={300} value={consent.note} onChange={(e) => setConsent({ ...consent, note: e.target.value })} />
+                </Field>
+              </div>
+            ) : (
+              !rules?.needConsent && <p className="text-xs text-slate-500">{tr('You can also ask the parent later on WhatsApp, from the list of students.')}</p>
+            )}
+          </fieldset>
         )}
         <CourseBatchFields
           {...place}

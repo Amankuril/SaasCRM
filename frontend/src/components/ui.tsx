@@ -24,7 +24,7 @@ const KEY = 'hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none di
 
 /** A link that looks and moves like a Button. */
 export function LinkButton({ variant = 'secondary', className, ...props }: LinkProps & { variant?: ButtonVariant }) {
-  return <Link className={cn('inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate]', buttonStyles[variant], variant === 'ghost' ? 'active:translate-y-px' : KEY, className)} {...props} />;
+  return <Link className={cn('zc-btn inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate]', buttonStyles[variant], variant === 'ghost' ? 'active:translate-y-px' : KEY, className)} {...props} />;
 }
 
 export function Button({
@@ -38,7 +38,7 @@ export function Button({
   return (
     <button
       className={cn(
-        'inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate]',
+        'zc-btn inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate]',
         buttonStyles[variant],
         variant === 'ghost' ? 'active:translate-y-px' : KEY,
         // A disabled button is a flat grey, whatever its kind; a loading one keeps its colour.

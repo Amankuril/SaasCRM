@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { AlertCircle, Check, CheckCheck, ChevronDown, Clock, FileText, Lock, ShoppingCart, StickyNote } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, ChevronDown, Clock, Lock, ShoppingCart, StickyNote } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { initials } from '../../components/crm';
 import { Button, Spinner, cn, LoadError } from '../../components/ui';
@@ -7,6 +7,7 @@ import { api, type TimelineItem } from '../../lib/api';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { Link } from 'react-router';
 import { money } from '../catalog/shared';
+import { ChatFile } from './ChatFile';
 
 const dayKey = (iso: string) => new Date(iso).toDateString();
 function dayLabel(iso: string) {
@@ -86,7 +87,7 @@ export function Timeline({ id, contactName }: { id: string; contactName: string 
                       <span className="rounded-full border border-slate-200 bg-surface px-3 py-1 text-xs font-medium text-slate-600 shadow-sm">{dayLabel(item.createdAt)}</span>
                     </li>
                   )}
-                  <li>{item.kind === 'note' ? <NoteBubble item={item} /> : <MessageBubble item={item} contactName={contactName} showAvatar={runEnd} />}</li>
+                  <li>{item.kind === 'note' ? <NoteBubble item={item} /> : <MessageBubble item={item} conversationId={id} contactName={contactName} showAvatar={runEnd} />}</li>
                 </Fragment>
               );
             })}
@@ -108,9 +109,9 @@ export function Timeline({ id, contactName }: { id: string; contactName: string 
   );
 }
 
-function MessageBubble({ item, contactName, showAvatar }: { item: Extract<TimelineItem, { kind: 'message' }>; contactName: string; showAvatar: boolean }) {
+function MessageBubble({ item, conversationId, contactName, showAvatar }: { item: Extract<TimelineItem, { kind: 'message' }>; conversationId: string; contactName: string; showAvatar: boolean }) {
   const out = item.direction === 'outbound';
-  const c = item.content as { text?: string; preview?: string; caption?: string; title?: string; filename?: string; mediaType?: string; template?: { name: string } };
+  const c = item.content as { text?: string; preview?: string; caption?: string; title?: string; template?: { name: string }; extras?: { headerMedia?: unknown } };
   const isFormReply = item.type === 'interactive' && item.content.interactiveType === 'nfm_reply';
   const isMedia = item.type === 'media' || ['image', 'video', 'document', 'audio', 'sticker'].includes(item.type);
   const cart = item.type === 'order' ? ((item.content.items as { product_retailer_id?: string; quantity?: number; item_price?: number; currency?: string }[] | undefined) ?? []) : null;
@@ -126,11 +127,7 @@ function MessageBubble({ item, contactName, showAvatar }: { item: Extract<Timeli
       <div className={cn('flex max-w-[75%] flex-col', out ? 'items-end' : 'items-start')}>
         <div className={cn('rounded-2xl px-3.5 py-2.5 text-sm shadow-sm', out ? 'rounded-br-md bg-bubble text-slate-900' : 'rounded-bl-md bg-surface text-slate-800 ring-1 ring-slate-100')}>
           {item.type === 'template' && <p className="mb-0.5 text-[11px] font-medium text-emerald-800">Template · {c.template?.name}</p>}
-          {isMedia && (
-            <p className="mb-1 inline-flex items-center gap-1.5 rounded-lg bg-black/5 px-2 py-1 text-xs text-slate-700">
-              <FileText className="size-3.5" /> {c.filename ?? c.mediaType ?? item.type}
-            </p>
-          )}
+          {(isMedia || !!c.extras?.headerMedia) && <ChatFile item={item} conversationId={conversationId} />}
           {cart && <CartSummary items={cart} />}
           {body && <p className="break-words whitespace-pre-wrap">{body}</p>}
           {(item.type === 'products' || item.type === 'product') && (

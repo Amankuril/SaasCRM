@@ -50,7 +50,7 @@ export function GlobalSearch({ bar = false }: { /** A wide field instead of a sm
   return (
     <>
       {bar ? (
-        <button type="button" onClick={() => setOpen(true)} aria-label={t('Search')} aria-keyshortcuts="Control+K Meta+K" className="inline-flex h-[38px] min-w-0 shrink-0 items-center gap-2 rounded-[10px] border border-transparent px-2.5 text-left text-sm text-slate-500 transition-colors hover:border-brand-500 md:max-w-[26rem] md:flex-1 md:shrink md:bg-slate-100 md:px-3">
+        <button type="button" onClick={() => setOpen(true)} aria-label={t('Search')} aria-keyshortcuts="Control+K Meta+K" className="inline-flex h-[38px] min-w-0 shrink-0 items-center gap-2 rounded-full border border-transparent px-2.5 text-left text-sm text-slate-500 transition-colors hover:border-brand-500 md:max-w-[26rem] md:flex-1 md:shrink md:border-slate-200 md:bg-surface md:px-3.5">
           <Search className="size-[18px] shrink-0" />
           <span className="hidden min-w-0 flex-1 truncate md:block">{t('Search student, lead, receipt')}</span>
           <kbd className="hidden shrink-0 rounded-md border border-slate-200 bg-surface px-1.5 font-sans text-[11px] lg:block">Ctrl K</kbd>

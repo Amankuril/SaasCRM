@@ -187,6 +187,7 @@ async function dataUrl(path: string): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+const blob = async (path: string): Promise<Blob> => (await fetchFile(path)).blob();
 async function download(path: string, fallbackName: string): Promise<void> {
   const res = await fetchFile(path);
   const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
@@ -207,6 +208,7 @@ export const api = {
   /** Same as upload, with an upload-progress callback (0..1). */
   uploadWithProgress,
   download,
+  blob,
   dataUrl,
 };
 
@@ -314,6 +316,8 @@ export interface Institute {
   portal: boolean;
   services: Record<ServiceKey, boolean>;
   library: { days: number; finePerDay: number; max: number };
+  /** Youngest age to admit (0 = any), consent for everybody under 18, and refunds to those who leave. */
+  admission: { minAge: number; needConsent: boolean; refundDays: number; refundKeep: number };
 }
 
 export interface Workspace {
@@ -700,6 +704,8 @@ export type TimelineItem =
       direction: 'inbound' | 'outbound';
       type: string;
       content: Record<string, unknown>;
+      /** A photo, video, voice note or document that can be opened. */
+      hasFile?: boolean;
       status: MessageStatus;
       error: { code: string; title: string; message: string } | null;
       sentBy: string | null;

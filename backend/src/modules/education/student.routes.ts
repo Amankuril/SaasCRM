@@ -28,6 +28,7 @@ import { addDays } from '../reminders/schedule.js';
 import { inBranch, listBranches } from './branch.model.js';
 import { checkBranch } from './institute.routes.js';
 import { batchScope, byId, changed, daySchema, escapeRe, has, idSchema, invalid, isTeacher, loadBatch, loadCourse, loadStudent, moneySchema, studentScope, teacherStudentIds, today } from './access.js';
+import { checkAdmission, checkFields, recordChecks } from './admissionCheck.js';
 import { addPlan, admit, checkPlan, endEnrolment, moveBatch } from './admission.service.js';
 import { attendancePct } from './attendance.service.js';
 import { Attendance, Batch, Course, Enquiry, Enrolment, STUDENT_STATUSES, Student, Test, type EnrolmentDoc, type StudentDoc } from './education.model.js';
@@ -158,11 +159,13 @@ async function enrolInput(req: Request, input: z.infer<typeof enrolSchema>) {
 
 /** A student who never was an enquiry, for example everyone already studying here. */
 studentRouter.post('/', requirePermission('students:manage'), async (req, res) => {
-  const { phone, ...input } = parse(personSchema.merge(enrolSchema).extend({ phone: z.string().trim().min(5, "Enter the parent's phone number.").max(30) }), req.body);
+  const { phone, ...input } = parse(personSchema.merge(enrolSchema).extend({ ...checkFields, phone: z.string().trim().min(5, "Enter the parent's phone number.").max(30) }), req.body);
   if (input.branchId) await checkBranch(req, input.branchId);
+  checkAdmission(req, input);
   const enrol = await enrolInput(req, input);
   const { contact } = await contactFor(req, phone, input.guardianName || input.name);
   const r = await admit(req.workspace!, { ...enrol, key: `form:${input.key}`, student: { name: input.name, guardianName: input.guardianName, guardianRelation: input.guardianRelation, birthDate: input.birthDate, address: input.address, gender: input.gender, rollNo: input.rollNo, branchId: input.branchId ? new Types.ObjectId(input.branchId) : (enrol.batch?.branchId ?? null), contactId: contact._id } });
+  await recordChecks(req, r.student, input, r.created);
   if (r.created) await audit(req, { workspaceId: req.workspace!._id, action: 'education.student_added', targetType: 'student', targetId: r.student.id as string, metadata: { course: enrol.course.name, discount: input.plan?.discount ?? 0 } });
   changed(req);
   res.status(r.created ? 201 : 200).json({ studentId: r.student.id as string, already: !r.created, message: r.message });

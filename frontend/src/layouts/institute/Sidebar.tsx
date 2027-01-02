@@ -71,9 +71,9 @@ function MenuList({ onNavigate }: { onNavigate?: () => void }) {
 function Mark() {
   const { workspace } = useWorkspace();
   return workspace.logoUrl ? (
-    <img src={workspace.logoUrl} alt="" className="size-9 shrink-0 rounded-[10px] bg-white object-contain" />
+    <img src={workspace.logoUrl} alt="" className="size-9 shrink-0 rounded-full bg-white object-contain" />
   ) : (
-    <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand-600 text-sm font-semibold text-white">{initials(workspace.name)}</span>
+    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#ccd0cf] text-sm font-semibold text-[#06141b]">{initials(workspace.name)}</span>
   );
 }
 
@@ -112,7 +112,7 @@ export function Sidebar() {
         <div className="flex h-16 shrink-0 items-center gap-3 px-[18px] text-white">
           <Mark />
           <span className="zi-label flex-1 text-sm font-semibold">{workspace.name}</span>
-          <button type="button" onClick={() => setPin(pinned ? '' : '1')} aria-pressed={pinned} aria-label={t('Keep the menu open')} title={t('Keep the menu open')} tabIndex={open ? 0 : -1} className={cn('zi-label shrink-0 rounded-lg p-1.5', pinned ? 'bg-[#2a3060] text-white' : 'text-[#aeb4dc] hover:text-white')}>
+          <button type="button" onClick={() => setPin(pinned ? '' : '1')} aria-pressed={pinned} aria-label={t('Keep the menu open')} title={t('Keep the menu open')} tabIndex={open ? 0 : -1} className={cn('zi-label shrink-0 rounded-lg p-1.5', pinned ? 'bg-[#253745] text-white' : 'text-[#9ba8ab] hover:text-white')}>
             <Pin className="size-4" />
           </button>
         </div>

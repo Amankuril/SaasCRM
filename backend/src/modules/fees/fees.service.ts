@@ -31,7 +31,7 @@ export async function nextNumber(workspaceId: Types.ObjectId, name: string): Pro
 export const balanceOf = (i: Pick<FeeInvoiceDoc, 'status' | 'total' | 'paid'>): number => (i.status === 'cancelled' || i.status === 'refunded' ? 0 : Math.max(0, i.total - i.paid));
 
 /** While Razorpay is collecting a bill by AutoPay nobody may be asked to pay it another way. */
-async function assertNoDebit(workspaceId: Types.ObjectId, invoiceId: Types.ObjectId, what: string): Promise<void> {
+export async function assertNoDebit(workspaceId: Types.ObjectId, invoiceId: Types.ObjectId, what: string): Promise<void> {
   if (await AutopayCharge.exists({ workspaceId, invoiceId, status: 'debiting' })) throw conflict('AUTOPAY_IN_PROGRESS', `AutoPay is collecting this bill now. Wait for the result before you ${what}.`);
 }
 

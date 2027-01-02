@@ -152,6 +152,8 @@ const studentSchema = new Schema(
     emergencyPhone: { type: String, default: null },
     /** A private file of this student (panel.model). */
     photoId: { type: id, default: null },
+    /** What the code on the ID card says (checkin.service). Made when the first card is. */
+    cardKey: { type: String, default: null },
     archivedAt: { type: Date, default: null },
     importId: { type: id, default: null },
     joinedOn: { type: String, required: true },
@@ -165,6 +167,7 @@ studentSchema.plugin(tenantScoped);
 studentSchema.index({ workspaceId: 1, number: 1 }, { unique: true });
 studentSchema.index({ workspaceId: 1, status: 1, name: 1 });
 studentSchema.index({ workspaceId: 1, contactId: 1 });
+studentSchema.index({ workspaceId: 1, cardKey: 1 }, { partialFilterExpression: { cardKey: { $type: 'string' } } });
 studentSchema.index({ workspaceId: 1, name: 1 });
 studentSchema.index({ workspaceId: 1, guardianName: 1 });
 studentSchema.index({ workspaceId: 1, joinedOn: -1 });
@@ -271,11 +274,14 @@ const testSchema = new Schema(
     locked: { type: Boolean, default: false },
     /** Results held back: these students do not see theirs. */
     held: { type: [id], default: [] },
+    /** The marks of an online or OMR test (quiz/quiz.model). They change there. */
+    quizId: { type: id, ref: 'EduQuiz', default: null },
   },
   { timestamps: true },
 );
 testSchema.plugin(tenantScoped);
 testSchema.index({ workspaceId: 1, examId: 1 });
+testSchema.index({ workspaceId: 1, quizId: 1, batchId: 1 }, { unique: true, partialFilterExpression: { quizId: { $type: 'objectId' } } });
 testSchema.index({ workspaceId: 1, batchId: 1, day: -1 });
 testSchema.index({ workspaceId: 1, 'results.studentId': 1 });
 export type TestDoc = HydratedDocument<InferSchemaType<typeof testSchema>>;

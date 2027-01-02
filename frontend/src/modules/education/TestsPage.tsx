@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ClipboardList, Plus, Send, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { askFirst, confirmThen } from '../../components/confirm';
 import { Modal } from '../../components/crm';
 import { Alert, Button, Card, EmptyState, Field, Input, LoadError, PageHeader, Select, Spinner, errorMessage, fieldError } from '../../components/ui';
@@ -21,6 +22,8 @@ interface Test {
   scored: number;
   average: number | null;
   sent: number;
+  /** An online or OMR test: its marks come from there. */
+  quizId: string | null;
 }
 interface TestDetail {
   test: Test;
@@ -28,7 +31,8 @@ interface TestDetail {
 }
 
 export function TestsPage() {
-  const { marks } = useEducation();
+  const { marks, home } = useEducation();
+  const navigate = useNavigate();
   const [batchId, setBatchId] = useState('');
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -65,7 +69,7 @@ export function TestsPage() {
             <ul className="divide-y divide-slate-100">
               {q.data.tests.map((t) => (
                 <li key={t.id}>
-                  <button type="button" onClick={() => setOpenId(t.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-slate-50">
+                  <button type="button" onClick={() => (t.quizId ? void navigate(`${home}/education/quizzes/${t.quizId}`) : setOpenId(t.id))} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-slate-50">
                     <span className="min-w-0 flex-1 basis-48">
                       <span className="block truncate text-sm font-medium text-ink">{t.name}</span>
                       <span className="block text-xs text-slate-500">

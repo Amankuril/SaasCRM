@@ -29,6 +29,7 @@ import { callingWebhookRouter, recordingRouter } from './modules/calling/calling
 import { aiCallRecordingRouter, aiCallsWebhookRouter } from './modules/aicalls/aicalls.routes.js';
 import { commerceWebhookRouter } from './modules/commerce/commerce.routes.js';
 import { bookingRouter } from './modules/appointments/clinic.routes.js';
+import { machineRouter } from './modules/checkin/machine.routes.js';
 import './jobs/index.js';
 
 export function createApp() {
@@ -60,6 +61,8 @@ export function createApp() {
   app.use('/api/webhooks', callingWebhookRouter);
   app.use('/api/webhooks', commerceWebhookRouter);
   app.use('/api/webhooks', aiCallsWebhookRouter);
+  // The path is fixed in the attendance machines.
+  app.use('/iclock', machineRouter);
   // Large enough for CSV contact imports (up to 5,000 rows).
   app.use(express.json({ limit: '5mb' }));
   app.use(cookieParser());

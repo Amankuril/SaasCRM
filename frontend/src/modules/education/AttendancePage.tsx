@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Check, CheckCheck, Download, UserCheck, X } from 'lucide-react';
+import { BellRing, Check, CheckCheck, Download, UserCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useToast } from '../../components/feedback';
@@ -8,7 +8,8 @@ import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { dayLabel, todayIn } from '../fees/shared';
 import { MARKS, MARK_KEYS, MonthGrid, markLabel, monthOf, type Mark as Status } from '../staff/marks';
-import { AttendancePct, SendReport, useBatches, useEdu, useEducation, whenLabel, type StudentMessage } from './shared';
+import { CardsTab, ScanTab } from './checkin/ScanTab';
+import { AttendancePct, SendReport, useBatches, timeLabel, useEdu, useEducation, whenLabel, type StudentMessage } from './shared';
 
 interface Sheet {
   day: string;
@@ -16,13 +17,13 @@ interface Sheet {
   taken: { by: string | null; at: string } | null;
   /** Corrections after the first save, newest first. */
   changes: { at: string; studentId: string; from: Status | null; to: Status; by: string | null }[];
-  students: { id: string; name: string; number: number; status: Status | null; alerted: boolean }[];
+  students: { id: string; name: string; number: number; status: Status | null; alerted: boolean; /** When the ID card was scanned or a machine saw the student. */ scan: { at: string; status: 'present' | 'late' | null } | null }[];
 }
 
 export function AttendancePage() {
   const { tz, home, teacher } = useEducation();
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState<'mark' | 'month' | 'low'>('mark');
+  const [tab, setTab] = useState<'mark' | 'scan' | 'cards' | 'month' | 'low'>('mark');
   const today = todayIn(tz);
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState(monthOf(today));
@@ -36,10 +37,14 @@ export function AttendancePage() {
     <>
       <PageHeader title={tr('Attendance')} />
       <div className="mb-4">
-        <Tabs label={tr('Attendance')} value={tab} onChange={setTab} tabs={[{ value: 'mark', label: tr('Mark') }, { value: 'month', label: tr('Month') }, { value: 'low', label: tr('Low attendance') }]} />
+        <Tabs label={tr('Attendance')} value={tab} onChange={setTab} tabs={[{ value: 'mark', label: tr('Mark') }, { value: 'scan', label: tr('Scan') }, { value: 'cards', label: tr('Cards and machines') }, { value: 'month', label: tr('Month') }, { value: 'low', label: tr('Low attendance') }]} />
       </div>
       {tab === 'low' ? (
         <Low />
+      ) : tab === 'scan' ? (
+        <ScanTab />
+      ) : tab === 'cards' ? (
+        <CardsTab />
       ) : batches.isPending ? (
         <Spinner />
       ) : batches.error ? (
@@ -80,7 +85,9 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
   const q = useEdu<Sheet>(`/attendance?${new URLSearchParams({ batchId, day })}`);
   const [changes, setChanges] = useState<Record<string, Status>>({});
   const [alert, setAlert] = useState(true);
-  const statusOf = (s: Sheet['students'][number]): Status => changes[s.id] ?? s.status ?? 'present';
+  // Once cards were scanned for this class, who was not scanned is absent.
+  const scanned = q.data?.taken ? 0 : (q.data?.students.filter((s) => s.scan?.status).length ?? 0);
+  const statusOf = (s: Sheet['students'][number]): Status => changes[s.id] ?? s.status ?? (scanned ? (s.scan?.status ?? 'absent') : 'present');
   const save = useMutation({
     mutationFn: (students: Sheet['students']) => api.put<{ present: number; absent: number; leave: number; messages: StudentMessage[]; corrections: StudentMessage[]; alertsSkipped: boolean }>(`${base}/attendance`, { batchId, day, alert, marks: students.map((s) => ({ studentId: s.id, status: statusOf(s) })) }),
     onSuccess: async () => {
@@ -88,6 +95,10 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
       setChanges({});
       refresh();
     },
+  });
+  const tell = useMutation({
+    mutationFn: () => api.post<{ messages: StudentMessage[] }>(`${base}/attendance/alert`, { batchId, day }),
+    onSuccess: () => (save.reset(), refresh()),
   });
   if (q.isPending) return <Spinner />;
   if (q.error) return <LoadError error={q.error} what={tr('this batch')} onRetry={() => void q.refetch()} />;
@@ -103,21 +114,33 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
   const mark = (id: string, to: Status) => (save.reset(), setChanges({ ...changes, [id]: to }));
   const dirty = !taken || students.some((s) => statusOf(s) !== s.status);
   const isToday = day === q.data.today;
+  // Saved as absent, but the parent has not heard of it: up to a week later.
+  const untold = taken && !dirty && Date.parse(q.data.today) - Date.parse(day) <= 7 * 86_400_000 ? students.filter((s) => s.status === 'absent' && !s.alerted).length : 0;
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
-        {taken ? taken.by ? tr('Saved {date} by {name}.', { date: whenLabel(taken.at, tz), name: taken.by }) : tr('Saved {date}.', { date: whenLabel(taken.at, tz) }) : tr('Not saved yet. Everyone is marked present: tap the students who are absent.')}
+        {taken ? taken.by ? tr('Saved {date} by {name}.', { date: whenLabel(taken.at, tz), name: taken.by }) : tr('Saved {date}.', { date: whenLabel(taken.at, tz) }) : scanned ? tr('{n} of {total} were scanned. The others are marked absent: check the list and save.', { n: scanned, total: students.length }) : tr('Not saved yet. Everyone is marked present: tap the students who are absent.')}
       </p>
       {save.data && (
         <>
           <Alert tone="success">
-            {tr('Attendance saved: {present} present, {absent} absent.', { present: save.data.present, absent: save.data.absent })}{save.data.leave > 0 && ` ${tr('{n} on leave.', { n: save.data.leave })}`}{save.data.alertsSkipped && ` ${tr('Parents are only told on the same day, so no messages were sent.')}`}
+            {tr('Attendance saved: {present} present, {absent} absent.', { present: save.data.present, absent: save.data.absent })}{save.data.leave > 0 && ` ${tr('{n} on leave.', { n: save.data.leave })}`}{save.data.alertsSkipped && ` ${tr('This is not today, so no message went out by itself.')}`}
           </Alert>
           <SendReport messages={save.data.messages} what={tr('Absent alert')} />
           <SendReport messages={save.data.corrections} what={tr('Correction')} />
         </>
       )}
       {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
+      {tell.error != null && <Alert>{errorMessage(tell.error)}</Alert>}
+      {tell.data && !dirty && <SendReport messages={tell.data.messages} what={tr('Absent alert')} />}
+      {may && untold > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>{untold === 1 ? tr('1 parent does not know about the absence yet.') : tr('{n} parents do not know about the absence yet.', { n: untold })}</span>
+          <Button variant="secondary" loading={tell.isPending} onClick={() => tell.mutate()}>
+            <BellRing className="size-4" /> {tr('Tell them now')}
+          </Button>
+        </div>
+      )}
       <Card className="overflow-hidden">
         <ul className="divide-y divide-slate-100">
           {students.map((s) => {
@@ -131,6 +154,7 @@ function MarkSheet({ batchId, day }: { batchId: string; day: string }) {
                     <span className="block truncate text-sm font-medium text-ink">{s.name}</span>
                     <span className="block text-xs text-slate-500">
                       {markLabel(status)}
+                      {s.scan && ` · ${tr('came {time}', { time: timeLabel(s.scan.at) })}`}
                       {s.alerted && ` ${tr('· parent was told')}`}
                     </span>
                   </span>

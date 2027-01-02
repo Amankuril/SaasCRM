@@ -55,6 +55,7 @@ const instituteSchema = z
     passPercent: z.number().min(0).max(100),
     portal: z.boolean(),
     services: z.object({ reception: z.boolean(), transport: z.boolean(), library: z.boolean(), hostel: z.boolean() }).partial(),
+    admission: z.object({ minAge: z.number().int().min(0).max(30), needConsent: z.boolean(), refundDays: z.number().int().min(1, 'At least one day.').max(90), refundKeep: moneySchema }).partial(),
     library: z.object({ days: z.number().int().min(1, 'At least one day.').max(365), finePerDay: moneySchema, max: z.number().int().min(1, 'At least one book.').max(50) }),
   })
   .partial();
@@ -74,11 +75,13 @@ instituteRouter.patch('/', requirePermission('workspace:update'), async (req, re
     if (new Set(input.grades.map((g) => g.from)).size !== input.grades.length) throw invalid('grades', 'Two grades start at the same percentage.');
   }
   const before = instituteOf(workspace);
-  const { years, terms, services, ...fields } = input;
+  const { years, terms, services, admission, ...fields } = input;
   // What nobody chose stays open, so it still follows the kind of institute.
   const chosen = Object.fromEntries(SERVICES.map((k) => [k, services?.[k] ?? workspace.institute?.services?.[k] ?? null]));
   const withId = <T extends { id?: string | undefined }>({ id, ...y }: T) => ({ ...y, _id: id ? new Types.ObjectId(id) : new Types.ObjectId() });
-  const next = { ...before, ...fields, services: chosen, years: (years ?? before.years).map(withId), terms: (terms ?? before.terms).map(withId) };
+  const old = workspace.institute?.admission;
+  const rules = { minAge: old?.minAge ?? null, needConsent: old?.needConsent ?? false, refundDays: old?.refundDays ?? 10, refundKeep: old?.refundKeep ?? 0, ...admission };
+  const next = { ...before, ...fields, services: chosen, admission: rules, years: (years ?? before.years).map(withId), terms: (terms ?? before.terms).map(withId) };
   workspace.set('institute', next);
   await workspace.save();
   if (input.newUi && !before.newUi) await addAdmissionStages(workspace._id);

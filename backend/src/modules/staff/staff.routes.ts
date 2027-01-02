@@ -22,7 +22,7 @@ import { PRIVATE_TYPES, deletePrivateFile, privateBucket, storePrivateFile, toPu
 import { addDays } from '../reminders/schedule.js';
 import { WorkspaceMember } from '../workspaces/member.model.js';
 import { LEAVE_KINDS, STAFF_KINDS, STAFF_MARKS, STAFF_STATUSES, SalaryRecord, StaffAttendance, StaffLeave, StaffNotice, StaffProfile, type LeaveDoc, type SalaryDoc, type StaffDoc } from './staff.model.js';
-import { affectedClasses, afterDecision, daysOf, endCover, ensureProfile, ensureProfiles, onLeave, rangeLabel } from './staff.service.js';
+import { affectedClasses, afterDecision, daysAway, daysOf, endCover, ensureProfile, ensureProfiles, onLeave, rangeLabel, salaryCut, type DaysAway } from './staff.service.js';
 
 /** Mounted at /api/workspaces/:workspaceId/staff (Education only). Everything under /me is about the person who asks. */
 export const staffRouter = Router({ mergeParams: true });
@@ -253,7 +253,11 @@ staffRouter.post('/leaves/:leaveId/decide', requirePermission('staff:manage'), a
 
 // ---- salaries ----
 
-const salaryView = (r: SalaryDoc, name: string) => ({ id: r.id as string, staffId: String(r.staffId), name, month: r.month, base: r.base, extra: r.extra, deduction: r.deduction, net: Math.max(0, r.base + r.extra - r.deduction), note: r.note, status: r.status, paidOn: r.paidOn ?? null, method: r.method ?? null, by: r.by ?? null });
+const salaryView = (r: SalaryDoc, name: string, away: DaysAway | undefined) => {
+  const cut = r.status === 'paid' ? { days: r.cutDays, amount: r.cut } : salaryCut(r, away);
+  return { id: r.id as string, staffId: String(r.staffId), name, month: r.month, base: r.base, extra: r.extra, deduction: r.deduction, cutLeave: r.cutLeave, cutAbsent: r.cutAbsent, cutDays: cut.days, cut: cut.amount, unpaidDays: away?.unpaid ?? 0, absentDays: away?.absent ?? 0, net: Math.max(0, r.base + r.extra - r.deduction - cut.amount), note: r.note, status: r.status, paidOn: r.paidOn ?? null, method: r.method ?? null, by: r.by ?? null };
+};
+const awayOf = async (r: SalaryDoc) => (await daysAway(r.workspaceId, r.month, [r.staffId])).get(String(r.staffId));
 staffRouter.get('/salaries', requirePermission('salary:manage'), async (req, res) => {
   const { month } = parse(z.object({ month: monthSchema }), req.query);
   const workspaceId = req.workspace!._id;
@@ -262,7 +266,8 @@ staffRouter.get('/salaries', requirePermission('salary:manage'), async (req, res
   const rows = await SalaryRecord.find({ workspaceId, month, staffId: { $in: people.map((p) => p._id) } });
   const nameOf = new Map(people.map((p) => [p.id as string, p.name]));
   const have = new Set(rows.map((r) => String(r.staffId)));
-  const list = rows.map((r) => salaryView(r, nameOf.get(String(r.staffId)) ?? '')).sort((a, b) => a.name.localeCompare(b.name));
+  const away = await daysAway(workspaceId, month, rows.map((r) => r.staffId));
+  const list = rows.map((r) => salaryView(r, nameOf.get(String(r.staffId)) ?? '', away.get(String(r.staffId)))).sort((a, b) => a.name.localeCompare(b.name));
   const sum = (f: (r: (typeof list)[number]) => number) => list.reduce((n, r) => n + f(r), 0);
   res.json({ month, currency: req.workspace!.currency, salaries: list, totals: { net: sum((r) => r.net), paid: sum((r) => (r.status === 'paid' ? r.net : 0)) }, /** With a salary on their profile and no record for this month yet. */ missing: people.filter((p) => p.status === 'active' && p.salary > 0 && !have.has(p.id as string)).length, withoutSalary: people.filter((p) => p.status === 'active' && !p.salary).map((p) => p.name) });
 });
@@ -283,22 +288,26 @@ async function loadSalary(req: Request): Promise<{ record: SalaryDoc; staff: Sta
   return { record, staff };
 }
 staffRouter.patch('/salaries/:salaryId', requirePermission('salary:manage'), async (req, res) => {
-  const input = parse(z.object({ base: moneySchema, extra: moneySchema, deduction: moneySchema, note: z.string().trim().max(300) }).partial(), req.body);
+  const input = parse(z.object({ base: moneySchema, extra: moneySchema, deduction: moneySchema, note: z.string().trim().max(300), cutLeave: z.boolean(), cutAbsent: z.boolean() }).partial(), req.body);
   const { record, staff } = await loadSalary(req);
+  const away = await awayOf(record);
   const [base, extra, deduction] = [input.base ?? record.base, input.extra ?? record.extra, input.deduction ?? record.deduction];
-  if (deduction > base + extra) throw invalid('deduction', 'The deduction is more than the salary.');
+  const cut = salaryCut({ base, month: record.month, cutLeave: input.cutLeave ?? record.cutLeave, cutAbsent: input.cutAbsent ?? record.cutAbsent }, away);
+  if (deduction > base + extra - cut.amount) throw invalid('deduction', 'The deduction is more than the salary.');
   const next = await SalaryRecord.findOneAndUpdate({ _id: record._id, workspaceId: record.workspaceId, status: 'due' }, { $set: input }, { new: true });
   if (!next) throw conflict('SALARY_PAID', 'This salary is already paid. Reopen it first.');
   await audit(req, { workspaceId: record.workspaceId, action: 'staff.salary_changed', targetType: 'staff', targetId: staff.id as string, metadata: { month: record.month } });
-  res.json({ salary: salaryView(next, staff.name) });
+  res.json({ salary: salaryView(next, staff.name, away) });
 });
 staffRouter.post('/salaries/:salaryId/pay', requirePermission('salary:manage'), async (req, res) => {
   const input = parse(z.object({ paid: z.boolean(), on: daySchema.optional(), method: z.enum(FEE_METHODS).default('bank') }), req.body);
   const { record, staff } = await loadSalary(req);
-  const next = await SalaryRecord.findOneAndUpdate({ _id: record._id, workspaceId: record.workspaceId, status: input.paid ? 'due' : 'paid' }, { $set: input.paid ? { status: 'paid', paidOn: input.on ?? today(req), method: input.method, by: req.user!.name } : { status: 'due', paidOn: null, method: null, by: req.user!.name } }, { new: true });
+  const away = await awayOf(record);
+  const cut = salaryCut(record, away);
+  const next = await SalaryRecord.findOneAndUpdate({ _id: record._id, workspaceId: record.workspaceId, status: input.paid ? 'due' : 'paid' }, { $set: input.paid ? { status: 'paid', cutDays: cut.days, cut: cut.amount, paidOn: input.on ?? today(req), method: input.method, by: req.user!.name } : { status: 'due', paidOn: null, method: null, by: req.user!.name } }, { new: true });
   if (!next) throw conflict('SALARY_CHANGED', 'Somebody else changed this salary. Reload the page.');
   await audit(req, { workspaceId: record.workspaceId, action: input.paid ? 'staff.salary_paid' : 'staff.salary_reopened', targetType: 'staff', targetId: staff.id as string, metadata: { month: record.month } });
-  res.json({ salary: salaryView(next, staff.name) });
+  res.json({ salary: salaryView(next, staff.name, away) });
 });
 
 // ---- directory ----

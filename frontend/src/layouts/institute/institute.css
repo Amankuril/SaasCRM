@@ -4,109 +4,120 @@
  * `--c` is the colour of a module (MODULE in layouts/nav.ts).
  */
 :root[data-ui='institute'] {
-  --color-canvas: #f3f4fc;
+  /* The owner's palette: #06141B #11212D #253745 #4A5C6A #9BA8AB #CCD0CF, and steps between them. */
+  --color-canvas: #e9eded;
   --color-surface: #ffffff;
-  --color-slate-50: #f7f8fd;
-  --color-slate-100: #eef0fa;
-  --color-slate-200: #e2e5f3;
-  --color-slate-300: #cdd2e8;
-  --color-slate-400: #6d7497;
-  --color-slate-500: #5b6180;
-  --color-slate-600: #4a5072;
-  --color-slate-700: #363b5c;
-  --color-slate-800: #262a49;
-  --color-slate-900: #1b1f3a;
-  --color-slate-950: #14172f;
-  --color-ink: #14172f;
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.75rem;
-  --card-shadow: 0 1px 2px rgb(20 23 47 / 0.05), 0 6px 18px -10px rgb(20 23 47 / 0.18);
-  --card-shadow-lift: 0 14px 30px -12px rgb(20 23 47 / 0.3);
-  --key-shadow: 0 1px 2px rgb(20 23 47 / 0.08);
-  --key-shadow-lift: 0 4px 12px -4px rgb(20 23 47 / 0.25);
+  --color-slate-50: #f5f7f7;
+  --color-slate-100: #ebefef;
+  --color-slate-200: #dbe1e1;
+  --color-slate-300: #bcc6c9;
+  --color-slate-400: #61717d;
+  --color-slate-500: #4a5c6a;
+  --color-slate-600: #3b4e5c;
+  --color-slate-700: #253745;
+  --color-slate-800: #1a2b38;
+  --color-slate-900: #11212d;
+  --color-slate-950: #06141b;
+  --color-ink: #06141b;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.5rem;
+  --card-shadow: 0 1px 2px rgb(6 20 27 / 0.04), 0 8px 24px -16px rgb(6 20 27 / 0.2);
+  --card-shadow-lift: 0 16px 32px -14px rgb(6 20 27 / 0.32);
+  --key-shadow: none;
+  --key-shadow-lift: 0 6px 14px -6px rgb(6 20 27 / 0.35);
   /* Checked with the palette validator on white and on the dark card. */
-  --chart-1: #6366f1;
+  --chart-1: #1f77b8;
   --chart-2: #ea580c;
-  --chart-3: #0284c7;
-  --chart-4: #059669;
-  --chart-5: #a855f7;
-  --zi-side: #151934;
-  --zi-side-hover: #20264c;
-  --zi-side-active: #2b3168;
-  --zi-side-line: #2a3060;
+  --chart-3: #0f9488;
+  --chart-4: #a16207;
+  --chart-5: #8b5cf6;
+  --zi-side: #06141b;
+  --zi-side-hover: #1a2b38;
+  --zi-side-active: #253745;
+  --zi-side-line: #253745;
   --zi-wa: #e3f8ea;
   --zi-wa-ink: #12613a;
 }
 :root[data-ui='institute'][data-theme='dark'] {
-  --color-canvas: #0e1122;
-  --color-surface: #181c33;
-  --color-slate-50: #1e2340;
-  --color-slate-100: #222745;
-  --color-slate-200: #2a2f4d;
-  --color-slate-300: #414870;
-  --chart-1: #8083f5;
-  --zi-side: #0a0d1c;
-  --zi-side-hover: #191e3c;
-  --zi-side-active: #2b3168;
+  --color-canvas: #06141b;
+  --color-surface: #11212d;
+  --color-slate-50: #172835;
+  --color-slate-100: #1c2e3b;
+  --color-slate-200: #253745;
+  --color-slate-300: #4a5c6a;
+  --zi-side: #11212d;
+  --zi-side-hover: #1c2e3b;
 }
 :root[data-ui='institute'][data-theme='night'] {
-  --color-canvas: #04050c;
-  --color-surface: #101326;
-  --color-slate-50: #161a31;
-  --color-slate-100: #1b203b;
-  --color-slate-200: #242947;
-  --color-slate-300: #3a4068;
-  --chart-1: #8083f5;
-  --zi-side: #000000;
-  --zi-side-hover: #14182e;
-  --zi-side-active: #262c5c;
+  --color-canvas: #000000;
+  --color-surface: #0a171f;
+  --color-slate-50: #0f1e28;
+  --color-slate-100: #142531;
+  --color-slate-200: #1d2e3b;
+  --color-slate-300: #3d4f5c;
+  --zi-side: #0a171f;
+  --zi-side-hover: #142531;
 }
 :root[data-ui='institute']:is([data-theme='dark'], [data-theme='night']) {
-  --color-slate-400: #969dc0;
-  --color-slate-500: #a6acc9;
-  --color-slate-600: #bcc1da;
-  --color-slate-700: #d0d4e8;
-  --color-slate-800: #e0e3f2;
-  --color-slate-900: #eaecf8;
-  --color-slate-950: #f5f6fc;
-  --color-ink: #eef0fb;
-  --background-color-slate-700: #353b60;
-  --background-color-slate-800: #353b60;
-  --background-color-slate-900: #454c78;
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-  --card-shadow-lift: 0 14px 30px -12px rgb(0 0 0 / 0.7);
-  --key-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --color-slate-400: #8d9b9f;
+  --color-slate-500: #9ba8ab;
+  --color-slate-600: #b4bebf;
+  --color-slate-700: #ccd0cf;
+  --color-slate-800: #dde1e0;
+  --color-slate-900: #e9eceb;
+  --color-slate-950: #f4f6f5;
+  --color-ink: #f1f4f3;
+  --background-color-slate-700: #253745;
+  --background-color-slate-800: #253745;
+  --background-color-slate-900: #4a5c6a;
+  --chart-1: #3f93d4;
+  --chart-4: #b7791f;
+  --card-shadow: none;
+  --card-shadow-lift: 0 16px 32px -14px rgb(0 0 0 / 0.7);
   --key-shadow-lift: 0 6px 14px -6px rgb(0 0 0 / 0.6);
   --zi-wa: #15362a;
   --zi-wa-ink: #9be7bd;
 }
 /* The product colour, unless this person picked an accent. !important for the reason given in theme.css. */
 :root[data-ui='institute'][data-accent='brand'] {
-  --brand: #4f46e5 !important;
-  --brand-accent: #6366f1 !important;
+  --brand: #253745 !important;
+  --brand-accent: #4a5c6a !important;
 }
-/* Indigo is visible on dark pages, so the near-white button of the standard accent is not needed here. */
-:root[data-ui='institute'][data-brand='default'][data-accent='brand']:is([data-theme='dark'], [data-theme='night']) {
-  --color-brand-400: #a5a8fb;
-  --color-brand-500: #8083f5;
-  --color-brand-600: #5b54ea;
-  --color-brand-700: #6d68f0;
-  --color-brand-800: #8083f5;
-  --color-brand-900: #a5a8fb;
+/* Navy cannot be seen on a navy page: there the main button and the selected item are silver with dark text. */
+:root[data-ui='institute'][data-accent='brand']:is([data-theme='dark'], [data-theme='night']) {
+  --color-brand-400: #9ba8ab;
+  --color-brand-500: #b4bebf;
+  --color-brand-600: #ccd0cf;
+  --color-brand-700: #e9eceb;
+  --color-brand-800: #dde1e0;
+  --color-brand-900: #f4f6f5;
   :is(.bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800) {
-    --text-color-white: #ffffff;
+    --text-color-white: #06141b;
   }
 }
 
-/* A module's round icon. */
+/* A module's round icon: quiet, so that only states carry colour. */
 .zc-tone {
   background: color-mix(in srgb, var(--c) 15%, var(--color-surface));
   color: color-mix(in srgb, var(--c) 78%, var(--color-ink));
 }
-:root[data-ui='institute'] .zc-page-icon {
-  background: color-mix(in srgb, var(--c, var(--color-brand-600)) 15%, var(--color-surface));
-  color: color-mix(in srgb, var(--c, var(--color-brand-600)) 78%, var(--color-ink));
+:root[data-ui='institute'] :is(.zc-tone, .zc-page-icon) {
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
   box-shadow: none;
+}
+:root[data-ui='institute'] .zc-page-icon {
+  background: var(--color-surface);
+}
+:root[data-ui='institute'] .zc-btn {
+  border-radius: 999px;
+}
+:root[data-ui='institute'] .zc-page-header-full h1 {
+  font-size: 1.625rem;
+  line-height: 2.125rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 /* Titles stand on the page itself; cards are for content. */
 :root[data-ui='institute'] .zc-page-header-full {
@@ -128,34 +139,37 @@
   box-shadow: var(--card-shadow-lift);
 }
 
-/* Sidebar: 72px of icons; 260px with names while the mouse or the keyboard is in it, or when pinned. */
+/* Sidebar: a rounded bar that floats beside the page. 72px of icons; 260px with names while the mouse or the keyboard is in it, or when pinned. */
 .zi-space {
   flex: none;
-  width: 72px;
+  width: 88px;
   transition: width 0.2s ease;
 }
 .zi-space[data-pinned] {
-  width: 260px;
+  width: 276px;
 }
 .zi-side {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 12px auto 12px 12px;
   z-index: 40;
   display: flex;
   width: 72px;
   flex-direction: column;
   overflow: hidden;
+  border-radius: 36px;
   background: var(--zi-side);
-  color: #d6d9f2;
+  color: #ccd0cf;
   transition:
-    width 0.2s ease,
+    width 0.24s var(--ease-out),
+    border-radius 0.24s,
     box-shadow 0.2s;
 }
 .zi-side[data-open] {
   width: 260px;
+  border-radius: 28px;
 }
 .zi-side[data-open]:not([data-pinned]) {
-  box-shadow: 18px 0 40px -12px rgb(0 0 0 / 0.45);
+  box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.5);
 }
 .zi-label {
   overflow: hidden;
@@ -176,7 +190,7 @@
 }
 :is(.zi-side[data-open], .zi-drawer) .zi-nav {
   scrollbar-width: thin;
-  scrollbar-color: #343a66 transparent;
+  scrollbar-color: #4a5c6a transparent;
 }
 .zi-section {
   display: flex;
@@ -186,7 +200,7 @@
   margin-top: 10px;
   padding: 0 8px;
   border-radius: 8px;
-  color: #a3aad6;
+  color: #9ba8ab;
   font-size: 13px;
   font-weight: 600;
 }
@@ -211,16 +225,23 @@
 .zi-item {
   position: relative;
   display: flex;
-  height: 40px;
+  height: 42px;
   align-items: center;
   gap: 12px;
-  padding: 0 8px;
-  border-radius: 10px;
+  margin-block: 2px;
+  padding: 0 4px;
+  border-radius: 999px;
   font-size: 14px;
   transition: background-color 0.15s;
 }
 .zi-item:hover {
   background: var(--zi-side-hover);
+}
+.zi-side:not([data-open]) .zi-item:is(:hover, [aria-current]) {
+  background: none;
+}
+.zi-side:not([data-open]) .zi-item:hover .zi-icon {
+  background: var(--zi-side-active);
 }
 .zi-item[aria-current] {
   background: var(--zi-side-active);
@@ -230,25 +251,28 @@
 .zi-icon {
   position: relative;
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 36px;
   flex: none;
   place-items: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--c) 24%, transparent);
-  color: color-mix(in srgb, var(--c) 72%, white);
+  border-radius: 999px;
+  color: #ccd0cf;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
-.zi-item[aria-current] .zi-icon {
-  background: var(--c);
-  color: #ffffff;
+.zi-side .zi-item[aria-current] .zi-icon,
+.zi-drawer .zi-item[aria-current] .zi-icon {
+  background: #f4f6f5;
+  color: #06141b;
 }
 :is(.zi-side, .zi-drawer) :is(a, button):focus-visible {
-  outline-color: #a5a8fb;
+  outline-color: #ccd0cf;
   outline-offset: -2px;
 }
 .zi-drawer {
   background: var(--zi-side);
-  color: #d6d9f2;
+  color: #ccd0cf;
 }
 .zi-drawer .zi-item {
   height: 44px;
@@ -272,9 +296,9 @@
 /* Certificates and ID cards: always dark text on white paper, also on a dark screen. */
 .zc-paper {
   color-scheme: light;
-  --color-ink: #14172f;
+  --color-ink: #06141b;
   background: #ffffff;
-  color: #14172f;
+  color: #06141b;
 }
 @media print {
   @page {

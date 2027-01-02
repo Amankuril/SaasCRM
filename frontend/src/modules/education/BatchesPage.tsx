@@ -18,8 +18,8 @@ export function BatchesPage() {
   const { batches: manage, teacher } = useEducation();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>('batches');
-  const [course, setCourse] = useState<Course | 'new' | null>(null);
-  const [batch, setBatch] = useState<Batch | 'new' | null>(null);
+  const [course, setCourse] = useState<Course | 'new' | null>(params.get('new') === 'course' ? 'new' : null);
+  const [batch, setBatch] = useState<Batch | 'new' | null>(params.get('new') === 'batch' ? 'new' : null);
   const courses = useCourses();
   const list = useBatches(tab === 'closed' ? 'closed' : 'active');
   const openId = params.get('batch');
@@ -101,8 +101,8 @@ export function BatchesPage() {
           ))}
         </ul>
       )}
-      {course && <CourseDialog course={course === 'new' ? null : course} onClose={() => setCourse(null)} />}
-      {batch && <BatchDialog batch={batch === 'new' ? null : batch} onClose={() => setBatch(null)} />}
+      {course && (course !== 'new' || manage) && <CourseDialog course={course === 'new' ? null : course} onClose={() => setCourse(null)} />}
+      {batch && (batch !== 'new' || (manage && !!courses.data?.courses.length)) && <BatchDialog batch={batch === 'new' ? null : batch} onClose={() => setBatch(null)} />}
       {openId && !batch && <BatchDetails id={openId} onClose={() => open(null)} onEdit={setBatch} />}
     </>
   );

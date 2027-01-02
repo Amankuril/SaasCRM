@@ -12,6 +12,7 @@ import { Contact } from '../contacts/contact.model.js';
 import { findOrCreateContact, normalizePhone } from '../contacts/contact.service.js';
 import { seesOwnOnly } from '../roles.js';
 import { changed, daySchema, enquiryScope, escapeRe, has, idSchema, invalid, loadBatch, loadCourse, moneySchema, namesOf, roleOf, staffWith, today } from './access.js';
+import { checkAdmission, checkFields, recordChecks } from './admissionCheck.js';
 import { admit, checkPlan } from './admission.service.js';
 import { PrivateFile } from '../panel/panel.model.js';
 import { recordPayment } from '../fees/fees.service.js';
@@ -374,6 +375,8 @@ const admitSchema = z.object({
   startedOn: daySchema.optional(),
   plan: planSchema.nullable().default(null),
   welcome: z.boolean().default(true),
+  birthDate: daySchema.nullable().default(null),
+  ...checkFields,
   /** Money taken now. It pays the bills in order of their due date. */
   payment: z.object({ amount: moneySchema.min(1, 'Enter an amount.'), method: z.enum(FEE_METHODS), reference: z.string().trim().max(100).default('') }).nullable().default(null),
 });
@@ -391,6 +394,7 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
     checkPlan(input.plan, course, await mayDiscount(req));
     await assertFeature(workspaceId, 'fees');
   }
+  if (enquiry.status === 'open') checkAdmission(req, input);
   const net = input.plan ? input.plan.fee - input.plan.discount : 0;
   if (input.payment) {
     if (!has(req, 'fees:manage')) throw forbidden('Only people who manage fees can record a payment.');
@@ -406,9 +410,10 @@ enquiryRouter.post('/:enquiryId/admit', async (req, res) => {
     startedOn: input.startedOn ?? today(req),
     welcome: input.welcome,
     actor: { id: req.user!._id, name: req.user!.name },
-    student: { name: input.studentName, guardianName: input.guardianName, guardianRelation: input.guardianRelation, contactId: enquiry.contactId, enquiryId: enquiry._id, referredBy: enquiry.referredBy ?? null, branchId: enquiry.branchId ?? batch?.branchId ?? null },
+    student: { name: input.studentName, guardianName: input.guardianName, guardianRelation: input.guardianRelation, birthDate: input.birthDate, contactId: enquiry.contactId, enquiryId: enquiry._id, referredBy: enquiry.referredBy ?? null, branchId: enquiry.branchId ?? batch?.branchId ?? null },
   });
   await PrivateFile.updateMany({ workspaceId, ownerId: enquiry._id, scope: 'student' }, { $set: { ownerId: r.student._id } });
+  await recordChecks(req, r.student, input, r.created);
   let paid = 0;
   if (input.payment) {
     const bills = await FeeInvoice.find({ workspaceId, sourceId: r.enrolment._id }).sort({ dueDate: 1, _id: 1 });

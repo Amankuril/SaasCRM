@@ -21,6 +21,13 @@ interface Salary {
   base: number;
   extra: number;
   deduction: number;
+  /** Taken off for unpaid leave, and for absences if `cutAbsent`. */
+  cutLeave: boolean;
+  cutAbsent: boolean;
+  cutDays: number;
+  cut: number;
+  unpaidDays: number;
+  absentDays: number;
   net: number;
   note: string;
   status: 'due' | 'paid';
@@ -72,7 +79,7 @@ export function SalaryList() {
                     <span className="min-w-0 flex-1 basis-52">
                       <span className="block truncate font-medium text-ink">{s.name}</span>
                       <span className="block text-xs text-slate-500">
-                        {[tr('Basic {x}', { x: m(s.base) }), s.extra > 0 && tr('extra {x}', { x: m(s.extra) }), s.deduction > 0 && tr('deducted {x}', { x: m(s.deduction) }), s.note, s.status === 'paid' && s.paidOn && tr('paid on {date}', { date: dayLabel(s.paidOn) }), s.status === 'paid' && s.method && tr(METHOD_LABEL[s.method])].filter(Boolean).join(' · ')}
+                        {[tr('Basic {x}', { x: m(s.base) }), s.extra > 0 && tr('extra {x}', { x: m(s.extra) }), s.cut > 0 && tr('{n} days without pay −{x}', { n: s.cutDays, x: m(s.cut) }), s.deduction > 0 && tr('deducted {x}', { x: m(s.deduction) }), s.status === 'due' && !s.cutAbsent && s.absentDays > 0 && tr('absent {n} days without leave, not deducted', { n: s.absentDays }), s.note, s.status === 'paid' && s.paidOn && tr('paid on {date}', { date: dayLabel(s.paidOn) }), s.status === 'paid' && s.method && tr(METHOD_LABEL[s.method])].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     <span className="font-semibold text-ink tabular-nums">{m(s.net)}</span>
@@ -108,11 +115,13 @@ export function SalaryList() {
 
 function SalaryDialog({ kind, row: s, currency, onClose }: { kind: 'edit' | 'pay'; row: Salary; currency: string; onClose: () => void }) {
   const { base, tz, refresh } = useStaffAccess();
-  const [f, setF] = useState({ base: fromMinor(s.base, currency), extra: fromMinor(s.extra, currency), deduction: fromMinor(s.deduction, currency), note: s.note, on: todayIn(tz), method: 'bank' as FeeMethod });
+  const [f, setF] = useState({ base: fromMinor(s.base, currency), extra: fromMinor(s.extra, currency), deduction: fromMinor(s.deduction, currency), cutLeave: s.cutLeave, cutAbsent: s.cutAbsent, note: s.note, on: todayIn(tz), method: 'bank' as FeeMethod });
   const n = (k: 'base' | 'extra' | 'deduction') => toMinor(f[k], currency);
+  const monthDays = new Date(Date.UTC(Number(s.month.slice(0, 4)), Number(s.month.slice(5)), 0)).getUTCDate();
+  const cut = Math.min(n('base'), Math.round((n('base') * ((f.cutLeave ? s.unpaidDays : 0) + (f.cutAbsent ? s.absentDays : 0))) / monthDays));
   const save = useMutation({
     meta: { done: kind === 'pay' ? tr('Salary marked as paid') : tr('Saved') },
-    mutationFn: () => (kind === 'pay' ? api.post(`${base}/salaries/${s.id}/pay`, { paid: true, on: f.on, method: f.method }) : api.patch(`${base}/salaries/${s.id}`, { base: n('base'), extra: n('extra'), deduction: n('deduction'), note: f.note })),
+    mutationFn: () => (kind === 'pay' ? api.post(`${base}/salaries/${s.id}/pay`, { paid: true, on: f.on, method: f.method }) : api.patch(`${base}/salaries/${s.id}`, { base: n('base'), extra: n('extra'), deduction: n('deduction'), cutLeave: f.cutLeave, cutAbsent: f.cutAbsent, note: f.note })),
     onSuccess: () => (refresh(), onClose()),
   });
   const err = (k: string) => fieldError(save.error, k);
@@ -144,12 +153,27 @@ function SalaryDialog({ kind, row: s, currency, onClose }: { kind: 'edit' | 'pay
                 <Input id={`sa-${k}`} type="number" inputMode="decimal" required min={0} step={moneyStep(currency)} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
               </Field>
             ))}
+            <div className="space-y-2 rounded-xl bg-slate-50 px-3.5 py-3 text-sm text-slate-700">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={f.cutLeave} onChange={(e) => setF({ ...f, cutLeave: e.target.checked })} /> {tr('Deduct approved unpaid leave ({n} days)', { n: s.unpaidDays })}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={f.cutAbsent} onChange={(e) => setF({ ...f, cutAbsent: e.target.checked })} /> {tr('Deduct absence without leave ({n} days)', { n: s.absentDays })}
+              </label>
+              <p className="text-xs text-slate-500">{tr('One day is the basic salary divided by the {n} days of this month.', { n: monthDays })}</p>
+              {cut > 0 && (
+                <p className="flex justify-between">
+                  <span>{tr('Days without pay')}</span>
+                  <span className="tabular-nums">−{feeMoney(cut, currency)}</span>
+                </p>
+              )}
+            </div>
             <Field label={tr('Note (optional)')} htmlFor="sa-note">
               <Input id="sa-note" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
             </Field>
             <p className="flex justify-between text-sm font-medium text-ink">
               <span>{tr('To pay')}</span>
-              <span className="tabular-nums">{feeMoney(Math.max(0, n('base') + n('extra') - n('deduction')), currency)}</span>
+              <span className="tabular-nums">{feeMoney(Math.max(0, n('base') + n('extra') - n('deduction') - cut), currency)}</span>
             </p>
           </>
         )}

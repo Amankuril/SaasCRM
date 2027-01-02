@@ -8,6 +8,9 @@ import { audit } from '../audit/audit.service.js';
 import { Contact } from '../contacts/contact.model.js';
 import { has, loadStudent } from '../education/access.js';
 import { Student } from '../education/education.model.js';
+import { env } from '../../config/env.js';
+import { sendPanelMessage } from '../panel/panel.messages.js';
+import { instituteOf } from '../workspaces/workspace.model.js';
 import { loadPatient } from '../practice/access.js';
 import { Patient } from '../practice/practice.model.js';
 import type { Permission } from '../roles.js';
@@ -67,7 +70,7 @@ privacyRouter.post('/students/:studentId/consent', requirePermission('students:m
       given: z.boolean(),
       guardianName: z.string().trim().min(1, "Enter the parent's name.").max(120),
       relation: z.string().trim().max(40).default(''),
-      method: z.enum(CONSENT_METHODS),
+      method: z.enum(CONSENT_METHODS).refine((m) => m !== 'portal', 'Only the parent can answer in the portal.'),
       at: z.coerce.date().refine((d) => d.getTime() <= Date.now() + 60_000, 'The day cannot be in the future.').optional(),
       note: z.string().trim().max(300).default(''),
     }),
@@ -76,6 +79,28 @@ privacyRouter.post('/students/:studentId/consent', requirePermission('students:m
   const c = await ParentConsent.create({ workspaceId: s.workspaceId, studentId: s._id, ...input, at: input.at ?? new Date(), byUserId: req.user!._id, byName: req.user!.name });
   await audit(req, { workspaceId: s.workspaceId, action: 'privacy.parent_consent', targetType: 'student', targetId: s.id as string, metadata: { given: input.given, method: input.method } });
   res.status(201).json({ id: c.id });
+});
+
+/** Asks the parents of these students on WhatsApp to answer in the portal. Once a day for a student. */
+privacyRouter.post('/consents/ask', requirePermission('students:manage'), notSupport, async (req, res) => {
+  const { studentIds } = parse(z.object({ studentIds: z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1, 'Choose at least one student.').max(200) }), req.body);
+  const ws = req.workspace!;
+  if (ws.panel !== 'education' || !instituteOf(ws).portal) throw conflict('PORTAL_CLOSED', 'Open the parent portal first (Settings, Institute): the parent answers there.');
+  const { missing } = await consentGaps(ws._id, ws.timezone);
+  const open = new Set(missing.map((m) => m.id));
+  const day = new Date().toISOString().slice(0, 10);
+  let sent = 0;
+  const failed: { name: string; reason: string }[] = [];
+  for (const id of new Set(studentIds)) {
+    if (!open.has(id)) continue;
+    const s = await loadStudent(req, id);
+    const contact = await Contact.findOne({ _id: s.contactId, workspaceId: ws._id });
+    const r = await sendPanelMessage(ws, contact, 'consent_ask', { student: s.name, link: `${env.APP_URL}/portal/${ws.id as string}?child=${id}`, business: ws.name }, `consent-ask:${id}:${day}`);
+    if (r.sent) sent++;
+    else failed.push({ name: s.name, reason: r.reason });
+  }
+  await audit(req, { workspaceId: ws._id, action: 'privacy.consent_asked', metadata: { sent, failed: failed.length } });
+  res.json({ sent, failed });
 });
 
 // ---- One person's data as a file

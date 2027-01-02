@@ -8,6 +8,7 @@ import { NotFoundPage } from '../../pages/NotFoundPage';
 import { useWorkspace } from '../../layouts/workspaceContext';
 import { t as tr } from '../../lib/i18n';
 import { api } from '../../lib/api';
+import { RefundList, useSettlements } from '../education/Refunds';
 import { Approvals, useApprovals } from './Approvals';
 import { FeeTypes } from './FeeTypes';
 import { InvoiceList } from './InvoiceList';
@@ -31,7 +32,8 @@ export function FeesPages() {
   const may = can('fees:manage');
   const school = workspace.panel === 'education';
   const waiting = useApprovals('pending', may).data?.pending;
-  const tab = (asked === 'closing' && totals) || asked === 'recovery' || (asked === 'types' && school) || (asked === 'approvals' && may) ? asked : 'bills';
+  const refunds = useSettlements('status=open', school && access.view).data?.open;
+  const tab = (asked === 'refunds' && school) || (asked === 'closing' && totals) || asked === 'recovery' || (asked === 'types' && school) || (asked === 'approvals' && may) ? asked : 'bills';
   if (!access.view) return <NotFoundPage message={tr("You don't have access to this page.")} />;
   const education = workspace.panel === 'education';
   return (
@@ -45,9 +47,9 @@ export function FeesPages() {
       )}
       {totals && <SummaryCards />}
       <div className="mb-4">
-        <Tabs label={tr('View')} value={tab} onChange={(v) => setParams(v === 'bills' ? {} : { tab: v }, { replace: true })} tabs={[{ value: 'bills', label: tr('Bills') }, { value: 'recovery', label: tr('Recovery') }, ...(school ? [{ value: 'types' as const, label: tr('Fee types') }] : []), ...(may ? [{ value: 'approvals' as const, label: tr('Approvals'), count: waiting || undefined }] : []), ...(totals ? [{ value: 'closing' as const, label: tr('Daily closing') }] : [])]} />
+        <Tabs label={tr('View')} value={tab} onChange={(v) => setParams(v === 'bills' ? {} : { tab: v }, { replace: true })} tabs={[{ value: 'bills', label: tr('Bills') }, { value: 'recovery', label: tr('Recovery') }, ...(school ? [{ value: 'refunds' as const, label: tr('Refunds'), count: refunds || undefined }, { value: 'types' as const, label: tr('Fee types') }] : []), ...(may ? [{ value: 'approvals' as const, label: tr('Approvals'), count: waiting || undefined }] : []), ...(totals ? [{ value: 'closing' as const, label: tr('Daily closing') }] : [])]} />
       </div>
-      {tab === 'bills' ? <InvoiceList key={params.toString()} first={params.get('status')} bill={params.get('bill')} /> : tab === 'recovery' ? <RecoveryView /> : tab === 'types' ? <FeeTypes /> : tab === 'approvals' ? <Approvals /> : <DailyClosing />}
+      {tab === 'bills' ? <InvoiceList key={params.toString()} first={params.get('status')} bill={params.get('bill')} /> : tab === 'recovery' ? <RecoveryView /> : tab === 'refunds' ? <RefundList /> : tab === 'types' ? <FeeTypes /> : tab === 'approvals' ? <Approvals /> : <DailyClosing />}
     </>
   );
 }
